@@ -123,6 +123,9 @@ class RouteSecurityTest extends WebTestCase
 
     // Open to any logged in user. Only excuses a route that really is ROLE_USER only.
     public const ROLE_USER_ROUTES = ['app_profile'];
+
+    // 'all' (default) or 'public'. See below.
+    public const ROUTE_SECURITY_SCOPE = 'all';
 }
 ```
 
@@ -133,6 +136,12 @@ All constants are optional and accept `fnmatch` globs:
 - `PUBLIC_ROUTES` and `ROLE_USER_ROUTES` are typed on purpose: if a route listed in `ROLE_USER_ROUTES` becomes
   public, the test fails instead of staying silent. `PUBLIC_ROUTES` also skips the anonymous test (no request
   is sent).
+- `ROUTE_SECURITY_SCOPE` is `all` by default. With `public`, only the routes open to anonymous users
+  (`PUBLIC_ACCESS`, no `access_control` rule, outside any firewall) are reported, and the routes that are only
+  `ROLE_USER` are left aside. Useful to start on an existing project that reports hundreds of them: a route
+  that needs a login is less serious. In this scope `ROLE_USER_ROUTES` is not checked, and an `EXCLUDED_*` entry
+  that only excuses a `ROLE_USER` route is not reported as stale. Switch back to `all` once the public routes
+  are clean.
 - `ROUTE_SAMPLE_PARAMETERS` gives the anonymous test its placeholder values, by route name glob, the last
   matching entry winning: `['*' => ['uuid' => '0190a1b2-...'], 'app_blog_*' => ['slug' => 'hello']]`.
 - `ANONYMOUS_EXCLUDED_ROUTES` is not reported by the anonymous test (requests are still sent, POST, PUT and

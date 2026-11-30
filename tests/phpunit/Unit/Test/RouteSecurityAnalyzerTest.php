@@ -421,6 +421,56 @@ class RouteSecurityAnalyzerTest extends TestCase
         self::assertSame(['now_public'], array_column($violations, 'route'));
     }
 
+    public function testPublicScopeIgnoresRoutesOpenToAnyLoggedInUser(): void
+    {
+        $routes = new RouteCollection();
+        $routes->add('logged_only', $this->routeTo('/other', $this->sample('unguarded')));
+        $routes->add('public_open', $this->routeTo('/public/a', $this->sample('unguarded')));
+        $routes->add('no_firewall', $this->routeTo('/nofirewall/a', $this->sample('unguarded')));
+
+        $analyzer = $this->buildAnalyzer($routes);
+
+        self::assertSame(
+            ['logged_only', 'public_open', 'no_firewall'],
+            array_column($analyzer->analyze(), 'route'),
+        );
+        self::assertSame(
+            ['public_open', 'no_firewall'],
+            array_column($analyzer->analyze(scope: RouteSecurityAnalyzer::SCOPE_PUBLIC), 'route'),
+        );
+    }
+
+    public function testPublicScopeDoesNotReportExclusionsOnlyExcusingRoleUserRoutes(): void
+    {
+        $routes = new RouteCollection();
+        $routes->add('public_ok', $this->routeTo('/public/a', $this->sample('unguarded')));
+        $routes->add('logged_ok', $this->routeTo('/other', $this->sample('unguarded')));
+
+        $analyzer = $this->buildAnalyzer($routes);
+
+        self::assertSame([], $analyzer->findUnusedExclusions(['logged_ok'], [], ['public_ok'], ['logged_ok']));
+        self::assertSame(
+            [],
+            $analyzer->findUnusedExclusions(
+                ['logged_ok'],
+                [],
+                ['public_ok'],
+                ['logged_ok'],
+                RouteSecurityAnalyzer::SCOPE_PUBLIC,
+            ),
+        );
+        self::assertSame(
+            ['logged_ok'],
+            $analyzer->findUnusedExclusions(
+                ['public_ok'],
+                [],
+                ['logged_ok'],
+                [],
+                RouteSecurityAnalyzer::SCOPE_PUBLIC,
+            ),
+        );
+    }
+
     public function testStaleTypedExclusionsAreListed(): void
     {
         $routes = new RouteCollection();

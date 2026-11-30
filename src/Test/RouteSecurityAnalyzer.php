@@ -19,6 +19,9 @@ class RouteSecurityAnalyzer
     public const string REASON_NO_FIREWALL = 'outside any firewall (security: false or no firewall covers it)';
     public const string REASON_ROLE_USER = 'ROLE_USER only, no right check';
 
+    public const string SCOPE_ALL = 'all';
+    public const string SCOPE_PUBLIC = 'public';
+
     public const string OUTCOME_DENIED = 'denied';
     public const string OUTCOME_REACHED = 'reached';
     public const string OUTCOME_SHADOWED = 'shadowed';
@@ -86,7 +89,7 @@ class RouteSecurityAnalyzer
      *     httpMethod: string|null
      * }>
      */
-    public function inspect(): array
+    public function inspect(string $scope = self::SCOPE_ALL): array
     {
         $entries = [];
 
@@ -99,6 +102,9 @@ class RouteSecurityAnalyzer
             $target = $this->resolveController($route);
             $httpMethods = $this->listHttpMethods($route);
             [$reason, $httpMethod] = $this->findViolation($name, $route, $httpMethods, $target);
+            if ($scope === self::SCOPE_PUBLIC && $reason === self::REASON_ROLE_USER) {
+                [$reason, $httpMethod] = [null, null];
+            }
 
             $entries[] = [
                 'route' => $name,
@@ -122,6 +128,7 @@ class RouteSecurityAnalyzer
      * @param string[] $excludedControllers glob on the fully qualified controller class name
      * @param string[] $publicRoutes routes public on purpose: only excuse a public reason
      * @param string[] $roleUserRoutes routes open to any logged in user: only excuse the ROLE_USER reason
+     * @param self::SCOPE_* $scope SCOPE_PUBLIC only reports the routes open to anonymous users
      * @return list<array{route: string, path: string, controller: string, reason: string, httpMethod: string}>
      */
     public function analyze(
@@ -129,10 +136,11 @@ class RouteSecurityAnalyzer
         array $excludedControllers = [],
         array $publicRoutes = [],
         array $roleUserRoutes = [],
+        string $scope = self::SCOPE_ALL,
     ): array {
         $violations = [];
 
-        foreach ($this->inspect() as $entry) {
+        foreach ($this->inspect($scope) as $entry) {
             if ($entry['reason'] === null || $entry['httpMethod'] === null) {
                 continue;
             }
@@ -160,6 +168,7 @@ class RouteSecurityAnalyzer
      * @param string[] $excludedControllers
      * @param string[] $publicRoutes
      * @param string[] $roleUserRoutes
+     * @param self::SCOPE_* $scope with SCOPE_PUBLIC the ROLE_USER_ROUTES are not checked: they are neither used nor stale
      * @return string[]
      */
     public function findUnusedExclusions(
@@ -167,6 +176,7 @@ class RouteSecurityAnalyzer
         array $excludedControllers,
         array $publicRoutes = [],
         array $roleUserRoutes = [],
+        string $scope = self::SCOPE_ALL,
     ): array {
         $exposed = array_values(array_filter($this->inspect(), fn (array $entry) => $entry['reason'] !== null));
         $publicEntries = array_values(array_filter(
@@ -182,7 +192,7 @@ class RouteSecurityAnalyzer
             $this->filterUnused($excludedRoutes, $exposed, 'route'),
             $this->filterUnused($excludedControllers, $exposed, 'class'),
             $this->filterUnused($publicRoutes, $publicEntries, 'route'),
-            $this->filterUnused($roleUserRoutes, $roleUserEntries, 'route'),
+            $scope === self::SCOPE_PUBLIC ? [] : $this->filterUnused($roleUserRoutes, $roleUserEntries, 'route'),
         ));
     }
 

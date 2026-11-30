@@ -14,6 +14,8 @@ use Symfony\Component\Security\Http\AccessMapInterface;
  *  - ROLE_USER_ROUTES : open to any logged in user, only excuse a route that really is ROLE_USER only;
  *  - ANONYMOUS_EXCLUDED_ROUTES : skipped by the anonymous test only (public in access_control, guarded in code,
  *    or that no sample path can reach);
+ *  - ROUTE_SECURITY_SCOPE : 'all' (default) or 'public'; 'public' only checks the routes open to anonymous users
+ *    (PUBLIC_ACCESS, no access_control rule, outside any firewall) and leaves the ROLE_USER only ones aside;
  *  - ROUTE_SAMPLE_PARAMETERS : placeholder values by route name glob, for the anonymous test
  *    (['*' => ['uuid' => '0190...'], 'app_blog_*' => ['slug' => 'hello']]);
  *  - ANONYMOUS_LOGIN_PATTERN : regex a redirect Location must match to count as a login redirect
@@ -35,6 +37,7 @@ trait RouteSecurityTestHelperTrait
             $this->readRouteSecurityConstant('EXCLUDED_CONTROLLERS'),
             $this->readRouteSecurityConstant('PUBLIC_ROUTES'),
             $this->readRouteSecurityConstant('ROLE_USER_ROUTES'),
+            $this->readRouteSecurityScope(),
         );
 
         self::assertSame([], $violations, $this->formatRouteSecurityViolations($violations));
@@ -47,6 +50,7 @@ trait RouteSecurityTestHelperTrait
             $this->readRouteSecurityConstant('EXCLUDED_CONTROLLERS'),
             $this->readRouteSecurityConstant('PUBLIC_ROUTES'),
             $this->readRouteSecurityConstant('ROLE_USER_ROUTES'),
+            $this->readRouteSecurityScope(),
         );
 
         self::assertSame(
@@ -175,6 +179,18 @@ trait RouteSecurityTestHelperTrait
             static fn (Request $request): bool => $firewallMap->getFirewallConfig($request) !== null,
             $this->readRouteSecurityConstant('ROUTE_SAMPLE_PARAMETERS'),
         );
+    }
+
+    private function readRouteSecurityScope(): string
+    {
+        $scope = $this->readRouteSecurityConstant('ROUTE_SECURITY_SCOPE')[0] ?? RouteSecurityAnalyzer::SCOPE_ALL;
+        self::assertContains(
+            $scope,
+            [RouteSecurityAnalyzer::SCOPE_ALL, RouteSecurityAnalyzer::SCOPE_PUBLIC],
+            'ROUTE_SECURITY_SCOPE must be "all" or "public"',
+        );
+
+        return $scope;
     }
 
     /**
