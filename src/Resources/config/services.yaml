@@ -44,7 +44,7 @@ services:
             - !tagged_iterator crudit.brick
 
     Lle\CruditBundle\Builder\BrickBuilder:
-        arguments: ['@Lle\CruditBundle\Provider\BrickProvider', '@Lle\CruditBundle\Provider\ConfigProvider']
+        arguments: ['@Lle\CruditBundle\Provider\BrickProvider', '@security.authorization_checker']
 
     Lle\CruditBundle\Registry\MenuRegistry:
         arguments:
