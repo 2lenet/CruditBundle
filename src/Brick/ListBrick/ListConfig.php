@@ -7,6 +7,7 @@ namespace Lle\CruditBundle\Brick\ListBrick;
 use Lle\CruditBundle\Brick\AbstractBrickConfig;
 use Lle\CruditBundle\Contracts\CrudConfigInterface;
 use Lle\CruditBundle\Contracts\DatasourceInterface;
+use Lle\CruditBundle\Crud\AbstractCrudConfig;
 use Lle\CruditBundle\Datasource\DatasourceParams;
 use Lle\CruditBundle\Dto\Action\DropdownAction;
 use Lle\CruditBundle\Dto\Action\ItemAction;
@@ -72,8 +73,11 @@ class ListConfig extends AbstractBrickConfig
 
     public function getConfig(Request $request): array
     {
-        // beurk
-        $this->setDatasourceParams($this->getCrudConfig()->getDatasourceParams($request));
+        $this->setDatasourceParams($this->getCrudConfig()->getDatasourceParams(
+            $request,
+            null,
+            AbstractCrudConfig::getSortableProperties($this->getFields(), $this->getCrudConfig()->getSortableField()),
+        ));
 
         $sortable = $this->isSortableActive();
 

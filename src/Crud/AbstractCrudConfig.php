@@ -188,8 +188,15 @@ abstract class AbstractCrudConfig implements CrudConfigInterface
         return $this->datasource;
     }
 
-    public function getDatasourceParams(Request $request, ?string $sessionKey = null): DatasourceParams
-    {
+    /**
+     * @param string[]|null $sortableProperties the properties the request may sort on,
+     *                                          by default the sortable fields of the INDEX
+     */
+    public function getDatasourceParams(
+        Request $request,
+        ?string $sessionKey = null,
+        ?array $sortableProperties = null,
+    ): DatasourceParams {
         // this session will be reset when the filters are reset (see Lle\CruditBundle\Filter\FilterState)
         $sessionKey = $sessionKey ?? $this->getDatasourceParamsKey();
         $params = $request->getSession()->get($sessionKey, [
@@ -213,7 +220,17 @@ abstract class AbstractCrudConfig implements CrudConfigInterface
         $sortField = $request->query->get(strtolower($name) . '_sort');
         $sortOrder = $request->query->get(strtolower($name) . '_sort_order');
         // Le tri est concaténé dans le ORDER BY DQL : seul un chemin de propriété et un sens ASC/DESC passent.
-        if ($sortField !== null && preg_match(self::SORT_FIELD_PATTERN, $sortField) === 1) {
+        // Le chemin doit en plus être une colonne triable de la liste, sinon on pourrait trier sur
+        // une propriété jamais affichée (même d'une entité jointe) et la déduire de l'ordre des lignes.
+        $sortableProperties ??= self::getSortableProperties(
+            $this->getFields(CrudConfigInterface::INDEX),
+            $this->getSortableField(),
+        );
+        if (
+            $sortField !== null
+            && preg_match(self::SORT_FIELD_PATTERN, $sortField) === 1
+            && in_array($sortField, $sortableProperties, true)
+        ) {
             $params['sorts'] = [[$sortField, $this->normalizeSortOrder($sortOrder)]];
         }
 
@@ -227,6 +244,35 @@ abstract class AbstractCrudConfig implements CrudConfigInterface
         $sortOrder = strtoupper((string)$sortOrder);
 
         return in_array($sortOrder, self::SORT_ORDERS, true) ? $sortOrder : null;
+    }
+
+    /**
+     * Properties of the sort links of a list: the name of a sortable field and its sortProperty option
+     * (the sublists link the name, the lists the sortProperty), plus the field of the drag and drop sort.
+     *
+     * @param array $fields the fields of a list, other values (groups of fields) are ignored
+     * @return string[]
+     */
+    public static function getSortableProperties(array $fields, ?string $sortableField = null): array
+    {
+        $properties = [];
+        foreach ($fields as $field) {
+            if (!$field instanceof Field || !$field->isSortable()) {
+                continue;
+            }
+
+            $properties[] = $field->getName();
+            $sortProperty = $field->getOptions()['sortProperty'] ?? null;
+            if (is_string($sortProperty) && $sortProperty !== '') {
+                $properties[] = $sortProperty;
+            }
+        }
+
+        if ($sortableField !== null) {
+            $properties[] = $sortableField;
+        }
+
+        return array_values(array_unique($properties));
     }
 
     public function getDatasourceParamsKey(): string

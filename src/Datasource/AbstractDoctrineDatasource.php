@@ -14,6 +14,7 @@ use Lle\CruditBundle\Contracts\DatasourceInterface;
 use Lle\CruditBundle\Contracts\FilterSetInterface;
 use Lle\CruditBundle\Contracts\GroupedTotalsInterface;
 use Lle\CruditBundle\Contracts\QueryAdapterInterface;
+use Lle\CruditBundle\Crud\AbstractCrudConfig;
 use Lle\CruditBundle\Exception\BadConfigException;
 use Lle\CruditBundle\Field\DoctrineEntityField;
 use Lle\CruditBundle\Field\EmailField;
@@ -148,6 +149,10 @@ abstract class AbstractDoctrineDatasource implements DatasourceInterface, Groupe
 
     protected function addOrderBy(QueryBuilder $qb, string $column, ?string $order): void
     {
+        $order = $order !== null && in_array(strtoupper($order), AbstractCrudConfig::SORT_ORDERS, true)
+            ? strtoupper($order)
+            : null;
+
         if (str_contains($column, '(')) {
             $qb->addOrderBy($column, $order);
 

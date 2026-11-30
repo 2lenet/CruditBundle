@@ -34,6 +34,24 @@ Field::new('birthDate')->setFirstSortOrder(Field::SORT_ASC),  // oldest first
 Field::new('amount')->setFirstSortOrder(Field::SORT_DESC),    // highest first
 ```
 
+### Columns accepted in the sort of the URL
+
+A click on a column header adds `<crudname>_sort` and `<crudname>_sort_order` to the URL.
+Only the sortable columns of the displayed list are accepted: the name of a sortable field, its `sortProperty` option, and the field of `getSortableField()`.
+Any other value (a property not displayed, a property of a joined entity, a DQL expression) is ignored and the current sort is kept.
+The order must be `ASC` or `DESC` (case insensitive), otherwise it is dropped and the default order of the database (ascending) is used.
+
+To sort a column on another property, set its `sortProperty` option:
+
+```php
+Field::new('customer', null, ['sortProperty' => 'customer.name']),
+```
+
+The sorts of `getDefaultSort()` are not restricted.
+
+> `CrudConfigInterface::getDatasourceParams()` has a third optional parameter `?array $sortableProperties = null`.
+> A CrudConfig that overrides this method must add it and pass it to the parent.
+
 ## How to change the default sorting of your autocomplete route
 
 ```php
