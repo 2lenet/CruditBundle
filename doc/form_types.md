@@ -33,6 +33,12 @@ $builder->add('documentFile', FileType::class, [
 
 The [Lle\CruditBundle\Form\Type\MarkdownType](markdown.md#markdowntype) allows you to create a Markdown editor textarea.
 
+### CKEditor
+
+The `Lle\CruditBundle\Form\Type\CKEditorType` renders a CKEditor (FOSCKEditorBundle) and the `Lle\CruditBundle\Field\CKEditorField` displays its HTML.
+The HTML is filtered by HTMLPurifier when the form is submitted and when it is displayed:
+the formatting is kept, anything that runs a script (`<script>`, `on*` attributes, `javascript:` links...) is removed.
+
 ### Cron expression
 
 The `Lle\CruditBundle\Form\Type\CronExpressionType` allows you to create a cron input with a interface to select value.
