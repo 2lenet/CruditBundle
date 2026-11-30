@@ -95,15 +95,18 @@ class FileType extends VichFileType
 
     /**
      * The id given to the routes: the Doctrine identifier of the entity (one field, whatever its name), null for a
-     * composite identifier; for an object that Doctrine does not manage, its property id if it has one.
+     * composite identifier or an object that is not a string (an association as identifier, without __toString());
+     * for an object that Doctrine does not manage, its property id if it has one.
      */
     protected function routeId(object $object): mixed
     {
         $manager = $this->doctrine->getManagerForClass($object::class);
         if (null !== $manager) {
             $identifier = $manager->getClassMetadata($object::class)->getIdentifierValues($object);
+            $id = 1 === \count($identifier) ? reset($identifier) : null;
 
-            return 1 === \count($identifier) ? reset($identifier) : null;
+            // An association as identifier gives an entity: a route parameter only if it is a string
+            return \is_scalar($id) || $id instanceof \Stringable ? $id : null;
         }
 
         return $this->propertyAccessor->isReadable($object, 'id') ? $this->propertyAccessor->getValue($object, 'id') : null;

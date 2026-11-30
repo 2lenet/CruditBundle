@@ -54,7 +54,7 @@ class FileTypeTest extends TypeTestCase
 
         $storage = $this->createStub(StorageInterface::class);
         // A signed url of a storage: never read for the name
-        $storage->method('resolveUri')->willReturnCallback(static fn (FileTypeDocument|FileTypeCodedDocument|FileTypeCompositeDocument $object): ?string => null === $object->name ? null : 'https://bucket.example/' . $object->name . '?X-Amz-Signature=abc');
+        $storage->method('resolveUri')->willReturnCallback(static fn (FileTypeDocument|FileTypeCodedDocument|FileTypeCompositeDocument|FileTypeOwnedDocument $object): ?string => null === $object->name ? null : 'https://bucket.example/' . $object->name . '?X-Amz-Signature=abc');
         $urls = $this->createStub(UrlGeneratorInterface::class);
         $urls->method('generate')->willReturnCallback(static fn (string $route, array $parameters): string => '/' . $route . '/' . $parameters['id']);
         $handler = new UploadHandler($factory, $storage, $this->createStub(FileInjectorInterface::class), $this->createStub(EventDispatcherInterface::class));
@@ -69,6 +69,7 @@ class FileTypeTest extends TypeTestCase
             $metadata->method('getIdentifierValues')->willReturnCallback(static fn (object $object): array => match (true) {
                 $object instanceof FileTypeCodedDocument => null === $object->code ? [] : ['code' => $object->code],
                 $object instanceof FileTypeCompositeDocument => ['order' => $object->order, 'line' => $object->line],
+                $object instanceof FileTypeOwnedDocument => ['owner' => $object->owner],
                 default => [],
             });
             $manager = $this->createStub(ObjectManager::class);
@@ -155,6 +156,16 @@ class FileTypeTest extends TypeTestCase
         self::assertNull($view['file']->vars['download_uri']);
     }
 
+    public function testAnAssociationAsIdentifierWithoutStringGivesNoLink(): void
+    {
+        $view = $this->factory->createBuilder(FormType::class, new FileTypeOwnedDocument(new \stdClass(), 'plan-6b05c3e1.pdf'), ['data_class' => FileTypeOwnedDocument::class])
+            ->add('file', FileType::class, ['download_route' => 'download'])
+            ->getForm()
+            ->createView();
+
+        self::assertNull($view['file']->vars['download_uri']);
+    }
+
     public function testWithoutImageRouteThePreviewIsTheUriOfTheStorage(): void
     {
         $view = $this->factory->createBuilder(FormType::class, new FileTypeDocument(12, 'photo.jpg'), ['data_class' => FileTypeDocument::class])
@@ -205,6 +216,20 @@ class FileTypeCompositeDocument
     public function __construct(
         public int $order,
         public int $line,
+        public ?string $name,
+    ) {
+    }
+}
+
+/**
+ * An entity of FileTypeTest whose Doctrine identifier is an association (OneToOne), an entity without __toString().
+ */
+class FileTypeOwnedDocument
+{
+    public mixed $file = null;
+
+    public function __construct(
+        public object $owner,
         public ?string $name,
     ) {
     }
