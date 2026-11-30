@@ -2,6 +2,7 @@
 
 namespace Lle\CruditBundle\Form\Type;
 
+use Doctrine\Persistence\ManagerRegistry;
 use Symfony\Component\Form\FormInterface;
 use Symfony\Component\Form\FormView;
 use Symfony\Component\OptionsResolver\OptionsResolver;
@@ -15,24 +16,30 @@ use Vich\UploaderBundle\Storage\StorageInterface;
 /**
  * The file of VichUploaderBundle with the routes of the application: download_route (the link Download) and image_route
  * (the preview, for private files), generated with the id of the entity that holds the file (the entity of the page, or
- * its own for a line of a collection or a sub-form). Without id (a line not saved yet), no link from these routes.
- * Without image_route, the preview is the uri of the storage. The variable filename is the stored name without the
- * unique part added by the namer ("plan-6b05….pdf" → "plan.pdf"), as in 1.x.
+ * its own for a line of a collection or a sub-form): its Doctrine identifier, whatever its name (id, uuid, code…), else
+ * its property id for an object that Doctrine does not manage. Without id (a line not saved yet, a composite
+ * identifier), no link from these routes, never the uri of the storage instead. Without image_route, the preview is the
+ * uri of the storage. The variable filename is the stored name without the unique part added by the namer
+ * ("plan-6b05….pdf" → "plan.pdf"), as in 1.x.
  */
 class FileType extends VichFileType
 {
     protected UrlGeneratorInterface $urlGenerator;
+
+    protected ManagerRegistry $doctrine;
 
     public function __construct(
         UrlGeneratorInterface $urlGenerator,
         StorageInterface $storage,
         UploadHandler $handler,
         PropertyMappingFactory $factory,
+        ManagerRegistry $doctrine,
         ?PropertyAccessorInterface $propertyAccessor = null,
     ) {
         parent::__construct($storage, $handler, $factory, $propertyAccessor);
 
         $this->urlGenerator = $urlGenerator;
+        $this->doctrine = $doctrine;
     }
 
     public function buildView(FormView $view, FormInterface $form, array $options): void
@@ -44,7 +51,7 @@ class FileType extends VichFileType
             return;
         }
 
-        $id = $this->propertyAccessor->isReadable($object, 'id') ? $this->propertyAccessor->getValue($object, 'id') : null;
+        $id = $this->routeId($object);
         if (null !== $id && '' !== $id) {
             if ($options['download_route']) {
                 $view->vars['download_uri'] = $this->urlGenerator->generate($options['download_route'], ['id' => $id]);
@@ -52,6 +59,9 @@ class FileType extends VichFileType
             if ($options['image_route']) {
                 $view->vars['image_uri'] = $this->urlGenerator->generate($options['image_route'], ['id' => $id]);
             }
+        } elseif ($options['download_route']) {
+            // Not the uri of the storage set by Vich: on a private mapping, it does not serve the file
+            $view->vars['download_uri'] = null;
         }
         if (!$options['image_route']) {
             $view->vars['image_uri'] = $this->resolveUriOption(true, $object, $form);
@@ -84,7 +94,25 @@ class FileType extends VichFileType
     }
 
     /**
-     * The stored name without what follows its last "-" (the unique part of the namer), with its extension.
+     * The id given to the routes: the Doctrine identifier of the entity (one field, whatever its name), null for a
+     * composite identifier; for an object that Doctrine does not manage, its property id if it has one.
+     */
+    protected function routeId(object $object): mixed
+    {
+        $manager = $this->doctrine->getManagerForClass($object::class);
+        if (null !== $manager) {
+            $identifier = $manager->getClassMetadata($object::class)->getIdentifierValues($object);
+
+            return 1 === \count($identifier) ? reset($identifier) : null;
+        }
+
+        return $this->propertyAccessor->isReadable($object, 'id') ? $this->propertyAccessor->getValue($object, 'id') : null;
+    }
+
+    /**
+     * The stored name without what follows its last "-" (the unique part of the namer), with its extension, as in 1.x.
+     * A stored name with a "-" but without unique part (OrignameNamer: "rapport-final.pdf") loses its end too
+     * ("rapport.pdf"): read only when the mapping does not keep the original name.
      */
     protected function cleanName(string $stored): string
     {

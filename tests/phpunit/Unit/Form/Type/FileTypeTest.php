@@ -4,6 +4,9 @@ declare(strict_types=1);
 
 namespace phpunit\Unit\Form\Type;
 
+use Doctrine\Persistence\ManagerRegistry;
+use Doctrine\Persistence\Mapping\ClassMetadata as DoctrineClassMetadata;
+use Doctrine\Persistence\ObjectManager;
 use Lle\CruditBundle\Form\Type\FileType;
 use Metadata\AdvancedMetadataFactoryInterface;
 use Metadata\ClassHierarchyMetadata;
@@ -25,18 +28,22 @@ use Vich\UploaderBundle\Storage\StorageInterface;
 
 /**
  * The FileType of Crudit: download_route and image_route generated with the id of the entity that holds the file (a
- * line of a collection: its own), the name cleaned from the stored name of the mapping.
+ * line of a collection: its own; its Doctrine identifier, else its property id), the name cleaned from the stored name
+ * of the mapping.
  */
 class FileTypeTest extends TypeTestCase
 {
     protected function getExtensions(): array
     {
-        $metadata = new ClassMetadata(FileTypeDocument::class);
-        $metadata->fields = ['file' => ['mapping' => 'documents', 'propertyName' => 'file', 'fileNameProperty' => 'name']];
-        $hierarchy = new ClassHierarchyMetadata();
-        $hierarchy->addClassMetadata($metadata);
         $reader = $this->createStub(AdvancedMetadataFactoryInterface::class);
-        $reader->method('getMetadataForClass')->willReturn($hierarchy);
+        $reader->method('getMetadataForClass')->willReturnCallback(static function (string $class): ClassHierarchyMetadata {
+            $metadata = new ClassMetadata($class);
+            $metadata->fields = ['file' => ['mapping' => 'documents', 'propertyName' => 'file', 'fileNameProperty' => 'name']];
+            $hierarchy = new ClassHierarchyMetadata();
+            $hierarchy->addClassMetadata($metadata);
+
+            return $hierarchy;
+        });
         $resolver = new class implements PropertyMappingResolverInterface {
             public function resolve(object|array $obj, string $fieldName, array $mappingData): PropertyMapping
             {
@@ -47,12 +54,30 @@ class FileTypeTest extends TypeTestCase
 
         $storage = $this->createStub(StorageInterface::class);
         // A signed url of a storage: never read for the name
-        $storage->method('resolveUri')->willReturnCallback(static fn (FileTypeDocument $object): ?string => null === $object->name ? null : 'https://bucket.example/' . $object->name . '?X-Amz-Signature=abc');
+        $storage->method('resolveUri')->willReturnCallback(static fn (FileTypeDocument|FileTypeCodedDocument|FileTypeCompositeDocument $object): ?string => null === $object->name ? null : 'https://bucket.example/' . $object->name . '?X-Amz-Signature=abc');
         $urls = $this->createStub(UrlGeneratorInterface::class);
         $urls->method('generate')->willReturnCallback(static fn (string $route, array $parameters): string => '/' . $route . '/' . $parameters['id']);
         $handler = new UploadHandler($factory, $storage, $this->createStub(FileInjectorInterface::class), $this->createStub(EventDispatcherInterface::class));
 
-        return [new PreloadedExtension([new FileType($urls, $storage, $handler, $factory)], [])];
+        // Doctrine manages the entities with an identifier of their own (code, composite), not FileTypeDocument
+        $doctrine = $this->createStub(ManagerRegistry::class);
+        $doctrine->method('getManagerForClass')->willReturnCallback(function (string $class): ?ObjectManager {
+            if (FileTypeDocument::class === $class) {
+                return null;
+            }
+            $metadata = $this->createStub(DoctrineClassMetadata::class);
+            $metadata->method('getIdentifierValues')->willReturnCallback(static fn (object $object): array => match (true) {
+                $object instanceof FileTypeCodedDocument => null === $object->code ? [] : ['code' => $object->code],
+                $object instanceof FileTypeCompositeDocument => ['order' => $object->order, 'line' => $object->line],
+                default => [],
+            });
+            $manager = $this->createStub(ObjectManager::class);
+            $manager->method('getClassMetadata')->willReturn($metadata);
+
+            return $manager;
+        });
+
+        return [new PreloadedExtension([new FileType($urls, $storage, $handler, $factory, $doctrine)], [])];
     }
 
     public function testTheRoutesGetTheIdOfTheEntityOfTheFieldAndTheNameIsCleanedFromTheStoredName(): void
@@ -97,6 +122,39 @@ class FileTypeTest extends TypeTestCase
         self::assertArrayNotHasKey('filename', $view['file']->vars);
     }
 
+    public function testTheRoutesGetTheDoctrineIdentifierWhateverItsName(): void
+    {
+        $view = $this->factory->createBuilder(FormType::class, new FileTypeCodedDocument('AB-12', 'plan-6b05c3e1.pdf'), ['data_class' => FileTypeCodedDocument::class])
+            ->add('file', FileType::class, ['download_route' => 'download', 'image_route' => 'thumbnail'])
+            ->getForm()
+            ->createView();
+
+        self::assertSame('/download/AB-12', $view['file']->vars['download_uri']);
+        self::assertSame('/thumbnail/AB-12', $view['file']->vars['image_uri']);
+    }
+
+    public function testWithoutIdTheLinkIsNeverTheUriOfTheStorage(): void
+    {
+        $view = $this->factory->createBuilder(FormType::class, new FileTypeCodedDocument(null, 'plan-6b05c3e1.pdf'), ['data_class' => FileTypeCodedDocument::class])
+            ->add('file', FileType::class, ['download_route' => 'download', 'image_route' => 'thumbnail'])
+            ->getForm()
+            ->createView();
+
+        self::assertNull($view['file']->vars['download_uri'], 'a file stored, but no id: not the public uri of the storage (404 on a private mapping)');
+        self::assertArrayNotHasKey('image_uri', $view['file']->vars);
+        self::assertSame('plan.pdf', $view['file']->vars['filename']);
+    }
+
+    public function testACompositeIdentifierGivesNoLink(): void
+    {
+        $view = $this->factory->createBuilder(FormType::class, new FileTypeCompositeDocument(7, 2, 'plan-6b05c3e1.pdf'), ['data_class' => FileTypeCompositeDocument::class])
+            ->add('file', FileType::class, ['download_route' => 'download'])
+            ->getForm()
+            ->createView();
+
+        self::assertNull($view['file']->vars['download_uri']);
+    }
+
     public function testWithoutImageRouteThePreviewIsTheUriOfTheStorage(): void
     {
         $view = $this->factory->createBuilder(FormType::class, new FileTypeDocument(12, 'photo.jpg'), ['data_class' => FileTypeDocument::class])
@@ -118,6 +176,35 @@ class FileTypeDocument
 
     public function __construct(
         public ?int $id,
+        public ?string $name,
+    ) {
+    }
+}
+
+/**
+ * An entity of FileTypeTest whose Doctrine identifier is its code (no property id).
+ */
+class FileTypeCodedDocument
+{
+    public mixed $file = null;
+
+    public function __construct(
+        public ?string $code,
+        public ?string $name,
+    ) {
+    }
+}
+
+/**
+ * An entity of FileTypeTest with a composite Doctrine identifier.
+ */
+class FileTypeCompositeDocument
+{
+    public mixed $file = null;
+
+    public function __construct(
+        public int $order,
+        public int $line,
         public ?string $name,
     ) {
     }

@@ -66,9 +66,15 @@ $builder->add('documentFile', FileType::class, [
 ]);
 ```
 
-The routes get the id of the entity that holds the file (`['id' => $entity->getId()]`): the entity of the page, or the
-line for a `FileType` in a line of a collection (each line links to its own file). A line not saved yet has no id: no
-link from these routes.
+The routes get the id of the entity that holds the file, its Doctrine identifier whatever its name
+(`['id' => $entity->getId()]`, or its `uuid`, its `code`…): the entity of the page, or the line for a `FileType` in a
+line of a collection (each line links to its own file). A line not saved yet, or an entity with a composite identifier,
+has no id: no link from these routes (never the public uri of the storage instead).
+
+The name shown is the original name when the mapping keeps it (`originalName`), else the stored name without what
+follows its last `-` (the unique part added by the namer: `plan-6b05c3e1.pdf` → `plan.pdf`), as in 1.x. A stored name
+with a `-` but without unique part (`OrignameNamer`: `rapport-final.pdf`) loses its end too (`rapport.pdf`): keep
+`originalName` in the mapping to show the name as sent.
 
 For private files (not served by the `uri_prefix` of the mapping), set `image_route` as well as `download_route`:
 without it, the preview of an image comes from the public uri of the storage and is broken (as in 1.x).
