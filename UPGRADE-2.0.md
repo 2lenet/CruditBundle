@@ -995,7 +995,8 @@ widgets of FOSCKEditor and Vich, and the blocks of your own types, still work. T
   the tab of a locale in error is shown first after a form sent. The tab says the state of its locale: "English ·
   empty", "Deutsch · error". The label of the field points to the input of the default locale; each input has its
   `lang` and a hidden label "*Label* (*locale*)"; the help (by default on a required field, "Data is always required
-  for the following language: …", once instead of in each tab) and the error of the field are attached to every input;
+  for the following language: …", the language named in the language of the page as the tabs, no more in its own;
+  once instead of in each tab) and the error of the field are attached to every input;
   the errors of a locale stay in its panel. The saving (`GedmoTranslatableFieldManager`) is unchanged.
   - **A required field must be filled in the default locale, checked by the server** (`NotBlank` on its input,
     "Enter a value in English: this language is required."). In the 1.x, `required` only set the attribute of the
