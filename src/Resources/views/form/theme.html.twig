@@ -60,7 +60,7 @@
     <div{% with {attr: row_attr|merge({class: row_class})} %}{{ block('attributes') }}{% endwith %}>
         {%- if label is not same as(false) -%}
             <div class="crudit-ui-field__label-row">
-                {{- form_label(form, null, {compound: false, id: form[defaultlocale].vars.id}) -}}
+                {{- form_label(form, null, {compound: false, id: form[labellocale].vars.id}) -}}
                 {{- block('crudit_ui_label_after') -}}
             </div>
         {%- endif -%}
@@ -87,7 +87,7 @@
         {%- set child = form[locale] -%}
         {%- set child_described = ((child.vars.attr['aria-describedby'] ?? '') ~ ' ' ~ crudit_described|join(' '))|trim -%}
         {%- set child_attr = child_described is empty ? child.vars.attr : child.vars.attr|merge({'aria-describedby': child_described}) -%}
-        {%- if locale == defaultlocale -%}
+        {%- if locale == labellocale -%}
             {#- Also pointed by the label of the field: named by its own label only, "Description (Français)" -#}
             {%- set child_attr = child_attr|merge({'aria-labelledby': child.vars.id ~ '_label'}) -%}
         {%- endif -%}

@@ -48,8 +48,12 @@ class GedmoTranslatableType extends AbstractType
     ) {
         $this->defaultLocale = $defaultLocale;
         $locales = (\count($locales) < 1) ? ['fr', 'en', 'de'] : $locales;
-        // The default locale first: its tab is the one shown, its input the one pointed by the label of the field
-        $this->locales = array_values(array_unique([$defaultLocale, ...$locales]));
+        // The default locale first when it is enabled: its tab is the one shown, its input the one pointed by the label of
+        // the field. Not added when it is not enabled: the locales stay as given, as in the 1.x.
+        $locales = array_values(array_unique($locales));
+        $this->locales = \in_array($defaultLocale, $locales, true)
+            ? [$defaultLocale, ...array_values(array_diff($locales, [$defaultLocale]))]
+            : $locales;
         $this->translatablefieldmanager = $translatableFieldManager;
         $this->translator = $translator;
     }
@@ -115,6 +119,8 @@ class GedmoTranslatableType extends AbstractType
         // template vars: the locales (the default one first) and the name of each in the language of the page
         $view->vars['locales'] = $this->locales;
         $view->vars['defaultlocale'] = $this->defaultLocale;
+        // The input pointed by the label of the field: the default locale, else the first one when it is not enabled
+        $view->vars['labellocale'] = \in_array($this->defaultLocale, $this->locales, true) ? $this->defaultLocale : $this->locales[0];
         $view->vars['tablabels'] = $this->getTabLabels();
     }
 

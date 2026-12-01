@@ -2,7 +2,7 @@ crudit:
     autocomplete:
         not_found: "A chosen item no longer exists or is no longer available to you (no. {{ ids }}): remove it to save."
     cron:
-        invalid: "This cron expression is not valid, for example \"30 8 * * 1,4\" for every Monday and Thursday at 8:30."
+        invalid: "This cron expression is not valid (e.g. \"30 8 * * 1,4\" for every Monday and Thursday at 8:30)."
     gedmo_translatable:
         required: "Enter a value in %language%: it is the default language."
     telephone:

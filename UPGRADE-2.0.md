@@ -990,7 +990,8 @@ widgets of FOSCKEditor and Vich, and the blocks of your own types, still work. T
   - Your styles of `.ts-control`, `.ts-dropdown`, `.entity-select` or `.choice-tom-select` no longer apply: the classes
     are `crudit-ui-combobox__*`.
 - **Translated field** (`GedmoTranslatableType`) *(lot 3.2.c)*: the tabs of CruditUiBundle (ARIA tabs pattern, arrows,
-  Home, End), one per enabled locale, **the default locale first and shown first** (it was the locale of the page);
+  Home, End), one per enabled locale, **the default locale first and shown first** when it is enabled (it was the
+  locale of the page; a default locale not enabled is not added, the locales stay as given);
   the tab of a locale in error is shown first after a form sent. The tab says the state of its locale: "English ·
   empty", "Deutsch · error". The label of the field points to the input of the default locale; each input has its
   `lang` and a hidden label "*Label* (*locale*)"; the help (by default on a required field, "Data is always required
@@ -999,7 +1000,8 @@ widgets of FOSCKEditor and Vich, and the blocks of your own types, still work. T
   - **A required field must be filled in the default locale, checked by the server** (`NotBlank` on its input,
     "Enter a value in English: it is the default language."). In the 1.x, `required` only set the attribute of the
     input, and the forms of Crudit are sent with `novalidate`: an empty value was saved. Set `required: false` on a
-    field that may stay empty.
+    field that may stay empty. Added without `required`, the field is required when the guesser reads a column not
+    nullable. The type adds the `NotBlank`: no need to put one on the property too, or the message is shown twice.
   - New option **`fields_options`**: options given to the input of each locale (`attr.maxlength`, `constraints`…);
     `label`, `required` and `attr.lang` are set by the type.
   - **An error of the field itself is shown under it** (`error_bubbling: false`), no more at the top of the form: a
@@ -1021,10 +1023,12 @@ widgets of FOSCKEditor and Vich, and the blocks of your own types, still work. T
   - **The expression is checked by the server** (new constraint `Lle\CruditBundle\Validator\CronExpression`, with the
     new dependency **`dragonmantank/cron-expression`**; `symfony/validator` is now required too): an invalid
     expression is refused with "This cron expression is not valid…". An empty value passes. The type always adds the
-    constraint; put it on the property of an entity to check it elsewhere.
+    constraint: do not put it on the property too, or the message is shown twice.
   - **Not required by default** (`required: false`, as `GedmoTranslatableType`; it was `true`, from `TextType`, without
     any effect since the field sent nothing). **With `required: true`, the server refuses an empty value** (`NotBlank`
-    added) and the widget has no None. Set `required: true` on a field that must have a recurrence.
+    added) and the widget has no None. Set `required: true` on a field that must have a recurrence. Added without
+    `required` (`->add('cron')`), the field is required when the guesser reads a column not nullable. The type adds
+    the `NotBlank`: no need to put one on the property too, or the message is shown twice.
   - The field has **a label of its own**, in a fieldset named by its legend (`label: false` by default in the 1.x, and
     from the guesser of a property `cron` or `cronExpression`): give `label: false` to keep none.
   - The template `@LleCrudit/form/_cron_expression_widget.html.twig`, the script and stylesheet of unpkg.com and

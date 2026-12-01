@@ -91,19 +91,11 @@ users are not all in this time zone, say it in the help of the field (`'help' =>
 
 The expression is checked by the server: the type always adds the constraint `Lle\CruditBundle\Validator\CronExpression`
 (`dragonmantank/cron-expression`), which refuses an invalid expression and lets an empty value pass. The field is not
-required by default (as the translated field); with `required: true`, the widget has no None and the type adds
-`NotBlank`, the server refuses an empty value. The constraints added are in the group `Default`: with
+required by default (as the translated field), unless the guesser reads a column not nullable; with `required: true`,
+the widget has no None and the type adds `NotBlank`, the server refuses an empty value. Do not put `CronExpression` or
+`NotBlank` on the property too: the message would be shown twice. The constraints added are in the group `Default`: with
 `validation_groups`, give your own in the option `constraints` (`new CronExpression(groups: ['Foo'])`, `new
-NotBlank(groups: ['Foo'])`), the type does not add a second one. Put it on the property of an entity to check it
-outside the form (attribute, YAML or XML):
-
-```php
-use Lle\CruditBundle\Validator\CronExpression;
-
-#[CronExpression]
-#[ORM\Column(length: 100, nullable: true)]
-private ?string $reminder = null;
-```
+NotBlank(groups: ['Foo'])`), the type does not add a second one.
 
 The controller `cron` of CruditUiBundle must be enabled (`assets/controllers.json`, `fetch: lazy`).
 
@@ -126,9 +118,10 @@ $builder->add('description', GedmoTranslatableType::class, [
 |----------------|------------|-----------------------------------------------------------------------|
 | fields_class   | `TextType` | the type of the input of each locale                                  |
 | fields_options | `[]`       | the options of the input of each locale (`attr`, `constraints`…); `label`, `required` and `attr.lang` are set by the type |
-| required       | false      | the default locale must be filled, checked by the server (`NotBlank`) |
+| required       | false      | the default locale must be filled, checked by the server (`NotBlank`; not on the property too, or the message is shown twice); guessed `true` on a column not nullable |
 
-The tabs of CruditUiBundle, one per locale, the default one first and shown first (the first one in error after a form
+The tabs of CruditUiBundle, one per locale, the default one first and shown first when it is enabled (a default locale
+not enabled is not added: the label then points to the first locale) (the first one in error after a form
 sent). A tab says the state of its locale ("English · empty", "Deutsch · error"); a star marks the default locale of a
 required field. The label of the field points to the input of the default locale, each input has its `lang` and a
 hidden label "*Label* (*locale*)"; the help of the field (by default on a required field, which locale is required)

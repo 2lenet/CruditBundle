@@ -17,8 +17,8 @@ use Symfony\Component\Validator\Constraints\NotBlank;
  * A cron expression, stored as a string ("30 8 * * 1,4"). Rendered by the widget of CruditUiBundle
  * (form/_cron.html.twig): a frequency, days, a day of the month and a time, written in a sentence and as the
  * expression; an expression the widget cannot show is typed as a text. Always checked by the constraint CronExpression
- * (an empty value passes). Not required by default, as GedmoTranslatableType: with required, the widget has no choice
- * None and the server refuses an empty value (NotBlank).
+ * (an empty value passes). Not required by default, as GedmoTranslatableType (unless guessed from a column not
+ * nullable): with required, the widget has no choice None and the server refuses an empty value (NotBlank).
  */
 class CronExpressionType extends AbstractType
 {
@@ -26,7 +26,6 @@ class CronExpressionType extends AbstractType
     {
         $resolver->setDefaults([
             'required' => false,
-            'attr' => ['spellcheck' => 'false', 'autocomplete' => 'off'],
         ]);
         // The option of the validator extension of the forms (always there with the FrameworkBundle, null refused by its
         // allowed types); added after its normalizer, which already makes a list of a single constraint.
@@ -53,6 +52,8 @@ class CronExpressionType extends AbstractType
 
     public function buildView(FormView $view, FormInterface $form, array $options): void
     {
+        // Merged in the view: an attr given by the project (an option, never merged by Symfony) keeps them
+        $view->vars['attr'] += ['spellcheck' => 'false', 'autocomplete' => 'off'];
         $value = $view->vars['value'];
         $view->vars['crudit_cron_state'] = self::widgetState(\is_string($value) ? $value : null);
     }

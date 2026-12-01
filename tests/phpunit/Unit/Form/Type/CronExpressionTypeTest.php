@@ -65,6 +65,15 @@ class CronExpressionTypeTest extends TypeTestCase
         self::assertNull($view->vars['label'], 'a label of its own, no more label: false');
     }
 
+    public function testAnAttrOfTheProjectKeepsTheAttributesOfTheType(): void
+    {
+        $attr = $this->factory->create(CronExpressionType::class, null, ['attr' => ['class' => 'mine']])->createView()->vars['attr'];
+        self::assertSame(['class' => 'mine', 'spellcheck' => 'false', 'autocomplete' => 'off'], $attr);
+
+        $attr = $this->factory->create(CronExpressionType::class, null, ['attr' => ['spellcheck' => 'true']])->createView()->vars['attr'];
+        self::assertSame('true', $attr['spellcheck'], 'the value of the project wins');
+    }
+
     public function testTheConstraintIsAlwaysAddedOnce(): void
     {
         $constraints = $this->factory->create(CronExpressionType::class, null, ['constraints' => [new NotBlank()]])->getConfig()->getOption('constraints');
