@@ -77,13 +77,17 @@ writes the expression in the text input, which is what the form sends:
 |---|---|
 | None | an empty value |
 | Every day | `m h * * *` |
-| Every week | `m h * * 1,4` (0 is Sunday) |
+| Every week | `m h * * 1,4` (0 is Sunday; 7 is read as Sunday too) |
 | Every month | `m h D * *` (D from 1 to 28) |
 
 The state of the widget is read from the value by `CronExpressionType::widgetState()`; any other expression
 (`*/15 6-20 * * 1-5`, `@daily`, `0 18 L * *`: the last day of the month is not standard cron, the widget does not offer
 it) is opened in Custom, a text input, and kept as it is. Without JavaScript, the text
 input alone.
+
+**Time zone**: the sentence says "at 8:30 AM" without a time zone. The expression runs in the time zone of the code of
+your project that reads it (Symfony Scheduler, the crontab of the server…), which the widget does not know. If your
+users are not all in this time zone, say it in the help of the field (`'help' => 'Paris time'`).
 
 The expression is checked by the server: the type always adds the constraint `Lle\CruditBundle\Validator\CronExpression`
 (`dragonmantank/cron-expression`), which refuses an invalid expression and lets an empty value pass. The field is not

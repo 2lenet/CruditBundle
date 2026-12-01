@@ -29,13 +29,14 @@ class CronExpressionTypeTest extends TypeTestCase
         yield 'every day' => ['0 7 * * *', ['frequency' => 'daily', 'time' => '07:00']];
         yield 'days of the week' => ['30 8 * * 1,4', ['frequency' => 'weekly', 'days' => ['1', '4'], 'time' => '08:30']];
         yield 'Sunday, a day twice' => ['5 23 * * 0,0', ['frequency' => 'weekly', 'days' => ['0'], 'time' => '23:05']];
+        yield 'Sunday written 7' => ['0 8 * * 1,7', ['frequency' => 'weekly', 'days' => ['1', '0'], 'time' => '08:00']];
+        yield 'Sunday written 0 and 7' => ['0 8 * * 0,7', ['frequency' => 'weekly', 'days' => ['0'], 'time' => '08:00']];
         yield 'a day of the month' => ['0 18 28 * *', ['frequency' => 'monthly', 'month_day' => '28', 'time' => '18:00']];
         yield 'every day, zeros before' => ['00 08 * * *', ['frequency' => 'daily', 'time' => '08:00']];
         yield 'days of the week, zeros before' => ['05 14 * * 2', ['frequency' => 'weekly', 'days' => ['2'], 'time' => '14:05']];
         yield 'a day of the month, zeros before' => ['0 9 05 * *', ['frequency' => 'monthly', 'month_day' => '5', 'time' => '09:00']];
         yield 'the last day of the month, not standard cron' => ['0 18 L * *', ['frequency' => 'custom']];
         yield 'a day the widget does not offer' => ['0 18 31 * *', ['frequency' => 'custom']];
-        yield 'Sunday as 7' => ['0 8 * * 7', ['frequency' => 'custom']];
         yield 'a range' => ['*/15 6-20 * * 1-5', ['frequency' => 'custom']];
         yield 'a month' => ['0 8 1 6 *', ['frequency' => 'custom']];
         yield 'a minute out of range' => ['60 8 * * *', ['frequency' => 'custom']];

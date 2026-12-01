@@ -100,8 +100,9 @@ class CronExpressionType extends AbstractType
         if ('*' === $day && '*' === $weekDays) {
             return array_merge($state, ['frequency' => 'daily', 'time' => $time]);
         }
-        if ('*' === $day && 1 === preg_match('/^[0-6](,[0-6])*$/', $weekDays)) {
-            $days = array_values(array_unique(explode(',', $weekDays)));
+        if ('*' === $day && 1 === preg_match('/^[0-7](,[0-7])*$/', $weekDays)) {
+            // 7 is Sunday too
+            $days = array_values(array_unique(array_map(fn (string $weekDay) => '7' === $weekDay ? '0' : $weekDay, explode(',', $weekDays))));
 
             return array_merge($state, ['frequency' => 'weekly', 'days' => $days, 'time' => $time]);
         }
