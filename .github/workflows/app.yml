@@ -85,10 +85,12 @@ jobs:
                 if: matrix.app != 'encore' && matrix.env == 'prod'
                 run: php bin/console asset-map:compile
 
+            # variables_order with E: the server reads APP_ENV of the job (the php.ini of setup-php has GPCS, the server
+            # then took APP_ENV=dev of .env and served the assets compiled for prod in dev: Stimulus not loaded).
             -   name: 'Start the server'
                 run: |
                     php bin/console cache:warmup
-                    php -S 127.0.0.1:8080 -t public > /tmp/server.log 2>&1 &
+                    php -d variables_order=EGPCS -S 127.0.0.1:8080 -t public > /tmp/server.log 2>&1 &
                     npx --yes wait-on http://127.0.0.1:8080/ --timeout 30000
 
             # Playwright, with its system libraries: the engine of the project only (tests/apps/browser.mjs).
