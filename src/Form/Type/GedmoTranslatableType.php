@@ -26,8 +26,9 @@ use Symfony\Contracts\Translation\TranslatorInterface;
 
 /**
  * A field translated with Gedmo: one input per enabled locale, the default locale first, rendered as tabs by the
- * template of CruditUiBundle (form/_translatable.html.twig). A required field must be filled in the default locale
- * (NotBlank, checked by the server); the other locales are optional. fields_options: options given to each input
+ * template of CruditUiBundle (form/_translatable.html.twig). A required field must be filled in the default locale, or
+ * in the first one when the default locale is not enabled (NotBlank, checked by the server); the other locales are
+ * optional. fields_options: options given to each input
  * (attr.maxlength, constraints…), except label, required and lang, set by the type. Errors of the field itself are shown
  * under it (error_bubbling false).
  */
@@ -63,12 +64,13 @@ class GedmoTranslatableType extends AbstractType
         $fieldName = $builder->getName();
         $locales = $this->locales;
         $defaultLocale = $this->defaultLocale;
+        $requiredLocale = $this->requiredLocale();
         $builder->addEventListener(
             FormEvents::PRE_SET_DATA,
-            function (FormEvent $event) use ($locales, $options, $defaultLocale) {
+            function (FormEvent $event) use ($locales, $options, $requiredLocale) {
                 $form = $event->getForm();
                 foreach ($locales as $locale) {
-                    $required = $defaultLocale === $locale && $options['required'];
+                    $required = $requiredLocale === $locale && $options['required'];
                     $fieldOptions = $options['fields_options'];
                     $fieldOptions['label'] = false;
                     $fieldOptions['required'] = $required;
@@ -119,8 +121,8 @@ class GedmoTranslatableType extends AbstractType
         // template vars: the locales (the default one first) and the name of each in the language of the page
         $view->vars['locales'] = $this->locales;
         $view->vars['defaultlocale'] = $this->defaultLocale;
-        // The input pointed by the label of the field: the default locale, else the first one when it is not enabled
-        $view->vars['labellocale'] = \in_array($this->defaultLocale, $this->locales, true) ? $this->defaultLocale : $this->locales[0];
+        // The input pointed by the label of the field, the one required
+        $view->vars['labellocale'] = $this->requiredLocale();
         $view->vars['tablabels'] = $this->getTabLabels();
     }
 
@@ -137,6 +139,15 @@ class GedmoTranslatableType extends AbstractType
     public function getBlockPrefix(): string
     {
         return 'crudit_gedmo_translatable';
+    }
+
+    /**
+     * The locale filled when the field is required, pointed by its label: the default one, else the first one when the
+     * default locale is not enabled (a required field would otherwise accept an empty value).
+     */
+    private function requiredLocale(): string
+    {
+        return \in_array($this->defaultLocale, $this->locales, true) ? $this->defaultLocale : $this->locales[0];
     }
 
     /**

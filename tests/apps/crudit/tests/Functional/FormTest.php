@@ -482,7 +482,7 @@ class FormTest extends AppTestCase
         $input = $root->filter('#client_description_en');
         self::assertSame('true', $input->attr('aria-invalid'));
         self::assertSame('client_description_help client_description_en_error', $input->attr('aria-describedby'));
-        self::assertSame('Enter a value in English: it is the default language.', trim($root->filter('#client_description-panel-en #client_description_en_error')->text()));
+        self::assertSame('Enter a value in English: this language is required.', trim($root->filter('#client_description-panel-en #client_description_en_error')->text()));
         self::assertStringContainsString('crudit-ui-field--invalid', (string) $root->closest('.crudit-ui-field')?->attr('class'));
         // The French value typed is kept
         self::assertSame('Vend des fleurs.', $root->filter('#client_description_fr')->attr('value'));

@@ -67,7 +67,7 @@
         {#- The help and the error attached to the inputs, given by the row: form_widget() alone has none to point to -#}
         {{- form_widget(form, {crudit_described: (help is not empty or required ? [id ~ '_help'] : [])|merge(errors|length > 0 ? [id ~ '_error'] : [])}) -}}
         {#- Without a help of its own, a required field says which locale is required (as the 1.x) -#}
-        {{- form_help(form, help is empty and required ? {help: crudit_gedmo_default_locale_helper(), translation_domain: false} : {}) -}}
+        {{- form_help(form, help is empty and required ? {help: crudit_gedmo_default_locale_helper(labellocale), translation_domain: false} : {}) -}}
         {{- form_errors(form) -}}
     </div>
 {%- endblock crudit_gedmo_translatable_row -%}
@@ -80,7 +80,7 @@
         {%- set crudit_name = label is empty or label is same as(false) ? (label_format is not empty ? label_format|replace({'%name%': name, '%id%': id}) : name|humanize) : label -%}
         {%- set crudit_name = translation_domain is same as(false) ? crudit_name : crudit_name|trans(label_translation_parameters, translation_domain) -%}
     {%- endif -%}
-    {#- Given by the row: the help (its own, or crudit_gedmo_default_locale_helper() on a required field), the error -#}
+    {#- Given by the row: the help (its own, or crudit_gedmo_default_locale_helper(labellocale) on a required field), the error -#}
     {%- set crudit_described = crudit_described ?? [] -%}
     {%- set crudit_languages = [] -%}
     {%- for locale in locales -%}

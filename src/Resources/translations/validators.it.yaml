@@ -4,7 +4,7 @@ crudit:
     cron:
         invalid: "Questa espressione cron non è valida, ad esempio «30 8 * * 1,4» per ogni lunedì e giovedì alle 8:30."
     gedmo_translatable:
-        required: "Inserisci un valore in %language%: è la lingua predefinita."
+        required: "Inserisci un valore in %language%: questa lingua è obbligatoria."
     telephone:
         invalid: "Questo numero di telefono non è valido."
         invalid_characters: "Il numero può contenere solo cifre (spazi, punti, trattini, barre e parentesi sono ammessi)."

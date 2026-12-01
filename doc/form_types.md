@@ -117,7 +117,7 @@ users are not all in this time zone, say it in the help of the field (`'help' =>
 
 The expression is checked by the server: the type always adds the constraint `Lle\CruditBundle\Validator\CronExpression`
 (`dragonmantank/cron-expression`), which refuses an invalid expression and lets an empty value pass. The field is not
-required by default (as the translated field), unless the guesser reads a column not nullable; with `required: true`,
+required by default, unless the guesser reads a column not nullable; with `required: true`,
 the widget has no None and the type adds `NotBlank`, the server refuses an empty value. Do not put `CronExpression` or
 `NotBlank` on the property too: the message would be shown twice. The constraints added are in the group `Default`: with
 `validation_groups`, give your own in the option `constraints` (`new CronExpression(groups: ['Foo'])`, `new
@@ -144,7 +144,7 @@ $builder->add('description', GedmoTranslatableType::class, [
 |----------------|------------|-----------------------------------------------------------------------|
 | fields_class   | `TextType` | the type of the input of each locale                                  |
 | fields_options | `[]`       | the options of the input of each locale (`attr`, `constraints`…); `label`, `required` and `attr.lang` are set by the type |
-| required       | false      | the default locale must be filled, checked by the server (`NotBlank`; not on the property too, or the message is shown twice); guessed `true` on a column not nullable |
+| required       | false      | the default locale must be filled (the first locale when the default one is not enabled), checked by the server (`NotBlank`; not on the property too, or the message is shown twice) |
 
 The tabs of CruditUiBundle, one per locale, the default one first and shown first when it is enabled (a default locale
 not enabled is not added: the label then points to the first locale) (the first one in error after a form

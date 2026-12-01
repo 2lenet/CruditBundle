@@ -21,9 +21,13 @@ class GedmoTranslatableExtension extends AbstractExtension
         ];
     }
 
-    public function getDefaultLocaleHelper(): string
+    /**
+     * @param string|null $locale the locale required, the default one when not given
+     */
+    public function getDefaultLocaleHelper(?string $locale = null): string
     {
-        $localeName = ucfirst(\Locale::getDisplayLanguage($this->defaultLocale, $this->defaultLocale));
+        $locale ??= $this->defaultLocale;
+        $localeName = ucfirst(\Locale::getDisplayLanguage($locale, $locale));
         $prefix = $this->translator->trans(
             'crudit.gedmo_translatable.default_locale_helper',
             [],

@@ -998,10 +998,10 @@ widgets of FOSCKEditor and Vich, and the blocks of your own types, still work. T
   for the following language: …", once instead of in each tab) and the error of the field are attached to every input;
   the errors of a locale stay in its panel. The saving (`GedmoTranslatableFieldManager`) is unchanged.
   - **A required field must be filled in the default locale, checked by the server** (`NotBlank` on its input,
-    "Enter a value in English: it is the default language."). In the 1.x, `required` only set the attribute of the
+    "Enter a value in English: this language is required."). In the 1.x, `required` only set the attribute of the
     input, and the forms of Crudit are sent with `novalidate`: an empty value was saved. Set `required: false` on a
-    field that may stay empty. Added without `required`, the field is required when the guesser reads a column not
-    nullable. The type adds the `NotBlank`: no need to put one on the property too, or the message is shown twice.
+    field that may stay empty. When the default locale is not enabled, the first locale is the required one. The type
+    adds the `NotBlank`: no need to put one on the property too, or the message is shown twice.
   - New option **`fields_options`**: options given to the input of each locale (`attr.maxlength`, `constraints`…);
     `label`, `required` and `attr.lang` are set by the type.
   - **An error of the field itself is shown under it** (`error_bubbling: false`), no more at the top of the form: a
