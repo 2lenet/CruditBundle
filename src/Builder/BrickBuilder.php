@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Lle\CruditBundle\Builder;
 
+use Lle\CruditBundle\Brick\TabBrick\TabConfig;
 use Lle\CruditBundle\Contracts\BrickConfigInterface;
 use Lle\CruditBundle\Contracts\CrudConfigInterface;
 use Lle\CruditBundle\Dto\BrickView;
@@ -81,15 +82,44 @@ class BrickBuilder
                 }
                 foreach ($brickConfig->getChildren() as $brickChild) {
                     if ($brickChild->getId() === $id) {
-                        return $this->isRoleGranted($brickChild->getRole())
-                            ? $this->buildBrick($crudConfig, $pageKey, $brickChild)
-                            : null;
+                        $granted = $this->isRoleGranted($brickConfig->getRole())
+                            && in_array($brickChild, $this->getGrantedChildren($brickConfig), true);
+
+                        return $granted ? $this->buildBrick($crudConfig, $pageKey, $brickChild) : null;
                     }
                 }
             }
         }
 
         return null;
+    }
+
+    /**
+     * Children of a brick the user may see: the role of each tab and of each brick on the way is checked.
+     *
+     * @return BrickConfigInterface[]
+     */
+    private function getGrantedChildren(BrickConfigInterface $brickConfig): array
+    {
+        if ($brickConfig instanceof TabConfig) {
+            $bricks = [];
+            foreach ($brickConfig->getTabs() as $tab) {
+                if ($this->isRoleGranted($tab->getRole())) {
+                    $bricks = array_merge($bricks, $tab->getBricks());
+                }
+            }
+        } else {
+            $bricks = $brickConfig->getChildren();
+        }
+
+        $children = [];
+        foreach ($bricks as $brick) {
+            if ($this->isRoleGranted($brick->getRole())) {
+                $children = array_merge($children, [$brick], $this->getGrantedChildren($brick));
+            }
+        }
+
+        return $children;
     }
 
     public function bindRequest(Request $request): void
