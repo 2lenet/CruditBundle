@@ -33,7 +33,7 @@ Bootstrap classes that Crudit 1.x used to provide: upgrade both, or load Bootstr
    - [The pager: one, below the table; the controller `pager`; `_pager.html.twig` and `items-per-page` gone](#the-pager-lot-31d) *(lot 3.1.d)*
    - [Check your field templates: block `value`, no Bootstrap, `barCssClass` and `tableCssClass` removed](#7-template-overrides) *(lot 3.4.a)*
    - [The record: `number_cards_per_row` removed, `span` instead of the classes of Bootstrap (removed options seen only when the page is shown), the status and the dates in the header, `getShowAlert()`, `getShowNumberFieldGroupsOpened()` counts the groups only](#the-record-lot-33a) *(lot 3.3.a)*
-   - [Forms: the theme of Crudit is imposed, widths by `span`, columns by `form_columns`, a form with errors is answered by a 422](#forms-lot-32a) *(lot 3.2.a)*; lists with search instead of Tom Select, `disable_tom_select` removed, collections (`sortable`, `entry_label`) and files of Vich, the controllers `combobox`, `collection` and `file-drop` to enable *(lot 3.2.c)*
+   - [Forms: the theme of Crudit is imposed, widths by `span`, columns by `form_columns`, a form with errors is answered by a 422](#forms-lot-32a) *(lot 3.2.a)*; lists with search instead of Tom Select, `disable_tom_select` removed, collections (`sortable`, `entry_label`) and files of Vich, the translated field in tabs and the cron expression checked by the server, the controllers `combobox`, `collection`, `file-drop`, `translatable` and `cron` to enable *(lot 3.2.c)*
 8. [Review your JavaScript](#8-javascript) *(lots 1.1, 3.2)*
 9. [Check the other 2LE bundles you use](#9-other-bundles) *(lot 5.8)*
 10. [Languages, dates and numbers](#10-languages-dates-and-numbers) *(lot 1.4)*
@@ -989,6 +989,54 @@ widgets of FOSCKEditor and Vich, and the blocks of your own types, still work. T
     (`{"enabled": true, "fetch": "lazy"}`: loaded on the pages that have one). JavaScript is needed to change a choice.
   - Your styles of `.ts-control`, `.ts-dropdown`, `.entity-select` or `.choice-tom-select` no longer apply: the classes
     are `crudit-ui-combobox__*`.
+- **Translated field** (`GedmoTranslatableType`) *(lot 3.2.c)*: the tabs of CruditUiBundle (ARIA tabs pattern, arrows,
+  Home, End), one per enabled locale, **the default locale first and shown first** when it is enabled (it was the
+  locale of the page; a default locale not enabled is not added, the locales stay as given);
+  the tab of a locale in error is shown first after a form sent. The tab says the state of its locale: "English ·
+  empty", "Deutsch · error". The label of the field points to the input of the default locale; each input has its
+  `lang` and a hidden label "*Label* (*locale*)"; the help (by default on a required field, "Data is always required
+  for the following language: …", the language named in the language of the page as the tabs, no more in its own;
+  once instead of in each tab) and the error of the field are attached to every input;
+  the errors of a locale stay in its panel. The saving (`GedmoTranslatableFieldManager`) is unchanged.
+  - **A required field must be filled in the default locale, checked by the server** (`NotBlank` on its input,
+    "Enter a value in English: this language is required."). In the 1.x, `required` only set the attribute of the
+    input, and the forms of Crudit are sent with `novalidate`: an empty value was saved. Set `required: false` on a
+    field that may stay empty. When the default locale is not enabled, the first locale is the required one. The type
+    adds the `NotBlank`: no need to put one on the property too, or the message is shown twice.
+  - New option **`fields_options`**: options given to the input of each locale (`attr.maxlength`, `constraints`…);
+    `label`, `required` and `attr.lang` are set by the type.
+  - **An error of the field itself is shown under it** (`error_bubbling: false`), no more at the top of the form: a
+    constraint given in `constraints` of the field (not of a locale), as for any field of the theme.
+  - The class `gedmo-translatable` (its default `attr`), the variable `currentlocale` and the template
+    `@LleCrudit/form/_gedmo_translatable_widget.html.twig` (Bootstrap tabs, `nav-tabs`, `form-floating`) are removed:
+    the blocks are `crudit_gedmo_translatable_row` and `crudit_gedmo_translatable_widget` of the theme, which include
+    `@LleCruditUi/form/_translatable.html.twig`.
+  - Enable the controller **`translatable`** in `@2lenet/crudit-ui-bundle` of your `assets/controllers.json`
+    (`{"enabled": true, "fetch": "lazy"}`): it updates " · empty" while typing. The tabs need the controller `tabs`.
+- **Cron expression** (`CronExpressionType`) *(lot 3.2.c)*: **its value is sent at last**. The 1.x showed a web
+  component loaded from unpkg.com, without a name nor the value: the field sent nothing, the value of the entity was
+  never shown nor changed. It is now the widget of CruditUiBundle (as the mockup): a frequency (None, Every day, Every
+  week, Every month, Custom; no None on a required field), the days, the day of the month (1 to 28), the time, then a
+  sentence ("Every Monday and Thursday at 8:30 AM") and the expression, written in the text input, which is what is
+  sent. An expression the widget cannot show (`*/15 6-20 * * 1-5`, `@daily`, `0 18 L * *`: the last day of the month
+  is not standard cron, the widget does not offer it) is opened in Custom, a text input, and kept as it is. Without
+  JavaScript, the text input alone.
+  - **The expression is checked by the server** (new constraint `Lle\CruditBundle\Validator\CronExpression`, with the
+    new dependency **`dragonmantank/cron-expression`**; `symfony/validator` is now required too): an invalid
+    expression is refused with "This cron expression is not valid…". An empty value passes. The type always adds the
+    constraint: do not put it on the property too, or the message is shown twice.
+  - **Not required by default** (`required: false`, as `GedmoTranslatableType`; it was `true`, from `TextType`, without
+    any effect since the field sent nothing). **With `required: true`, the server refuses an empty value** (`NotBlank`
+    added) and the widget has no None. Set `required: true` on a field that must have a recurrence. Added without
+    `required` (`->add('cron')`), the field is required when the guesser reads a column not nullable. The type adds
+    the `NotBlank`: no need to put one on the property too, or the message is shown twice.
+  - The field has **a label of its own**, in a fieldset named by its legend (`label: false` by default in the 1.x, and
+    from the guesser of a property `cron` or `cronExpression`): give `label: false` to keep none.
+  - The template `@LleCrudit/form/_cron_expression_widget.html.twig`, the script and stylesheet of unpkg.com and
+    `sb-admin/css/components/_cron-expression-input.scss` are removed: the blocks are `crudit_cron_expression_row` and
+    `crudit_cron_expression_widget` of the theme, which include `@LleCruditUi/form/_cron.html.twig`.
+  - Enable the controller **`cron`** in `@2lenet/crudit-ui-bundle` of your `assets/controllers.json`
+    (`{"enabled": true, "fetch": "lazy"}`).
 - **Collections** *(lot 3.2.c)*: a `CollectionType` is rendered by CruditUiBundle (docs/forms.md, "Collection"): a list
   of lines, each named ("Line 2") and numbered, each field saying its line to screen readers ("Quantity, Line 2"); on a
   wide screen the fields of a line side by side, their labels on the first line only. The buttons are named after the
@@ -1046,7 +1094,6 @@ widgets of FOSCKEditor and Vich, and the blocks of your own types, still work. T
 - **Enable the controllers** `collection` and `file-drop` in `@2lenet/crudit-ui-bundle` of your
   `assets/controllers.json` (`{"enabled": true, "fetch": "lazy"}`). Without them the lines and the file are shown and
   sent, the buttons do nothing.
-- Not yet migrated (they still have Bootstrap classes): the translated field and the cron expression *(lot 3.2.c)*.
 
 ### Batch actions *(lot 3.1.c)*
 

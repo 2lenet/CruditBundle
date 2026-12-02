@@ -7,6 +7,7 @@ namespace App\Entity;
 use App\Enum\Priority;
 use Doctrine\DBAL\Types\Types;
 use Doctrine\ORM\Mapping as ORM;
+use Gedmo\Mapping\Annotation as Gedmo;
 use Symfony\Component\HttpFoundation\File\File;
 use Vich\UploaderBundle\Mapping\Attribute as Vich;
 
@@ -71,6 +72,15 @@ class Client
     /** @var list<string>|null the channels of contact: a ChoiceField of several values */
     #[ORM\Column(type: Types::JSON, nullable: true)]
     private ?array $channels = null;
+
+    /** Translated with Gedmo (the table ext_translations): a GedmoTranslatableType, one tab per locale (lot 3.2.c) */
+    #[Gedmo\Translatable]
+    #[ORM\Column(length: 255, nullable: true)]
+    private ?string $description = null;
+
+    /** A recurrence, as a cron expression: a CronExpressionType (lot 3.2.c) */
+    #[ORM\Column(length: 100, nullable: true)]
+    private ?string $cron = null;
 
     /** A file sent with VichUploaderBundle (lot 3.2.c): the mapping keeps its size, type and original name */
     #[Vich\UploadableField(mapping: 'client_attachment', fileNameProperty: 'attachmentName', size: 'attachmentSize', mimeType: 'attachmentMimeType', originalName: 'attachmentOriginalName')]
@@ -310,6 +320,18 @@ class Client
         return $this;
     }
 
+    public function getDescription(): ?string
+    {
+        return $this->description;
+    }
+
+    public function setDescription(?string $description): self
+    {
+        $this->description = $description;
+
+        return $this;
+    }
+
     public function getAttachmentFile(): ?File
     {
         return $this->attachmentFile;
@@ -321,6 +343,18 @@ class Client
         if (null !== $attachmentFile) {
             $this->attachmentUpdatedAt = new \DateTime();
         }
+
+        return $this;
+    }
+
+    public function getCron(): ?string
+    {
+        return $this->cron;
+    }
+
+    public function setCron(?string $cron): self
+    {
+        $this->cron = $cron;
 
         return $this;
     }
