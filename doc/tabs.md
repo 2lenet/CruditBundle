@@ -78,6 +78,9 @@ $tabConf->adds('tab.subResource', [
 ], 'ROLE_TEST');
 ```
 
+A tab whose role is not granted is not built at all, and neither is a brick of a tab whose own role (`setRole()`) is not granted:
+their lists are not queried and their forms are not handled nor saved.
+
 ## How to display the tab under certain conditions
 
 You can add conditions to the tab, using the resource or not, in order to decide whether to display the tab based on the data or the request.

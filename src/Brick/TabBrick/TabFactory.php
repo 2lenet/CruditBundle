@@ -34,10 +34,17 @@ class TabFactory extends AbstractBasicBrickFactory
         $tabs = [];
         if ($brickConfigurator instanceof TabConfig) {
             foreach ($brickConfigurator->getTabs() as $k => $tab) {
-                if ($tab->isDisplayed($this->getResource($brickConfigurator))) {
+                // a refused tab or brick is not built: no list query, no form handled and saved
+                if (
+                    $this->brickBuilder->isRoleGranted($tab->getRole())
+                    && $tab->isDisplayed($this->getResource($brickConfigurator))
+                ) {
                     $tabs[$k] = new TabView($tab->getLabel());
                     $tabs[$k]->setRole($tab->getRole());
                     foreach ($tab->getBricks() as $brickConfig) {
+                        if (!$this->brickBuilder->isRoleGranted($brickConfig->getRole())) {
+                            continue;
+                        }
                         $tabs[$k]->add(
                             $this->brickBuilder->buildBrick(
                                 $brickConfigurator->getCrudConfig(),
