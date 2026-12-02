@@ -75,6 +75,23 @@ class TabsTest extends AppTestCase
         self::assertSame('Call back in March.', $em->find(Client::class, $id)?->getNotes());
     }
 
+    public function testAFormInATabWithErrorsIsShownInItsTab(): void
+    {
+        // Opened without ?tab= (the controller tabs did not update the address): the form gives its tab itself
+        $id = $this->idOf('Chloé');
+        $crawler = $this->client->request('GET', '/client/show/' . $id);
+        $form = $crawler->filter('.crudit-show-tabs [role="tabpanel"] form')->form();
+        self::assertStringEndsWith('/client/show/' . $id . '?tab=notes', $form->getUri());
+        $form->setValues(['client_notes[notes]' => str_repeat('a', 501)]);
+        $crawler = $this->client->submit($form);
+
+        self::assertResponseStatusCodeSame(422);
+        self::assertSame('true', $crawler->filter('[role="tab"][id$="-tab-notes"]')->attr('aria-selected'));
+        $panel = $crawler->filter('[role="tabpanel"][id$="-panel-notes"]');
+        self::assertNull($panel->attr('hidden'));
+        self::assertCount(1, $panel->filter('form [aria-invalid="true"]'));
+    }
+
     public function testTheLinksOfASublistInATabKeepTheTab(): void
     {
         /** @var EntityManagerInterface $em */

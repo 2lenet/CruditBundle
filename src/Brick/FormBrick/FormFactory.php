@@ -65,6 +65,7 @@ class FormFactory extends AbstractBasicBrickFactory
                 'default_path' => $brickConfigurator->getCrudConfig()->getPath(),
                 'back_url' => $this->navigationStack->peek(),
                 'columns' => $this->getColumns($brickConfigurator),
+                'action' => $this->getAction($brickConfigurator, $form),
             ]);
 
         return $view;
@@ -184,6 +185,22 @@ class FormFactory extends AbstractBasicBrickFactory
         if (method_exists($request->getSession(), "getFlashBag")) {
             $request->getSession()->getFlashBag()->add($type, $message);
         }
+    }
+
+    /**
+     * A form in a tab of the record is sent to its tab (?tab=<id>): answered with its errors (422), the page shows it,
+     * even when the address of the page did not give the tab (opened without ?tab=, or the controller tabs not
+     * enabled). Null: the action of the form (the address of the page, or the one given by its type).
+     */
+    private function getAction(FormConfig $brickConfig, FormInterface $form): ?string
+    {
+        $tab = $brickConfig->getTab();
+        if (null === $tab || '' !== $form->getConfig()->getAction()) {
+            return null;
+        }
+        $request = $this->getRequest();
+
+        return $request->getBaseUrl() . $request->getPathInfo() . '?' . http_build_query([...$request->query->all(), 'tab' => $tab]);
     }
 
     private function getRedirectPath(FormConfig $brickConfig, mixed $resource): string

@@ -24,7 +24,9 @@ entry in the history), so a reload or a shared link opens the same tab. Link to 
 
 The id of a tab is its label without `tab.`, in lower case ASCII, any other character than a letter, a digit, `_` or
 `-` replaced by `_` (`tab.history` gives `history`, `tab.Pièces jointes` gives `pieces_jointes`), `_2` after an id
-already taken. Give your own with `Tab::setId()` (or the argument `id` of `TabConfig::add()` / `adds()`).
+already taken. Give your own with `Tab::setId()` (or the argument `id` of `TabConfig::add()` / `adds()`): letters,
+digits, `_` and `-` only, and not the id of another tab, else an `InvalidArgumentException` (a link to the tab would
+open another one).
 
 ## A counter
 
@@ -58,9 +60,11 @@ A `TemplateConfig` renders a template of the project in the tab; it receives `re
 
 ## A form in a tab
 
-A `FormConfig` in a tab: once saved, when its redirect goes to the record (`setSuccessRedirectPath($this->getPath(
-CrudConfigInterface::SHOW))`, or `getAfterEditPath()`), it comes back to its tab (`?tab=<id>` is added, unless the path
-gives a `tab`).
+A `FormConfig` in a tab, or under a brick of the tab, is sent to its tab (`?tab=<id>` in its action, unless its type
+gives an `action`): with errors (422), the page shows it again in its tab. Once saved, when its redirect goes to the
+record (`setSuccessRedirectPath($this->getPath(CrudConfigInterface::SHOW))`, or `getAfterEditPath()`), it comes back to
+its tab (`?tab=<id>` is added, unless the path gives a `tab`). The tab is given by `TabConfig::addTab()`: a brick added
+to a `Tab` after it is not.
 
 ```php
 'tab.notes' => FormConfig::new()

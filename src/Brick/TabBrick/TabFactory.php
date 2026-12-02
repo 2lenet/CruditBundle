@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace Lle\CruditBundle\Brick\TabBrick;
 
 use Lle\CruditBundle\Brick\AbstractBasicBrickFactory;
-use Lle\CruditBundle\Brick\FormBrick\FormConfig;
 use Lle\CruditBundle\Builder\BrickBuilder;
 use Lle\CruditBundle\Contracts\BrickConfigInterface;
 use Lle\CruditBundle\Dto\BrickView;
@@ -16,7 +15,7 @@ use Symfony\Component\Security\Core\Authorization\AuthorizationCheckerInterface;
 /**
  * The tabs of a record: only the tabs granted (their role, checked here: the bricks of a tab not granted are not built,
  * its form is not bound) and shown (displayIf, displayIfByRequest), each with its counter computed on the record. A form of a tab knows
- * its tab, to come back to it once saved.
+ * its tab from TabConfig::addTab().
  */
 class TabFactory extends AbstractBasicBrickFactory
 {
@@ -56,10 +55,6 @@ class TabFactory extends AbstractBasicBrickFactory
                     ->setRole($role)
                     ->setCount($tab->getCount($resource));
                 foreach ($tab->getBricks() as $brickConfig) {
-                    // The config is changed: it is built again for each request (getTabs() of the CrudConfig)
-                    if ($brickConfig instanceof FormConfig) {
-                        $brickConfig->setTab($id);
-                    }
                     $view->add(
                         $this->brickBuilder->buildBrick(
                             $brickConfigurator->getCrudConfig(),

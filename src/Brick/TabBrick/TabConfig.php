@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Lle\CruditBundle\Brick\TabBrick;
 
 use Lle\CruditBundle\Brick\AbstractBrickConfig;
+use Lle\CruditBundle\Brick\FormBrick\FormConfig;
 use Lle\CruditBundle\Contracts\BrickConfigInterface;
 
 /**
@@ -67,9 +68,29 @@ class TabConfig extends AbstractBrickConfig
         );
     }
 
+    /**
+     * Adds the tab with its id: the one given (refused if already taken), else the one of its label (`_2` after an id
+     * already taken). Its forms, and the forms under its bricks, know their tab (back to it once saved, in the action
+     * of the form): a brick added to the Tab after this call does not.
+     *
+     * @throws \InvalidArgumentException if the id given is already taken
+     */
     public function addTab(Tab $tab): self
     {
-        $tab->setId($this->uniqueId($tab->getId() ?? self::idOf($tab->getLabel())));
+        $id = $tab->getId();
+        if (null === $id) {
+            $id = $this->uniqueId(self::idOf($tab->getLabel()));
+        } elseif ($this->isTaken($id)) {
+            throw new \InvalidArgumentException(\sprintf('The id "%s" of the tab "%s" is already the one of another tab: give it another one.', $id, $tab->getLabel()));
+        }
+        $tab->setId($id);
+        foreach ($tab->getBricks() as $brick) {
+            foreach ([$brick, ...$brick->getChildren()] as $config) {
+                if ($config instanceof FormConfig) {
+                    $config->setTab($id);
+                }
+            }
+        }
         $this->tabs[] = $tab;
 
         return $this;
@@ -90,13 +111,17 @@ class TabConfig extends AbstractBrickConfig
 
     private function uniqueId(string $id): string
     {
-        $taken = array_map(static fn (Tab $tab): ?string => $tab->getId(), $this->tabs);
         $unique = $id;
-        for ($i = 2; \in_array($unique, $taken, true); ++$i) {
+        for ($i = 2; $this->isTaken($unique); ++$i) {
             $unique = $id . '_' . $i;
         }
 
         return $unique;
+    }
+
+    private function isTaken(string $id): bool
+    {
+        return \in_array($id, array_map(static fn (Tab $tab): ?string => $tab->getId(), $this->tabs), true);
     }
 
     public function getChildren(): array

@@ -74,10 +74,16 @@ class Tab
     }
 
     /**
-     * The id of the tab in the address (?tab=<id>) and in the ids of the page: letters, digits, _ and -.
+     * The id of the tab in the address (?tab=<id>) and in the ids of the page: letters, digits, _ and -. Unique in its
+     * TabConfig: an id given twice is refused (a link to the tab would open another one).
+     *
+     * @throws \InvalidArgumentException if the id has another character
      */
     public function setId(?string $id): self
     {
+        if (null !== $id && 1 !== preg_match('/^[A-Za-z0-9_-]+$/', $id)) {
+            throw new \InvalidArgumentException(\sprintf('The id "%s" of the tab "%s" must be letters, digits, _ and - only: it is in the address (?tab=<id>) and in the ids of the page.', $id, $this->label));
+        }
         $this->id = $id;
 
         return $this;

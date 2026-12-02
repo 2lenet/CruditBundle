@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace phpunit\Unit\Brick;
 
+use Lle\CruditBundle\Brick\FormBrick\FormConfig;
 use Lle\CruditBundle\Brick\TabBrick\Tab;
 use Lle\CruditBundle\Brick\TabBrick\TabConfig;
 use Lle\CruditBundle\Brick\TemplateBrick\TemplateConfig;
@@ -44,6 +45,60 @@ class TabConfigTest extends TestCase
             ->addTab(Tab::new('tab.notes'));
 
         self::assertSame(['notes', 'notes_2', 'internal', 'notes_3'], array_map(fn (Tab $tab) => $tab->getId(), $config->getTabs()));
+    }
+
+    /**
+     * @return iterable<string, array{string}>
+     */
+    public static function idsRefused(): iterable
+    {
+        yield 'a space' => ['parts list'];
+        yield 'a dot' => ['parts.list'];
+        yield 'an accent' => ['pièces'];
+        yield 'empty' => [''];
+    }
+
+    #[DataProvider('idsRefused')]
+    public function testAnIdGivenMustBeLettersDigitsAndDashes(string $id): void
+    {
+        $this->expectException(\InvalidArgumentException::class);
+        $this->expectExceptionMessage(sprintf('The id "%s" of the tab "tab.parts"', $id));
+
+        TabConfig::new()->add('tab.parts', TemplateConfig::new(['template' => 'parts.html.twig']), id: $id);
+    }
+
+    public function testAnIdGivenTwiceIsRefused(): void
+    {
+        // A link to the second tab would open the first one: refused, not renamed
+        $config = TabConfig::new()->add('tab.parts', TemplateConfig::new(['template' => 'parts.html.twig']));
+
+        $this->expectException(\InvalidArgumentException::class);
+        $this->expectExceptionMessage('The id "parts" of the tab "tab.other" is already the one of another tab');
+
+        $config->addTab(Tab::new('tab.other')->setId('parts'));
+    }
+
+    public function testTheFormsOfATabKnowTheirTabOnceAdded(): void
+    {
+        $form = FormConfig::new();
+        $nested = FormConfig::new();
+        $config = TabConfig::new()
+            ->add('tab.notes', $form)
+            ->addTab(Tab::new('tab.edit', [new class ($nested) extends TemplateConfig {
+                public function __construct(private FormConfig $child)
+                {
+                    parent::__construct(['template' => 'parent.html.twig']);
+                }
+
+                public function getChildren(): array
+                {
+                    return [$this->child];
+                }
+            }]));
+
+        self::assertCount(2, $config->getTabs());
+        self::assertSame('notes', $form->getTab());
+        self::assertSame('edit', $nested->getTab(), 'a form under a brick of the tab');
     }
 
     public function testTheTabsGivenToTheConstructorHaveTheirIds(): void

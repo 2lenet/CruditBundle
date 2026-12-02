@@ -40,7 +40,7 @@ class FormConfig extends AbstractBrickConfig
     /** Most fields on a line of this form (1 to 4), null: those of the CRUD (`getFormColumns()`) */
     protected ?int $columns = null;
 
-    /** The tab of the record the form is in (set by TabFactory): the redirect to the record comes back to it */
+    /** The tab of the record the form is in (set by TabConfig::addTab()): the form is sent to its tab and the redirect to the record comes back to it */
     private ?string $tab = null;
 
     public static function new(array $options = []): self
@@ -199,7 +199,7 @@ class FormConfig extends AbstractBrickConfig
     }
 
     /**
-     * @internal set by TabFactory
+     * @internal set by TabConfig::addTab()
      */
     public function setTab(?string $tab): self
     {

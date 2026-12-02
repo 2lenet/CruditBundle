@@ -1342,20 +1342,26 @@ Bootstrap (`nav-tabs`, `data-bs-toggle="tab"`, `tab-content`, `tab-pane`), and t
   of sb-admin that did it is no longer loaded): change your links and bookmarks to `?tab=<id>`. The pager and the
   sorting of a sublist keep its tab with `?tab=`; a delete from a sublist goes back to the tab it was in (no more
   `#<entity>s`).
-- **The id of a tab** is its label without `tab.`, in lower case ASCII, any other character than a letter, a digit, `_`
-  or `-` replaced by `_` (`tab.history` is still `history`, `tab.Pièces jointes` gives `pieces_jointes`), `_2` after an
-  id already taken. Give your own with `Tab::setId()` or the argument `id` of `TabConfig::add()` / `adds()`.
+- **The id of a tab** is its label without `tab.` at its start, in lower case ASCII, any other character than a
+  letter, a digit, `_` or `-` replaced by `_`, `_2` after an id already taken. `tab.history` is still `history`, but
+  **the id changes when the label has a dot, `tab.` elsewhere than at its start, an accent or a space**: `tab.parts.list`
+  gave `parts.list`, now `parts_list`; `client.tab.history` gave `client.history`, now `client_tab_history`;
+  `tab.Pièces jointes` gave `Pièces jointes`, now `pieces_jointes`. Give your own with `Tab::setId()` or the argument
+  `id` of `TabConfig::add()` / `adds()`: letters, digits, `_` and `-` only, not the id of another tab, else an
+  `InvalidArgumentException`.
 - **The role of a tab is checked by the server** (it was by the template only): the bricks of a tab refused are not
   built, its form is not bound by a POST, its counter not computed. As before, a tab refused is not shown.
 - **New, a counter after the label** ("Parts 3"), computed on the record: `Tab::setCount(fn (Client $c) => …)` or the
   argument `count`. `getTabs()` accepts a `Tab` as a value for it (its label, not the key, gives its id and its roles).
   The counter is computed at each display: count without loading a collection (see doc/tabs.md). The badge filled by a script of the sublist is gone
   (the sublist fills the counter in lot 3.3.c).
-- **A form in a tab comes back to its tab** once saved: when its redirect goes to the record (`getPath(SHOW)` in
+- **A form in a tab is sent to its tab** (`?tab=<id>` in its action, unless its type gives an `action`): with errors
+  (422), it is shown again in its tab. **It comes back to its tab** once saved: when its redirect goes to the record (`getPath(SHOW)` in
   `setSuccessRedirectPath()`, or `getAfterEditPath()`), `?tab=<id>` is added, unless the path gives a `tab`. It came
   back to the first tab.
 - **An override** of `brick/tab/index.html.twig` reads `view.config.tabs`: only the tabs granted and shown, each with
-  `id`, `label` (not translated), `count` and `views`.
+  `id`, `label` (not translated), `count` and `views`. The constructor of `TabView` is `(label, id)`: the id is no
+  longer computed from the label by `getId()`.
 - **`setDisplayIfByRequest()` on a tab is applied** (the fifth argument of `add()` / `adds()`): it was never read in
   1.x, the tab was always shown. Check the conditions you gave to a tab.
 - **Not changed**: `getTabs()` (`['tab.x' => brick | bricks]`), `TabConfig::add()` / `adds()` / `addTab()`, the role
