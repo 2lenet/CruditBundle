@@ -10,7 +10,13 @@ use Lle\CruditBundle\Contracts\BrickConfigInterface;
 use Lle\CruditBundle\Dto\BrickView;
 use Lle\CruditBundle\Resolver\ResourceResolver;
 use Symfony\Component\HttpFoundation\RequestStack;
+use Symfony\Component\Security\Core\Authorization\AuthorizationCheckerInterface;
 
+/**
+ * The tabs of a record: only the tabs granted (their role, checked here: the bricks of a tab not granted are not built,
+ * its form is not bound) and shown (displayIf, displayIfByRequest), each with its counter computed on the record. A form of a tab knows
+ * its tab from TabConfig::addTab().
+ */
 class TabFactory extends AbstractBasicBrickFactory
 {
     private BrickBuilder $brickBuilder;
@@ -19,6 +25,7 @@ class TabFactory extends AbstractBasicBrickFactory
         ResourceResolver $resourceResolver,
         RequestStack $requestStack,
         BrickBuilder $brickBuilder,
+        private AuthorizationCheckerInterface $authorizationChecker,
     ) {
         $this->brickBuilder = $brickBuilder;
         parent::__construct($resourceResolver, $requestStack);
@@ -33,20 +40,30 @@ class TabFactory extends AbstractBasicBrickFactory
     {
         $tabs = [];
         if ($brickConfigurator instanceof TabConfig) {
-            foreach ($brickConfigurator->getTabs() as $k => $tab) {
-                if ($tab->isDisplayed($this->getResource($brickConfigurator))) {
-                    $tabs[$k] = new TabView($tab->getLabel());
-                    $tabs[$k]->setRole($tab->getRole());
-                    foreach ($tab->getBricks() as $brickConfig) {
-                        $tabs[$k]->add(
-                            $this->brickBuilder->buildBrick(
-                                $brickConfigurator->getCrudConfig(),
-                                $brickConfigurator->getPageKey(),
-                                $brickConfig
-                            )
-                        );
-                    }
+            $resource = $this->getResource($brickConfigurator);
+            foreach ($brickConfigurator->getTabs() as $tab) {
+                $role = $tab->getRole();
+                if (
+                    (null !== $role && !$this->authorizationChecker->isGranted($role))
+                    || !$tab->isDisplayed($resource)
+                    || !$tab->isDisplayedByRequest($this->getRequest())
+                ) {
+                    continue;
                 }
+                $id = (string) $tab->getId();
+                $view = (new TabView($tab->getLabel(), $id))
+                    ->setRole($role)
+                    ->setCount($tab->getCount($resource));
+                foreach ($tab->getBricks() as $brickConfig) {
+                    $view->add(
+                        $this->brickBuilder->buildBrick(
+                            $brickConfigurator->getCrudConfig(),
+                            $brickConfigurator->getPageKey(),
+                            $brickConfig
+                        )
+                    );
+                }
+                $tabs[] = $view;
             }
         }
         $view = new BrickView($brickConfigurator);

@@ -35,7 +35,8 @@
             {% set form_attributes = form_attributes|merge({id: view.id ~ '-' ~ form.vars.name}) %}
         {% endif %}
 
-        {{ form_start(form, {attr: form_attributes}) }}
+        {# In a tab of the record: sent to its tab (?tab=<id>, FormFactory), shown again with its errors #}
+        {{ form_start(form, {attr: form_attributes}|merge((view.data.action ?? null) ? {action: view.data.action} : {})) }}
         {% if crudit_form_has_required(form) %}
             <p class="crudit-form__legend">{{ 'crudit.form.required_legend'|trans({}, 'LleCruditBundle') }}</p>
         {% endif %}
