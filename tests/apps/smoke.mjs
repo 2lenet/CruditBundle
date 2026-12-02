@@ -1342,8 +1342,8 @@ for (const [width, rtl] of [[1440, false], [1280, true], [360, false]]) {
 ok('form: base types (telephone, counter, format helpers, segmented control, colour, date in lists)');
 
 // ---------- Rich types (lot 3.2.c): an entity in a list with search, its choices asked to the route autocomplete
-// (20 at a time, the next ones at the end of the list), a choice with several answers filtered in the page; the
-// choices are sent with the form.
+// (20 at a time, the next ones at the end of the list), a choice with several answers filtered in the page, a field
+// translated in tabs and a cron expression; the choices are sent with the form.
 for (const [width, rtl] of [[1440, false], [1280, true], [360, false]]) {
     page = await open(width, '/client/new', {rtl});
     await page.focus('#client_referrer');
@@ -1387,6 +1387,32 @@ for (const [width, rtl] of [[1440, false], [1280, true], [360, false]]) {
         assert.deepEqual(await page.$$eval('.crudit-ui-combobox:has(#client_zones) .crudit-ui-combobox__token-label', (labels) => labels.map((label) => label.textContent)), ['South', 'North'], 'the tokens in the order of the choices');
         await shot(page, 'form-rich-types');
 
+        // Translated field (lot 3.2.c): the default locale first and required, " · empty" follows what is typed, the
+        // arrows go to the next locale
+        assert.equal(await page.$eval('#client_description [aria-selected="true"]', (tab) => tab.id), 'client_description-tab-en', 'the tab of the default locale is shown first');
+        await page.click('#client_description_en');
+        await page.keyboard.type('Created by the smoke test');
+        assert.equal(await page.$eval('#client_description-tab-en .crudit-ui-translatable__state', (state) => state.hidden), true, '" · empty" stays once the default locale is typed');
+        await page.focus('#client_description-tab-en');
+        await page.keyboard.press('ArrowRight');
+        assert.equal(await page.$eval('#client_description_fr', (input) => input.closest('[role="tabpanel"]').hidden), false, 'the arrows do not show the next locale');
+        await page.keyboard.press('Tab');
+        await page.keyboard.type('Créé par le test');
+
+        // Cron expression (lot 3.2.c): the widget writes the expression in the text input sent
+        const cron = '.crudit-ui-cron:has(#client_cron)';
+        assert.equal(await page.$eval(`${cron} .crudit-ui-cron__custom`, (custom) => custom.hidden), true, 'the text input of a cron is shown with the widget');
+        await page.click(`${cron} .crudit-ui-segmented__option:has(input[value="weekly"])`);
+        await page.click(`${cron} .crudit-ui-cron__day:has(input[value="1"])`);
+        await page.$eval(`${cron} input[type="time"]`, (input) => {
+            input.value = '09:15';
+            input.dispatchEvent(new Event('input', {bubbles: true}));
+        });
+        assert.equal(await page.$eval('#client_cron', (input) => input.value), '15 9 * * 1', 'the widget does not write the expression');
+        // The time in the format of the language (Intl puts a narrow no-break space before AM/PM)
+        assert.equal(await page.$eval(`${cron} .crudit-ui-cron__summary span`, (sentence) => sentence.textContent.replace(/[\u202f\u00a0]/g, ' ')), 'Every Monday at 9:15 AM');
+        await axeOn(page, 'main form', 'translated field and cron expression filled');
+
         await page.click('#client_name', {clickCount: 3});
         await page.keyboard.type('Client of the smoke test');
         await Promise.all([page.waitForNavigation({waitUntil: 'networkidle0'}), page.click('main form button[type="submit"]')]);
@@ -1401,6 +1427,50 @@ for (const [width, rtl] of [[1440, false], [1280, true], [360, false]]) {
     await page.close();
 }
 ok('form: rich types (list with search, from the server or the page)');
+
+// ---------- Collection and file (lot 3.2.c): the contacts added, moved and removed with their buttons, sent in the order
+// of the page with their positions; a file chosen is listed with its size; the form is saved with them.
+for (const [width, rtl] of [[1440, false], [1280, true], [360, false]]) {
+    page = await open(width, '/client/new', {rtl});
+    const contacts = () => page.$$eval('#client_contacts > ol > li', (rows) => rows.map((row) => [
+        row.getAttribute('aria-label'),
+        row.querySelector('input[name$="[name]"]').value,
+        row.querySelector('input[name$="[position]"]').value,
+    ]));
+    assert.deepEqual(await contacts(), [['Contact 1', 'Léa Martin', '1'], ['Contact 2', 'Hugo Bernard', '2']], `the lines of the collection at ${width}`);
+    await page.$eval('#client_contacts', (root) => root.scrollIntoView({block: 'center'}));
+    await page.click('#client_contacts .crudit-ui-collection__add');
+    assert.equal(await page.evaluate(() => document.activeElement?.name), 'client[contacts][2][name]', 'the focus is not on the first field of the line added');
+    await page.keyboard.type('Inès Petit');
+    await page.click('#client_contacts > ol > li:nth-child(3) [data-crudit-ui-collection-up]');
+    assert.equal(await page.evaluate(() => document.activeElement?.closest('li')?.getAttribute('aria-label')), 'Contact 2', 'the focus does not follow the line moved');
+    await page.click('#client_contacts > ol > li:nth-child(1) [data-crudit-ui-collection-remove]');
+    assert.deepEqual(await contacts(), [['Contact 1', 'Inès Petit', '1'], ['Contact 2', 'Hugo Bernard', '2']], 'the lines are not renamed or their positions not written');
+    // Sent in the order of the page, each line with its position (the keys of the lines do not change)
+    const sent = await page.$eval('main form.crudit-form__form', (form) => [...new FormData(form).entries()]
+        .filter(([name]) => name.startsWith('client[contacts]') && !name.endsWith('[phone]'))
+        .map(([name, value]) => `${name}=${value}`));
+    assert.deepEqual(sent, ['client[contacts][2][name]=Inès Petit', 'client[contacts][2][position]=1', 'client[contacts][1][name]=Hugo Bernard', 'client[contacts][1][position]=2']);
+
+    await page.setInputFiles('#client_attachmentFile_file', {name: 'plan.pdf', mimeType: 'application/pdf', buffer: Buffer.alloc(2048)});
+    assert.deepEqual(
+        await page.$$eval('.crudit-ui-file:has(#client_attachmentFile_file) .crudit-ui-file__list > li', (lines) => lines.map((line) => [line.querySelector('.crudit-ui-file__label').textContent, line.querySelector('.crudit-ui-file__size').textContent])),
+        [['plan.pdf', '2 KB']],
+        'the file chosen is not listed with its size',
+    );
+    await axeOn(page, 'main form', `collection and file at ${width}${rtl ? ', RTL' : ''}`);
+    await shot(page, 'form-collection-file');
+    if (width === 1440) {
+        await page.click('#client_name', {clickCount: 3});
+        await page.keyboard.type('Client with a file');
+        // The translated description is required in the default locale (lot 3.2.c)
+        await page.type('#client_description_en', 'With a file');
+        await Promise.all([page.waitForNavigation({waitUntil: 'networkidle0'}), page.click('main form button[type="submit"]')]);
+        assert.ok(await page.$$eval('main tbody tr.crudit-ui-table__row', (rows) => rows.some((row) => row.textContent.includes('Client with a file'))), `the form with a collection and a file is not saved (${page.url()})`);
+    }
+    await page.close();
+}
+ok('form: collection and file');
 
 // ---------- Filters (lot 3.1.e): the bar, the panel, the chips; the state is kept by the server (session)
 const rowsOf = (page) => page.$$eval('main tbody tr.crudit-ui-table__row', (rows) => rows.length);

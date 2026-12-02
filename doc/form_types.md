@@ -44,9 +44,20 @@ $builder->add('country', CountryType::class, ['combobox' => true]);
 
 ### FileType
 
-The `Lle\CruditBundle\Form\Type\FileType` allows you to create a file input with an interface to show or delete the current file.
+A file of VichUploaderBundle (`VichFileType`, `VichImageType`) or the `Lle\CruditBundle\Form\Type\FileType` is the file
+of CruditUiBundle: a drop zone covered by the true input (a click opens the picker, a file dropped on it is chosen), the
+file chosen listed with its size and a preview for an image. The file already sent shows its name, its size, a preview
+for an image (`VichImageType`, the `FileType` of Crudit; not `VichFileType`, whose public uri may not be served), a
+link "Download" and, with `allow_delete`, a button "Delete *name*" (it checks the checkbox `delete` of Vich, hidden;
+"Cancel the deletion" puts it back). Its name is the original name and its size the one kept by the mapping, when it
+keeps them:
 
-Here's a working example:
+```php
+#[Vich\UploadableField(mapping: 'documents', fileNameProperty: 'documentName', size: 'documentSize', originalName: 'documentOriginalName', mimeType: 'documentMimeType')]
+private ?File $documentFile = null;
+```
+
+The `FileType` of Crudit adds its own routes:
 ```php
 $builder->add('documentFile', FileType::class, [
     'allow_delete' => true,
@@ -55,13 +66,97 @@ $builder->add('documentFile', FileType::class, [
 ]);
 ```
 
+The routes get the id of the entity that holds the file, its Doctrine identifier whatever its name
+(`['id' => $entity->getId()]`, or its `uuid`, its `code`…): the entity of the page, or the line for a `FileType` in a
+line of a collection (each line links to its own file). A line not saved yet, or an entity with a composite identifier,
+has no id: no link from these routes (never the public uri of the storage instead).
+
+The name shown is the original name when the mapping keeps it (`originalName`), else the stored name without what
+follows its last `-` (the unique part added by the namer: `plan-6b05c3e1.pdf` → `plan.pdf`), as in 1.x. A stored name
+with a `-` but without unique part (`OrignameNamer`: `rapport-final.pdf`) loses its end too (`rapport.pdf`): keep
+`originalName` in the mapping to show the name as sent.
+
+For private files (not served by the `uri_prefix` of the mapping), set `image_route` as well as `download_route`:
+without it, the preview of an image comes from the public uri of the storage and is broken (as in 1.x).
+
+One file per field. Enable the controller `file-drop` of CruditUiBundle (`assets/controllers.json`).
+
 ### Markdown
 
 The [Lle\CruditBundle\Form\Type\MarkdownType](markdown.md#markdowntype) allows you to create a Markdown editor textarea.
 
 ### Cron expression
 
-The `Lle\CruditBundle\Form\Type\CronExpressionType` allows you to create a cron input with a interface to select value.
+The `Lle\CruditBundle\Form\Type\CronExpressionType` stores a recurrence as a cron expression, in a string property
+(`30 8 * * 1,4`). It is guessed for a property `cron` or `cronExpression`.
+
+```php
+$builder->add('reminder', CronExpressionType::class); // not required by default; ['required' => true] to require one
+```
+
+It is the widget of CruditUiBundle (`docs/forms.md` of CruditUiBundle), in a fieldset named by the label of the field:
+a frequency (None, Every day, Every week, Every month, Custom; no None on a required field), the days of the week, the
+day of the month (1 to 28) and the time, then a sentence ("Every Monday and Thursday at 8:30 AM") and the expression. The widget
+writes the expression in the text input, which is what the form sends:
+
+| Frequency | Expression |
+|---|---|
+| None | an empty value |
+| Every day | `m h * * *` |
+| Every week | `m h * * 1,4` (0 is Sunday; 7 is read as Sunday too) |
+| Every month | `m h D * *` (D from 1 to 28) |
+
+The state of the widget is read from the value by `CronExpressionType::widgetState()`; any other expression
+(`*/15 6-20 * * 1-5`, `@daily`, `0 18 L * *`: the last day of the month is not standard cron, the widget does not offer
+it) is opened in Custom, a text input, and kept as it is. Without JavaScript, the text
+input alone.
+
+**Time zone**: the sentence says "at 8:30 AM" without a time zone. The expression runs in the time zone of the code of
+your project that reads it (Symfony Scheduler, the crontab of the server…), which the widget does not know. If your
+users are not all in this time zone, say it in the help of the field (`'help' => 'Paris time'`).
+
+The expression is checked by the server: the type always adds the constraint `Lle\CruditBundle\Validator\CronExpression`
+(`dragonmantank/cron-expression`), which refuses an invalid expression and lets an empty value pass. The field is not
+required by default, unless the guesser reads a column not nullable; with `required: true`,
+the widget has no None and the type adds `NotBlank`, the server refuses an empty value. Do not put `CronExpression` or
+`NotBlank` on the property too: the message would be shown twice. The constraints added are in the group `Default`: with
+`validation_groups`, give your own in the option `constraints` (`new CronExpression(groups: ['Foo'])`, `new
+NotBlank(groups: ['Foo'])`), the type does not add a second one.
+
+The controller `cron` of CruditUiBundle must be enabled (`assets/controllers.json`, `fetch: lazy`).
+
+### Translated field
+
+The `Lle\CruditBundle\Form\Type\GedmoTranslatableType` edits a property translated with Gedmo (the table
+`ext_translations`, or personal translations: `getTranslations()` / `addTranslation()`) in every enabled locale
+(`framework.enabled_locales`). The value of the default locale (`kernel.default_locale`) is stored in the entity, the
+others as translations. The field is not mapped (`mapped: false`): the translations are saved when the form is sent.
+
+```php
+$builder->add('description', GedmoTranslatableType::class, [
+    'required' => true,
+    'fields_class' => TextareaType::class,
+    'fields_options' => ['attr' => ['maxlength' => 255], 'constraints' => [new Length(max: 255)]],
+]);
+```
+
+| Name           | Default    | Description                                                           |
+|----------------|------------|-----------------------------------------------------------------------|
+| fields_class   | `TextType` | the type of the input of each locale                                  |
+| fields_options | `[]`       | the options of the input of each locale (`attr`, `constraints`…); `label`, `required` and `attr.lang` are set by the type |
+| required       | false      | the default locale must be filled (the first locale when the default one is not enabled), checked by the server (`NotBlank`; not on the property too, or the message is shown twice) |
+
+The tabs of CruditUiBundle, one per locale, the default one first and shown first when it is enabled (a default locale
+not enabled is not added: the label then points to the first locale) (the first one in error after a form
+sent). A tab says the state of its locale ("English · empty", "Deutsch · error"); a star marks the default locale of a
+required field. The label of the field points to the input of the default locale, each input has its `lang` and a
+hidden label "*Label* (*locale*)"; the help of the field (by default on a required field, which locale is required)
+and its error are attached to every input (when rendered by `form_row`), the errors of a locale stay in its panel, an
+error of the field itself is shown under it (`error_bubbling: false`). The other locales are optional.
+
+The controllers `tabs` and `translatable` of CruditUiBundle must be enabled (`assets/controllers.json`,
+`translatable` in `fetch: lazy`). The project installs and configures the translatable extension of Gedmo
+(`stof/doctrine-extensions-bundle`, `orm.default.translatable: true`, and the mapping of `Gedmo\Translatable\Entity`).
 
 ### Telephone
 
@@ -118,9 +213,12 @@ numbers, Italian ones (`+39`) for instance, are displayed unformatted.
 
 ### CollectionType
 
-Crudit works with CollectionType, but you need to do configure some things on your side.
+In the forms of Crudit, nothing to configure: the bricks impose the theme of Crudit (`@LleCrudit/form/theme.html.twig`),
+and a collection is the one of CruditUiBundle: a list of lines named "Line 1", "Line 2"…, each field saying its line to
+screen readers, the buttons "Add" (`allow_add`) and "Remove" (`allow_delete`). On a wide screen the fields of a line are
+side by side, their labels on the first line only. Enable the controller `collection` of CruditUiBundle
+(`assets/controllers.json`).
 
-In the forms of Crudit, nothing to configure: the bricks impose the theme of Crudit (`@LleCrudit/form/theme.html.twig`).
 Here's a working example:
 ```php
 // in parent form OrderType.php
@@ -130,22 +228,28 @@ $builder->add('lines', CollectionType::class, [
     'allow_add' => true,
     'allow_delete' => true,
     'by_reference' => false,
-    'prototype_name' => '__etape_name__', // not required unless you use multiple CollectionType
+    'prototype_name' => '__line_name__', // not required unless you nest CollectionTypes
+    'entry_label' => 'field.line', // "Line %index%" by default: "Piece %index%", in the domain of the field
+    'sortable' => 'position', // buttons Move up and Move down; the field of the position of a line
 ]);
 
 // in subform LineType.php
-$builder->add('ordre', ItemType::class, [
-    'label' => 'field.item',
-    'row_attr' => [
-        'class' => 'col-1',
-    ]
-]);
+$builder
+    ->add('item', ItemType::class, ['label' => 'field.item'])
+    ->add('quantity', IntegerType::class, ['label' => 'field.quantity'])
+    ->add('position', HiddenType::class);
+
+// in the entity Order
+#[ORM\OneToMany(targetEntity: Line::class, mappedBy: 'order', cascade: ['persist'], orphanRemoval: true)]
+#[ORM\OrderBy(['position' => 'ASC'])]
+private Collection $lines;
 ```
 
 What matters :
 * by_reference is **NECESSARY** because otherwise Doctrine won't be able to track changes in collection, resulting in deletions that don't happen.
 * prototype_name is necessary when you nest CollectionTypes (a CollectionType inside another CollectionType)
-* use row_attr with Bootstrap columns to size the fields, to get a satisfying result
+* `sortable` names a `HiddenType` of the entry type (else an `InvalidConfigurationException`): 1, 2, 3… are written in
+  it each time the lines change. The order is kept only if the entity reads its lines in this order (`#[ORM\OrderBy]`).
 
 ## Layout of a form
 

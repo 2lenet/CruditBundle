@@ -34,7 +34,7 @@ Bootstrap classes that Crudit 1.x used to provide: upgrade both, or load Bootstr
    - [Check your field templates: block `value`, no Bootstrap, `barCssClass` and `tableCssClass` removed](#7-template-overrides) *(lot 3.4.a)*
    - [The record: `number_cards_per_row` removed, `span` instead of the classes of Bootstrap (removed options seen only when the page is shown), the status and the dates in the header, `getShowAlert()`, `getShowNumberFieldGroupsOpened()` counts the groups only](#the-record-lot-33a) *(lot 3.3.a)*
    - [The tabs of a record: the component Tabs, the tab in the address (`?tab=`, no more `#id`), roles checked by the server, a counter, a form back to its tab](#the-tabs-of-a-record-lot-33b) *(lot 3.3.b)*
-   - [Forms: the theme of Crudit is imposed, widths by `span`, columns by `form_columns`, a form with errors is answered by a 422](#forms-lot-32a) *(lot 3.2.a)*; lists with search instead of Tom Select, `disable_tom_select` removed, the controller `combobox` to enable *(lot 3.2.c)*
+   - [Forms: the theme of Crudit is imposed, widths by `span`, columns by `form_columns`, a form with errors is answered by a 422](#forms-lot-32a) *(lot 3.2.a)*; lists with search instead of Tom Select, `disable_tom_select` removed, collections (`sortable`, `entry_label`) and files of Vich, the translated field in tabs and the cron expression checked by the server, the controllers `combobox`, `collection`, `file-drop`, `translatable` and `cron` to enable *(lot 3.2.c)*
 8. [Review your JavaScript](#8-javascript) *(lots 1.1, 3.2)*
 9. [Check the other 2LE bundles you use](#9-other-bundles) *(lot 5.8)*
 10. [Languages, dates and numbers](#10-languages-dates-and-numbers) *(lot 1.4)*
@@ -990,8 +990,111 @@ widgets of FOSCKEditor and Vich, and the blocks of your own types, still work. T
     (`{"enabled": true, "fetch": "lazy"}`: loaded on the pages that have one). JavaScript is needed to change a choice.
   - Your styles of `.ts-control`, `.ts-dropdown`, `.entity-select` or `.choice-tom-select` no longer apply: the classes
     are `crudit-ui-combobox__*`.
-- Not yet migrated (they still have Bootstrap classes): the collection (`collection_widget`), the file, the translated
-  field and the cron expression *(lot 3.2.c)*.
+- **Translated field** (`GedmoTranslatableType`) *(lot 3.2.c)*: the tabs of CruditUiBundle (ARIA tabs pattern, arrows,
+  Home, End), one per enabled locale, **the default locale first and shown first** when it is enabled (it was the
+  locale of the page; a default locale not enabled is not added, the locales stay as given);
+  the tab of a locale in error is shown first after a form sent. The tab says the state of its locale: "English ·
+  empty", "Deutsch · error". The label of the field points to the input of the default locale; each input has its
+  `lang` and a hidden label "*Label* (*locale*)"; the help (by default on a required field, "Data is always required
+  for the following language: …", the language named in the language of the page as the tabs, no more in its own;
+  once instead of in each tab) and the error of the field are attached to every input;
+  the errors of a locale stay in its panel. The saving (`GedmoTranslatableFieldManager`) is unchanged.
+  - **A required field must be filled in the default locale, checked by the server** (`NotBlank` on its input,
+    "Enter a value in English: this language is required."). In the 1.x, `required` only set the attribute of the
+    input, and the forms of Crudit are sent with `novalidate`: an empty value was saved. Set `required: false` on a
+    field that may stay empty. When the default locale is not enabled, the first locale is the required one. The type
+    adds the `NotBlank`: no need to put one on the property too, or the message is shown twice.
+  - New option **`fields_options`**: options given to the input of each locale (`attr.maxlength`, `constraints`…);
+    `label`, `required` and `attr.lang` are set by the type.
+  - **An error of the field itself is shown under it** (`error_bubbling: false`), no more at the top of the form: a
+    constraint given in `constraints` of the field (not of a locale), as for any field of the theme.
+  - The class `gedmo-translatable` (its default `attr`), the variable `currentlocale` and the template
+    `@LleCrudit/form/_gedmo_translatable_widget.html.twig` (Bootstrap tabs, `nav-tabs`, `form-floating`) are removed:
+    the blocks are `crudit_gedmo_translatable_row` and `crudit_gedmo_translatable_widget` of the theme, which include
+    `@LleCruditUi/form/_translatable.html.twig`.
+  - Enable the controller **`translatable`** in `@2lenet/crudit-ui-bundle` of your `assets/controllers.json`
+    (`{"enabled": true, "fetch": "lazy"}`): it updates " · empty" while typing. The tabs need the controller `tabs`.
+- **Cron expression** (`CronExpressionType`) *(lot 3.2.c)*: **its value is sent at last**. The 1.x showed a web
+  component loaded from unpkg.com, without a name nor the value: the field sent nothing, the value of the entity was
+  never shown nor changed. It is now the widget of CruditUiBundle (as the mockup): a frequency (None, Every day, Every
+  week, Every month, Custom; no None on a required field), the days, the day of the month (1 to 28), the time, then a
+  sentence ("Every Monday and Thursday at 8:30 AM") and the expression, written in the text input, which is what is
+  sent. An expression the widget cannot show (`*/15 6-20 * * 1-5`, `@daily`, `0 18 L * *`: the last day of the month
+  is not standard cron, the widget does not offer it) is opened in Custom, a text input, and kept as it is. Without
+  JavaScript, the text input alone.
+  - **The expression is checked by the server** (new constraint `Lle\CruditBundle\Validator\CronExpression`, with the
+    new dependency **`dragonmantank/cron-expression`**; `symfony/validator` is now required too): an invalid
+    expression is refused with "This cron expression is not valid…". An empty value passes. The type always adds the
+    constraint: do not put it on the property too, or the message is shown twice.
+  - **Not required by default** (`required: false`, as `GedmoTranslatableType`; it was `true`, from `TextType`, without
+    any effect since the field sent nothing). **With `required: true`, the server refuses an empty value** (`NotBlank`
+    added) and the widget has no None. Set `required: true` on a field that must have a recurrence. Added without
+    `required` (`->add('cron')`), the field is required when the guesser reads a column not nullable. The type adds
+    the `NotBlank`: no need to put one on the property too, or the message is shown twice.
+  - The field has **a label of its own**, in a fieldset named by its legend (`label: false` by default in the 1.x, and
+    from the guesser of a property `cron` or `cronExpression`): give `label: false` to keep none.
+  - The template `@LleCrudit/form/_cron_expression_widget.html.twig`, the script and stylesheet of unpkg.com and
+    `sb-admin/css/components/_cron-expression-input.scss` are removed: the blocks are `crudit_cron_expression_row` and
+    `crudit_cron_expression_widget` of the theme, which include `@LleCruditUi/form/_cron.html.twig`.
+  - Enable the controller **`cron`** in `@2lenet/crudit-ui-bundle` of your `assets/controllers.json`
+    (`{"enabled": true, "fetch": "lazy"}`).
+- **Collections** *(lot 3.2.c)*: a `CollectionType` is rendered by CruditUiBundle (docs/forms.md, "Collection"): a list
+  of lines, each named ("Line 2") and numbered, each field saying its line to screen readers ("Quantity, Line 2"); on a
+  wide screen the fields of a line side by side, their labels on the first line only. The buttons are named after the
+  line: "Add" (`allow_add`), "Remove: Line 2" (`allow_delete`); the focus is moved after each action and the change is
+  told to screen readers. The card, the `<hr>`, the classes `crudit-collection-add` and `crudit-collection-ignore` and
+  the button with a bin of `sb-admin/js/form_collection.js` (removed) are gone.
+  - New option **`sortable`**: the name of the field of the position of a line, a `HiddenType` of the entry type (else
+    an `InvalidConfigurationException`). The lines get the buttons "Move up" and "Move down", and 1, 2, 3… are written
+    in this field each time the lines change. **The order is kept only if your entity reads its lines in this order**:
+    `#[ORM\OrderBy(['position' => 'ASC'])]` on the relation.
+
+    ```php
+    $builder->add('lines', CollectionType::class, [
+        'entry_type' => InvoiceLineType::class, // with ->add('position', HiddenType::class)
+        'allow_add' => true,
+        'allow_delete' => true,
+        'by_reference' => false,
+        'sortable' => 'position',
+        'entry_label' => 'invoice.line', // "Line %index%" in the domain of the field
+    ]);
+    ```
+
+  - New option **`entry_label`**: the name of a line, with `%index%` ("Piece %index%"), translated in the domain of the
+    field; "Line %index%" by default.
+  - A line added takes the index after the greatest one: the names of the fields stay unique after a removal.
+  - Your own `collection_widget` (a theme of the project) still wins; a script that clicked `.crudit-collection-add`
+    clicks `.crudit-ui-collection__add`.
+- **Files** *(lot 3.2.c)*: a file of VichUploaderBundle (`VichFileType`, `VichImageType`, the `FileType` of Crudit) and a
+  `FileType` of Symfony are rendered by CruditUiBundle (docs/forms.md, "File"): a drop zone covered by the true input (a
+  click opens the picker, a file dropped is chosen), the file chosen listed with its size and a preview for an image, a
+  button to remove it. The file already sent: its name (the original name when the mapping keeps it, `originalName`),
+  its size (when the mapping keeps it, `size`), a preview for an image (`VichImageType`, the `FileType` of Crudit; not
+  `VichFileType`, whose public uri may not be served), a link "Download", and, with `allow_delete`, a
+  button "Delete *name*" that checks the checkbox `delete` of Vich, hidden (a button "Cancel the deletion" puts it
+  back). The label of the field points to the input.
+  - The theme of Crudit now renders the blocks `vich_file_widget` and `vich_image_widget`: the markup of Vich (`.vich-file`,
+    `.vich-image`, the checkbox "Delete" shown) no longer appears in a form of Crudit. `form/_file_widget.html.twig` and
+    `sb-admin/css/components/forms/_input-file.scss` are removed (with the variables `$input-file-image-preview-maxheight`,
+    `$input-file-checkbox-margin`).
+  - Several files in one field (the mockup) are not done: one file per field, as Vich.
+  - The option `delete_label` of Vich is no longer used: the buttons "Delete *name*" and "Cancel the deletion" come
+    from the translations of CruditUiBundle (`crudit_ui.file.delete`, `crudit_ui.file.cancel_delete`, domain
+    `LleCruditUiBundle`); override these keys instead.
+  - The option `download_label` of Vich is no longer used either: the link "Download *name*" comes from
+    `crudit_ui.file.download` (domain `LleCruditUiBundle`); override this key instead.
+  - The `FileType` of Crudit generates `download_route` and `image_route` with the id of the entity that holds the file
+    (its Doctrine identifier, whatever its name: `id`, `uuid`, `code`…; the property `id` of an object that Doctrine
+    does not manage), no longer with the `id` of the request: the same value for a field of the entity of
+    the page, the id of the line for a file in a line of a collection (each line its own file; before, every line
+    pointed to the file of the page), of the object for a sub-form. Without id (a line not saved yet, a composite
+    identifier), no link from these routes: with `download_route`, no link Download, never the public uri of the
+    storage. Its constructor no longer takes the `RequestStack` and takes the `ManagerRegistry` of Doctrine, before
+    the `PropertyAccessorInterface` (if you extended it). Its variable `filename`
+    comes from the stored name of the mapping, no longer from the uri of the storage.
+- **Enable the controllers** `collection` and `file-drop` in `@2lenet/crudit-ui-bundle` of your
+  `assets/controllers.json` (`{"enabled": true, "fetch": "lazy"}`). Without them the lines and the file are shown and
+  sent, the buttons do nothing.
 
 ### Batch actions *(lot 3.1.c)*
 
@@ -1443,6 +1546,8 @@ The state of an element (`WorkflowField`, `field/workflow.html.twig`) is a `Stat
   `@LleCruditUi/form/_combobox.html.twig` (its header gives the values) instead of calling `initTomSelect()`.
 - New controller `combobox` (lists with search, lot 3.2.c): enable it in `@2lenet/crudit-ui-bundle` of your
   `assets/controllers.json` (`fetch: lazy`).
+- New controllers `collection` and `file-drop` (collections and files, lot 3.2.c): enable them the same way.
+  `sb-admin/js/form_collection.js` is removed: a collection needs no call, also in a modal or a Turbo frame.
 - `tom-select` is no longer a dependency of Crudit's `package.json`: declare it in yours if you still use it.
 - Tom Select, CKEditor and EasyMDE are replaced by in-house components. HTML already saved by
   CKEditor is read as is. FOSCKEditorBundle is no longer needed.
