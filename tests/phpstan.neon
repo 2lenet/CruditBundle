@@ -13,7 +13,7 @@ parameters:
         - ../tests
     excludePaths:
         - '../src/Resources/skeleton'
-        # use TraitCrudController, which would make PHPStan analyse the whole trait
+        # these tests use TraitCrudController, which would make PHPStan analyse the whole trait
         - '../tests/phpunit/Unit/Controller/EditdataTest.php'
         - '../tests/phpunit/Unit/Controller/WorkflowTransitionTest.php'
     ignoreErrors:

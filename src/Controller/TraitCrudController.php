@@ -342,9 +342,9 @@ trait TraitCrudController
         if ($transition === '' || $workflowName === '') {
             throw $this->createNotFoundException();
         }
-        $this->denyAccessUnlessGranted(
-            "ROLE_" . strtoupper($workflowName) . "_WF_" . str_replace("-", "_", strtoupper($transition))
-        );
+        $role = "ROLE_" . strtoupper($workflowName) . "_WF_" . str_replace("-", "_", strtoupper($transition));
+        // checked before loading the resource, so that the response does not tell whether the id exists
+        $this->denyAccessUnlessGranted($role);
 
         $dataSource = $this->config->getDatasource();
         $item = $dataSource->get($id);
@@ -353,6 +353,8 @@ trait TraitCrudController
 
             return $this->redirectToRoute($this->config->getRootRoute() . "_index");
         }
+        // checked again with the resource, so that a voter can refuse the transition for this object
+        $this->denyAccessUnlessGranted($role, $item);
 
         try {
             $workflow = $wfRegistry->get($item, $workflowName);
@@ -360,8 +362,13 @@ trait TraitCrudController
             throw $this->createNotFoundException();
         }
 
-        $transitionNames = array_map(fn(Transition $t) => $t->getName(), $workflow->getDefinition()->getTransitions());
-        if (!in_array($transition, $transitionNames, true)) {
+        // can() is also false for an unknown transition: check it first to answer 404 to a forged link
+        // rather than the "impossible transition" flash
+        $exists = array_any(
+            $workflow->getDefinition()->getTransitions(),
+            fn(Transition $t) => $t->getName() === $transition
+        );
+        if (!$exists) {
             throw $this->createNotFoundException();
         }
 

@@ -39,6 +39,9 @@ class WorkflowTransitionTest extends TestCase
     /** @var array<array{0: mixed, 1: mixed}> */
     private array $grantedChecks = [];
 
+    /** A voter refuses the transitions on $this->item */
+    private bool $refusedOnItem = false;
+
     protected function setUp(): void
     {
         $this->item = new \stdClass();
@@ -70,7 +73,22 @@ class WorkflowTransitionTest extends TestCase
 
         $this->transition(['name' => 'order', 'transition' => 'to-validate'], ['ROLE_ORDER_WF_TO_VALIDATE']);
 
-        self::assertSame([['ROLE_ORDER_WF_TO_VALIDATE', null]], $this->grantedChecks);
+        self::assertSame(
+            [['ROLE_ORDER_WF_TO_VALIDATE', null], ['ROLE_ORDER_WF_TO_VALIDATE', $this->item]],
+            $this->grantedChecks
+        );
+    }
+
+    public function testVoterCanRefuseTheTransitionForTheResource(): void
+    {
+        $this->refusedOnItem = true;
+        $this->orderWorkflow->method('can')->willReturn(true);
+        $this->orderWorkflow->expects(self::never())->method('apply');
+        $this->datasource->expects(self::never())->method('save');
+
+        $this->expectException(AccessDeniedException::class);
+
+        $this->transition(['name' => 'order', 'transition' => 'to-validate'], ['ROLE_ORDER_WF_TO_VALIDATE']);
     }
 
     public function testRoleOfAnotherWorkflowIsRefused(): void
@@ -165,6 +183,10 @@ class WorkflowTransitionTest extends TestCase
         $authorizationChecker->method('isGranted')->willReturnCallback(
             function (mixed $attribute, mixed $subject = null) use ($roles): bool {
                 $this->grantedChecks[] = [$attribute, $subject];
+
+                if ($this->refusedOnItem && $subject === $this->item) {
+                    return false;
+                }
 
                 return in_array($attribute, $roles, true);
             }

@@ -17,10 +17,18 @@ The workflows transitions have roles on them.
 The role is generated from this pattern : `ROLE_<WORKFLOWNAME>_WF_<TRANSITION>`
 
 Example : ROLE_COMMANDE_CLIENT_WF_TO_EXPEDIEE for the transition `to_expediee` of the workflow `commande_client`
-> Hyphens `-` are replaced by underscores `_`
+> Hyphens `-` in the transition name are replaced by underscores `_`, the workflow name is only uppercased.
 
 The role is checked first, before the resource is loaded.
+The role is checked again with the resource, so a voter can refuse a transition for one object.
+The same check (with the resource) filters the transitions displayed by the WorkflowField.
 The transition must belong to the workflow, and it is applied only on this workflow.
+
+#### Behavior change
+
+- The `name` parameter (workflow name) is required in the URL of the `workflowtransition` route: without it, the route answers 404.
+  The WorkflowField always sends it; check the links to this route that you build yourself.
+- A transition is applied only on the named workflow. It is no longer applied on the other workflows of the entity that have a transition with the same name.
 
 ### Several workflows on the same entity
 
