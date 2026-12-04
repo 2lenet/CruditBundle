@@ -173,6 +173,8 @@ class ClientCrudConfig extends AbstractCrudConfig
         foreach ($bricks[CrudConfigInterface::EDIT] as $brick) {
             if ($brick instanceof FormConfig) {
                 $brick->setTitle('client.form.title');
+                // A title of the summary of the errors in the domain of the project (the key of Crudit has its own domain)
+                $brick->setFlashMessageError('client.form.error');
             }
         }
 
@@ -191,6 +193,10 @@ class ClientCrudConfig extends AbstractCrudConfig
                 ->setCount(fn (Client $client): int => \count($client->getTags() ?? [])),
             'tab.notes' => FormConfig::new()
                 ->setForm(ClientNotesType::class)
+                ->setFlashMessageError('crudit.message.error')
+                // The server alone checks the notes (a constraint Length): the form keeps `novalidate`, without the controller
+                // of validation
+                ->setClientValidation(false)
                 ->setSuccessRedirectPath($this->getPath(CrudConfigInterface::SHOW)),
             'tab.referred' => SublistConfig::new('referrer', $this)->setFields([Field::new('name'), Field::new('email')]),
             'tab.accounting' => Tab::new('tab.accounting', [TemplateConfig::new(['template' => 'client/_tab_accounting.html.twig'])])

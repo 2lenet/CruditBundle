@@ -52,7 +52,10 @@ try {
             };
         }
     });
-    page.on('pageerror', (error) => errors.push(`page error: ${error.message} (${page.url()})${error.stack ? `\n${String(error.stack).split('\n').slice(0, 4).join('\n')}` : ''}`));
+    // WebKit reports a fetch that a navigation cancels (the prefetch of a link that Turbo makes on hover, the page left
+    // meanwhile) as an unhandled rejection of Turbo's own code: not an error of the page.
+    const cancelledFetch = (error) => /^(Load failed|.*due to access control checks)/.test(error.message) && /turbo/i.test(String(error.stack ?? ''));
+    page.on('pageerror', (error) => !cancelledFetch(error) && errors.push(`page error: ${error.message} (${page.url()})${error.stack ? `\n${String(error.stack).split('\n').slice(0, 4).join('\n')}` : ''}`));
     // 422: a form sent back with its errors, on purpose.
     page.on('console', (message) => message.type() === 'error' && !message.location().url?.endsWith('/favicon.ico') && !message.text().includes('status of 422') && !message.text().includes('Form responses must redirect') && errors.push(`console: ${message.text()}`));
     page.on('response', (response) => response.status() >= 400 && response.status() !== 422 && !response.url().endsWith('/favicon.ico') && errors.push(`${response.status()}: ${response.url()}`));
@@ -385,26 +388,72 @@ try {
 
     // ---------- A form sent: a redirect (303) with the flash message as a toast, announced; a form with errors must
     // be answered by a 422 for Turbo to show it (it refuses a 200).
+    const save = 'main .crudit-ui-form-actions button[type="submit"]:not([name])';
     await go('/client/new');
+    // Client validation (lot 3.2.d): the browser refuses the empty form, nothing is sent
+    let sent = 0;
+    const count = (request) => request.method() === 'POST' && sent++;
+    page.on('request', count);
+    await page.click(save);
+    // The summary is the answer of the client to the sending: once it is there, a request that would have gone has gone
+    await page.waitForSelector('.crudit-ui-error-summary:not([hidden])', {timeout: 3000});
+    assert.equal(sent, 0, 'the empty form is sent although the browser refuses it');
+    // It takes the focus with the next frame: typing before would lose the end of the text (the focus leaves the field)
+    await page.waitForFunction(() => document.activeElement.classList.contains('crudit-ui-error-summary'), {timeout: 3000});
+    // The error of the server, that the attributes HTML cannot say (a telephone that is not one): a 422 shown by Turbo
+    await page.type('#client_name', 'Client Turbo');
+    await page.type('#client_description_en', 'Created by Turbo');
+    await page.type('#client_phone_number', 'abc');
     const invalid = page.waitForResponse((response) => response.request().method() === 'POST', {timeout: 5000});
-    await page.click('form [type=submit]');
+    await after('turbo:render', () => page.click(save));
+    page.off('request', count);
     const status = (await invalid).status();
     assert.equal(status, 422, 'a form with errors is not answered by a 422 (Turbo refuses a 200)');
-    await page.waitForFunction(() => document.querySelector('[aria-invalid=true]') !== null, {timeout: 3000});
     assert.equal(await path(), '/client/new', 'the form with errors changes the address');
     await sameWindow('form with errors');
-    await page.type('#client_name', 'Client Turbo');
-    // Required in the default locale (lot 3.2.c): its tab, in error, is the one shown
-    await page.type('#client_description_en', 'Created by Turbo');
-    await visit('form [type=submit]');
+    // The focus comes with the frame that follows the connection of the controller
+    await page.waitForFunction(() => document.activeElement.classList.contains('crudit-ui-error-summary'), {timeout: 3000}).catch(() => {});
+    assert.equal(await page.evaluate(() => document.activeElement.classList.contains('crudit-ui-error-summary')), true, 'the summary of the 422 has not the focus');
+    assert.equal(await page.$eval('main .crudit-ui-form-actions', (bar) => bar.dataset.dirty), 'true', 'a form sent back by Turbo has changes to save');
+    assert.equal(await page.$eval('#client_name', (input) => input.value), 'Client Turbo', 'what was typed is lost');
+    await page.click('.crudit-ui-error-summary a');
+    assert.equal(await page.evaluate(() => document.activeElement.id.startsWith('client_phone')), true, 'the link of the summary does not focus the field');
+    // Corrected: sent again, a redirect (303)
+    await page.$eval('#client_phone_number', (input) => { input.value = ''; input.dispatchEvent(new Event('input', {bubbles: true})); });
+    await visit(save);
     assert.equal(await path(), '/client/', 'the form sent does not lead to the list');
     assert.ok((await toasts()).some((message) => message.includes('Success')), 'the flash message is not shown after the redirect of the form');
     assert.ok(await announced('Success'), 'the flash message is not announced after the redirect of the form');
+    await sameWindow('form sent');
+    // The page of the form is replayed from the cache by Back: the bar is in its resting state, the toast is not shown again
     await back();
-    assert.equal(await page.$eval('form [type=submit]', (button) => [button.getAttribute('aria-busy'), button.disabled]).then((state) => state.join()), ',false', 'the button of the form is left in loading in the snapshot');
+    assert.equal(await page.$eval(save, (button) => [button.getAttribute('aria-busy'), button.disabled]).then((state) => state.join()), ',false', 'the button of the form is left in loading in the snapshot');
     assert.deepEqual(await toasts(), [], 'the toast of the form is shown again by Back');
     await sameWindow('form');
     ok('form: a redirect and its toast, Back');
+
+    // ---------- Unsaved changes: a visit started by Turbo (link of the bar) asks first; Stay keeps the form, Leave visits.
+    await go('/client/new');
+    await page.type('#client_name', 'Not saved');
+    await page.click('main a.crudit-ui-form-actions__cancel');
+    await page.waitForFunction(() => document.querySelector('dialog[id$="-leave"]')?.open, {timeout: 3000});
+    assert.equal(await path(), '/client/new', 'the visit is not held by the guard');
+    await page.click('[data-crudit-ui-leave="stay"]');
+    assert.equal(await page.$eval('#client_name', (input) => input.value), 'Not saved', 'staying loses the changes');
+    await page.click('main a.crudit-ui-form-actions__cancel');
+    await page.waitForFunction(() => document.querySelector('dialog[id$="-leave"]')?.open, {timeout: 3000});
+    await after('turbo:load', () => page.click('[data-crudit-ui-leave="leave"]'));
+    assert.equal(await path(), '/client/', 'Leave does not replay the visit that was held');
+    await sameWindow('leaving the form');
+    // Back to the form: Turbo restores what was typed, which was never saved: the snapshot says the form was modified
+    await back();
+    assert.equal(await page.$eval('#client_name', (input) => input.value), 'Not saved', 'Turbo no longer restores what was typed');
+    assert.equal(await page.$eval('main .crudit-ui-form-actions', (bar) => bar.dataset.dirty), 'true', 'the draft restored by Back is not guarded');
+    // The draft is guarded: leave it for good through the dialog, so the next visits are not held
+    await page.click('main a.crudit-ui-form-actions__cancel');
+    await page.waitForFunction(() => document.querySelector('dialog[id$="-leave"]')?.open, {timeout: 3000});
+    await after('turbo:load', () => page.click('[data-crudit-ui-leave="leave"]'));
+    ok('form: unsaved changes guard under Turbo (stay, leave, Back)');
 
     // ---------- The workflow: a transition without a reload (fetch) in a page reached by a visit, the status is the new
     // one after a visit and Back, and its menu still works.

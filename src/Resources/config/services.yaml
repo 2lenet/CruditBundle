@@ -120,10 +120,15 @@ services:
 
     Lle\CruditBundle\Builder\ExportViewBuilder: ~
 
+    # The summary of the errors of a form (lot 3.2.d)
+    Lle\CruditBundle\Builder\FormErrorSummaryBuilder: ~
+
     # Function declared by #[AsTwigFunction] (autoconfiguration)
     Lle\CruditBundle\Twig\TableExtension: ~
 
     Lle\CruditBundle\Twig\PagerExtension: ~
+
+    Lle\CruditBundle\Twig\FormErrorsExtension: ~
 
     Lle\CruditBundle\Twig\ExportExtension: ~
 
