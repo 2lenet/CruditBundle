@@ -48,6 +48,21 @@ class FormBehaviorsTest extends AppTestCase
         self::assertCount(1, $this->client->getCrawler()->filter('dialog#' . $form->attr('id') . '-leave'));
     }
 
+    public function testWithoutClientValidationOnlyTheServerChecks(): void
+    {
+        // setClientValidation(false): `novalidate` stays (the browser must not check either), the guard stays, the
+        // controller of the validation and its messages go
+        $form = $this->client->request('GET', '/client/show/' . $this->idOf('Alice'))->filter('.crudit-show-tabs [role="tabpanel"] form');
+
+        self::assertResponseIsSuccessful();
+        self::assertCount(1, $form, 'the form of the tab of the notes');
+        self::assertSame('novalidate', $form->attr('novalidate'));
+        $controllers = explode(' ', (string) $form->attr('data-controller'));
+        self::assertContains('2lenet--crudit-ui-bundle--form-guard', $controllers);
+        self::assertNotContains('2lenet--crudit-ui-bundle--form-validate', $controllers);
+        self::assertNull($form->attr('data-2lenet--crudit-ui-bundle--form-validate-messages-value'));
+    }
+
     public function testSaveAndNewIsOfferedOnACreationNotOnAModification(): void
     {
         $this->client->request('GET', '/client/new');
@@ -93,7 +108,7 @@ class FormBehaviorsTest extends AppTestCase
         self::assertSame('One error prevents saving', trim($summary->filter('h2')->text()));
         $link = $summary->filter('a.crudit-ui-error-summary__link');
         self::assertSame('#client_name', $link->attr('href'));
-        self::assertSame('Name : Enter the name of the client.', trim($link->text()));
+        self::assertSame('Name: Enter the name of the client.', trim($link->text()));
         self::assertCount(1, $crawler->filter('#client_name'), 'the field it links to exists');
         // The summary is read first: it comes before the sections of the form
         self::assertLessThan(
@@ -107,6 +122,27 @@ class FormBehaviorsTest extends AppTestCase
         self::assertSame('true', $sent->attr('data-2lenet--crudit-ui-bundle--form-guard-dirty-value'));
         self::assertSame('true', $sent->attr('data-2lenet--crudit-ui-bundle--form-validate-submitted-value'));
         self::assertSame('true', $crawler->filter('main .crudit-ui-form-actions')->attr('data-dirty'));
+    }
+
+    public function testTheTitleOfTheSummaryIsTranslatedLikeTheToastWas(): void
+    {
+        // A key of the project (the form to edit a client sets 'client.form.error'): its domain, not the bundle's
+        $crawler = $this->client->request('GET', '/client/edit/' . $this->idOf('Alice'));
+        $form = $crawler->filter('main form.crudit-form__form')->form();
+        $form->setValues(['client[name]' => '']);
+        $crawler = $this->client->submit($form);
+
+        self::assertResponseStatusCodeSame(422);
+        self::assertSame('The client was not saved', trim($crawler->filter('main .crudit-ui-error-summary h3, main .crudit-ui-error-summary h2')->text()), 'the key of the project is shown as it is');
+
+        // A key of Crudit ('crudit.' prefix, the notes tab sets 'crudit.message.error'): the domain of the bundle
+        $crawler = $this->client->request('GET', '/client/show/' . $this->idOf('Alice'));
+        $form = $crawler->filter('.crudit-show-tabs [role="tabpanel"] form')->form();
+        $form->setValues(['client_notes[notes]' => str_repeat('a', 501)]);
+        $crawler = $this->client->submit($form);
+
+        self::assertResponseStatusCodeSame(422);
+        self::assertSame('Error', trim($crawler->filter('.crudit-show-tabs .crudit-ui-error-summary h2, .crudit-show-tabs .crudit-ui-error-summary h3')->text()));
     }
 
     public function testSeveralErrorsEachHaveTheirLink(): void

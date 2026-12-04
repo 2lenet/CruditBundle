@@ -22,10 +22,10 @@ use Symfony\Component\Form\FormInterface;
 use Symfony\Component\Form\FormTypeInterface;
 use Symfony\Component\HttpFoundation\RequestStack;
 use Symfony\Component\HttpFoundation\Response;
-use Symfony\Component\Routing\Exception\RouteNotFoundException;
-use Symfony\Component\Security\Core\Authorization\AuthorizationCheckerInterface;
 use Symfony\Component\PropertyAccess\PropertyAccessorInterface;
+use Symfony\Component\Routing\Exception\RouteNotFoundException;
 use Symfony\Component\Routing\Generator\UrlGeneratorInterface;
+use Symfony\Component\Security\Core\Authorization\AuthorizationCheckerInterface;
 
 class FormFactory extends AbstractBasicBrickFactory
 {
@@ -72,7 +72,7 @@ class FormFactory extends AbstractBasicBrickFactory
                 'action' => $this->getAction($brickConfigurator, $form),
                 // The bar of the actions and the behaviours of the form (lot 3.2.d)
                 'sticky' => $brickConfigurator->isSticky(),
-                'save_and_new' => $this->canSaveAndNew($brickConfigurator) ? ($brickConfigurator->getSaveAndNewLabel() ?? 'crudit.action.save_and_new') : null,
+                'save_and_new' => $this->canSaveAndNew($brickConfigurator, $resource) ? ($brickConfigurator->getSaveAndNewLabel() ?? 'crudit.action.save_and_new') : null,
                 'client_validation' => $brickConfigurator->isClientValidation(),
                 'subject' => $brickConfigurator->getSubject() ?? $this->subjectOf($resource),
                 // Sent back with its errors: the changes are not saved yet, and the errors are read again as they are corrected
@@ -112,7 +112,7 @@ class FormFactory extends AbstractBasicBrickFactory
         $form->handleRequest($this->getRequest());
         if ($this->getRequest()->getMethod() === 'POST' && $form->isSubmitted()) {
             if ($form->isValid()) {
-                $saveAndNew = $this->getRequest()->request->has('crudit_save_and_new') && $this->canSaveAndNew($brickConfig);
+                $saveAndNew = $this->getRequest()->request->has('crudit_save_and_new') && $this->canSaveAndNew($brickConfig, $resource);
 
                 if ($brickConfig->getDataSource()->save($resource)) {
                     $this->brickResponseCollector->add(
@@ -162,19 +162,21 @@ class FormFactory extends AbstractBasicBrickFactory
      * for a form under a sublist, nor without the creation page of the CRUD, nor without the right to create (as the
      * action "Add" of the list). Sent by the button `crudit_save_and_new`, honoured only when it is offered.
      */
-    private function canSaveAndNew(FormConfig $brickConfig): bool
+    private function canSaveAndNew(FormConfig $brickConfig, object $resource): bool
     {
         $option = $brickConfig->getSaveAndNew();
         if (false === $option || $brickConfig->isSublist() || ($brickConfig->getOptions()['horizontalForm'] ?? false)) {
             return false;
         }
-        if (null === $option && $this->getRequest()->attributes->get('id')) {
+        if (null === $option && $this->isPersisted($resource)) {
             return false;
         }
         $crudConfig = $brickConfig->getCrudConfig();
         $name = $crudConfig->getName();
-        if (null !== $name && null !== $this->authorizationChecker
-            && !$this->authorizationChecker->isGranted(sprintf('ROLE_%s_%s', $name, CrudConfigInterface::NEW))) {
+        if (
+            null !== $name && null !== $this->authorizationChecker
+            && !$this->authorizationChecker->isGranted(sprintf('ROLE_%s_%s', $name, CrudConfigInterface::NEW))
+        ) {
             return false;
         }
 
@@ -200,9 +202,22 @@ class FormFactory extends AbstractBasicBrickFactory
     /**
      * The label of a record being modified, for the dialog of leaving with unsaved changes; null for a new record.
      */
+    /**
+     * A record that exists already (a modification), by its own id: a route of creation may carry an `{id}` (a creation
+     * under a parent) without the record being one. Without `getId()`, the id of the route is the only hint.
+     */
+    private function isPersisted(object $resource): bool
+    {
+        if (method_exists($resource, 'getId')) {
+            return null !== $resource->getId();
+        }
+
+        return (bool) $this->getRequest()->attributes->get('id');
+    }
+
     private function subjectOf(object $resource): ?string
     {
-        if (!$resource instanceof \Stringable || !method_exists($resource, 'getId') || null === $resource->getId()) {
+        if (!$resource instanceof \Stringable || !$this->isPersisted($resource)) {
             return null;
         }
         $label = trim((string) $resource);

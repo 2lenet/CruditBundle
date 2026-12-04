@@ -57,7 +57,7 @@
             <twig:LleCruditUi:Form:ErrorSummary
                 id="{{ form_id }}-errors"
                 :errors="crudit_form_errors(form)"
-                :title="(view.data.error_title ?? null) ? view.data.error_title|trans({}, 'LleCruditBundle') : null"
+                :title="(view.data.error_title ?? null) ? (view.data.error_title starts with 'crudit.' ? view.data.error_title|trans({}, 'LleCruditBundle') : view.data.error_title|trans) : null"
                 :level="section_level"
             />
         {% endif %}

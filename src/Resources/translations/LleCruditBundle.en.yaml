@@ -147,6 +147,7 @@ crudit:
     form:
         required_legend: "The fields marked with an asterisk (*) are required."
         collection_line: "Line %position%"
+        error_entry: "%label%: %message%"
         help_on: "Help on the field %label%"
     field:
         createdAt: "Created at"

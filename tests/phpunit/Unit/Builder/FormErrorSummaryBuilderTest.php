@@ -20,13 +20,15 @@ use Symfony\Contracts\Translation\TranslatorInterface;
  */
 class FormErrorSummaryBuilderTest extends TypeTestCase
 {
-    private function builder(): FormErrorSummaryBuilder
+    private function builder(string $entry = '%label%: %message%'): FormErrorSummaryBuilder
     {
         $translator = $this->createStub(TranslatorInterface::class);
         $translator->method('trans')->willReturnCallback(
-            static fn (string $id, array $parameters = []): string => strtr($id, $parameters) === 'crudit.form.collection_line'
-                ? 'Line ' . $parameters['%position%']
-                : strtr($id, $parameters),
+            static fn (string $id, array $parameters = []): string => match ($id) {
+                'crudit.form.collection_line' => 'Line ' . $parameters['%position%'],
+                'crudit.form.error_entry' => strtr($entry, $parameters),
+                default => strtr($id, $parameters),
+            },
         );
 
         return new FormErrorSummaryBuilder($translator);
@@ -55,10 +57,22 @@ class FormErrorSummaryBuilderTest extends TypeTestCase
         $form->get('email')->addError(new FormError('Not an e-mail'));
 
         self::assertSame([
-            ['message' => 'Name : Too short', 'target' => 'form_name'],
-            ['message' => 'Name : Forbidden', 'target' => 'form_name'],
-            ['message' => 'E-mail : Not an e-mail', 'target' => 'form_email'],
+            ['message' => 'Name: Too short', 'target' => 'form_name'],
+            ['message' => 'Name: Forbidden', 'target' => 'form_name'],
+            ['message' => 'E-mail: Not an e-mail', 'target' => 'form_email'],
         ], $this->builder()->build($form->createView()));
+    }
+
+    public function testThePunctuationBetweenTheNameAndTheMessageIsTheTranslations(): void
+    {
+        $form = $this->form();
+        $form->get('name')->addError(new FormError('Trop court'));
+
+        // French: a space before the colon
+        self::assertSame(
+            [['message' => 'Name : Trop court', 'target' => 'form_name']],
+            $this->builder('%label% : %message%')->build($form->createView()),
+        );
     }
 
     public function testTheErrorsOfTheWholeFormComeFirstWithoutLink(): void
@@ -80,7 +94,7 @@ class FormErrorSummaryBuilderTest extends TypeTestCase
         $form->get('phone_number')->addError(new FormError('Invalid'));
 
         self::assertSame(
-            ['Nickname : Taken', 'Phone number : Invalid'],
+            ['Nickname: Taken', 'Phone number: Invalid'],
             array_column($this->builder()->build($form->createView()), 'message'),
         );
     }
@@ -97,7 +111,7 @@ class FormErrorSummaryBuilderTest extends TypeTestCase
 
         self::assertSame([
             ['message' => 'Unknown address', 'target' => 'form_address_street'],
-            ['message' => 'City : Required', 'target' => 'form_address_city'],
+            ['message' => 'City: Required', 'target' => 'form_address_city'],
         ], $this->builder()->build($form->createView()));
     }
 
@@ -110,7 +124,7 @@ class FormErrorSummaryBuilderTest extends TypeTestCase
 
         $entries = $this->builder()->build($form->createView());
 
-        self::assertSame('Born : Invalid date', $entries[0]['message']);
+        self::assertSame('Born: Invalid date', $entries[0]['message']);
         self::assertSame('form_born_year', $entries[0]['target'], 'the first select, not the container');
     }
 
@@ -130,8 +144,8 @@ class FormErrorSummaryBuilderTest extends TypeTestCase
         $form->get('items')->addError(new FormError('At least 3 items'));
 
         self::assertSame([
-            ['message' => 'Items : At least 3 items', 'target' => 'form_items_0'],
-            ['message' => 'Items – Line 2 : Required', 'target' => 'form_items_1'],
+            ['message' => 'Items: At least 3 items', 'target' => 'form_items_0'],
+            ['message' => 'Items – Line 2: Required', 'target' => 'form_items_1'],
         ], $this->builder()->build($form->createView()));
     }
 

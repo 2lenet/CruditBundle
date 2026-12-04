@@ -69,12 +69,18 @@ class FormSaveAndNewTest extends TestCase
 
     public function testItIsNotHonouredWhenTheRecordIsModified(): void
     {
-        self::assertSame('/list', $this->submit(['crudit_save_and_new' => '1'], [], id: '5'));
+        self::assertSame('/list', $this->submit(['crudit_save_and_new' => '1'], [], recordId: 5));
+    }
+
+    public function testACreationRouteWithAnIdIsStillACreation(): void
+    {
+        // A creation under a parent: the route carries the id of the parent, the record is new
+        self::assertSame('/new', $this->submit(['crudit_save_and_new' => '1'], [], id: '9'));
     }
 
     public function testAProjectCanOfferItOnAModification(): void
     {
-        self::assertSame('/new', $this->submit(['crudit_save_and_new' => '1'], [], id: '5', config: FormConfig::new()->setSaveAndNew(true)));
+        self::assertSame('/new', $this->submit(['crudit_save_and_new' => '1'], [], recordId: 5, config: FormConfig::new()->setSaveAndNew(true)));
     }
 
     public function testAProjectCanRemoveItFromAScreen(): void
@@ -94,7 +100,9 @@ class FormSaveAndNewTest extends TestCase
     public function testAProjectWithItsOwnTemplateKeepsTheToastOfError(): void
     {
         [$factory, , $session] = $this->factory([], [], invalid: true);
-        $this->bind($factory, $this->config()->setTemplate('project/form.html.twig'));
+        $config = $this->config();
+        $config->setTemplate('project/form.html.twig');
+        $this->bind($factory, $config);
 
         self::assertSame(['danger' => ['crudit.message.error']], $session->getFlashBag()->peekAll());
     }
@@ -124,11 +132,12 @@ class FormSaveAndNewTest extends TestCase
         bool $newRoute = true,
         ?string $id = null,
         ?FormConfig $config = null,
-    ): ?string {
+        ?int $recordId = null,
+    ): string {
         [$factory, $collector] = $this->factory($post, $query, granted: $granted, newRoute: $newRoute, id: $id);
         $config = $this->config($config);
         $config->setSuccessRedirectPath($successRedirectPath);
-        $this->bind($factory, $config);
+        $this->bind($factory, $config, $recordId);
         $redirects = $this->redirects($collector);
 
         self::assertCount(1, $redirects);
@@ -210,9 +219,10 @@ class FormSaveAndNewTest extends TestCase
         return [$factory, $collector, $session];
     }
 
-    private function bind(FormFactory $factory, FormConfig $config): void
+    private function bind(FormFactory $factory, FormConfig $config, ?int $recordId = null): void
     {
         $resource = new SaveAndNewRecord();
+        $resource->id = $recordId;
         $form = Forms::createFormFactoryBuilder()
             ->addExtension(new HttpFoundationExtension())
             ->addExtension(new ValidatorExtension(Validation::createValidator()))
@@ -237,15 +247,5 @@ class FormSaveAndNewTest extends TestCase
         }
 
         return $urls;
-    }
-}
-
-class SaveAndNewRecord
-{
-    public ?string $name = null;
-
-    public function getId(): ?int
-    {
-        return null;
     }
 }

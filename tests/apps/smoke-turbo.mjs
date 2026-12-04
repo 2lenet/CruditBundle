@@ -392,9 +392,9 @@ try {
     const count = (request) => request.method() === 'POST' && sent++;
     page.on('request', count);
     await page.click(save);
-    await sleep(300);
+    // The summary is the answer of the client to the sending: once it is there, a request that would have gone has gone
+    await page.waitForSelector('.crudit-ui-error-summary:not([hidden])', {timeout: 3000});
     assert.equal(sent, 0, 'the empty form is sent although the browser refuses it');
-    assert.ok(await exists('.crudit-ui-error-summary:not([hidden])'), 'the summary of the client is not shown');
     // The error of the server, that the attributes HTML cannot say (a telephone that is not one): a 422 shown by Turbo
     await page.type('#client_name', 'Client Turbo');
     await page.type('#client_description_en', 'Created by Turbo');

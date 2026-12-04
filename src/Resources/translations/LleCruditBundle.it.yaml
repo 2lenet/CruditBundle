@@ -147,6 +147,7 @@ crudit:
     form:
         required_legend: "I campi contrassegnati da un asterisco (*) sono obbligatori."
         collection_line: "Riga %position%"
+        error_entry: "%label%: %message%"
         help_on: "Aiuto sul campo %label%"
     field:
         createdAt: "Creato il"

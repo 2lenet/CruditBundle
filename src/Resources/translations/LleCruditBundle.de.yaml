@@ -147,6 +147,7 @@ crudit:
     form:
         required_legend: "Mit einem Sternchen (*) gekennzeichnete Felder sind Pflichtfelder."
         collection_line: "Zeile %position%"
+        error_entry: "%label%: %message%"
         help_on: "Hilfe zum Feld %label%"
     field:
         createdAt: "Erstellt am"

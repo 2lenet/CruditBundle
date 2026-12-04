@@ -153,7 +153,8 @@ class FormErrorSummaryBuilder
 
     private function named(string $label, string $message): string
     {
-        return '' === $label ? $message : sprintf('%s : %s', $label, $message);
+        // The punctuation is the language's (a space before the colon in French): a translation, not a format
+        return '' === $label ? $message : $this->translator->trans('crudit.form.error_entry', ['%label%' => $label, '%message%' => $message], self::DOMAIN);
     }
 
     /**
