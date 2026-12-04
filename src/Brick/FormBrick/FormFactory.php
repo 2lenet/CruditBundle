@@ -200,9 +200,6 @@ class FormFactory extends AbstractBasicBrickFactory
     }
 
     /**
-     * The label of a record being modified, for the dialog of leaving with unsaved changes; null for a new record.
-     */
-    /**
      * A record that exists already (a modification), by its own id: a route of creation may carry an `{id}` (a creation
      * under a parent) without the record being one. Without `getId()`, the id of the route is the only hint.
      */
@@ -215,6 +212,9 @@ class FormFactory extends AbstractBasicBrickFactory
         return (bool) $this->getRequest()->attributes->get('id');
     }
 
+    /**
+     * The label of a record being modified, for the dialog of leaving with unsaved changes; null for a new record.
+     */
     private function subjectOf(object $resource): ?string
     {
         if (!$resource instanceof \Stringable || !$this->isPersisted($resource)) {
