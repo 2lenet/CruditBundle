@@ -12,6 +12,7 @@ use Symfony\Component\Form\Extension\Core\Type\TextType;
 use Symfony\Component\Form\FormError;
 use Symfony\Component\Form\FormInterface;
 use Symfony\Component\Form\Test\TypeTestCase;
+use Symfony\Component\Yaml\Yaml;
 use Symfony\Contracts\Translation\TranslatorInterface;
 
 /**
@@ -67,11 +68,14 @@ class FormErrorSummaryBuilderTest extends TypeTestCase
     {
         $form = $this->form();
         $form->get('name')->addError(new FormError('Trop court'));
+        // The real French translation: a no-break space before the colon (it never wraps alone on a line)
+        $translations = Yaml::parseFile(__DIR__ . '/../../../../src/Resources/translations/LleCruditBundle.fr.yaml');
+        $format = $translations['crudit']['form']['error_entry'];
 
-        // French: a space before the colon
+        self::assertSame("%label%\u{00A0}: %message%", $format);
         self::assertSame(
-            [['message' => 'Name : Trop court', 'target' => 'form_name']],
-            $this->builder('%label% : %message%')->build($form->createView()),
+            [['message' => "Name\u{00A0}: Trop court", 'target' => 'form_name']],
+            $this->builder($format)->build($form->createView()),
         );
     }
 
