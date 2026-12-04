@@ -406,6 +406,8 @@ try {
     assert.equal(status, 422, 'a form with errors is not answered by a 422 (Turbo refuses a 200)');
     assert.equal(await path(), '/client/new', 'the form with errors changes the address');
     await sameWindow('form with errors');
+    // The focus comes with the frame that follows the connection of the controller
+    await page.waitForFunction(() => document.activeElement.classList.contains('crudit-ui-error-summary'), {timeout: 3000}).catch(() => {});
     assert.equal(await page.evaluate(() => document.activeElement.classList.contains('crudit-ui-error-summary')), true, 'the summary of the 422 has not the focus');
     assert.equal(await page.$eval('main .crudit-ui-form-actions', (bar) => bar.dataset.dirty), 'true', 'a form sent back by Turbo has changes to save');
     assert.equal(await page.$eval('#client_name', (input) => input.value), 'Client Turbo', 'what was typed is lost');

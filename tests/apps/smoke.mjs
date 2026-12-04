@@ -1497,6 +1497,8 @@ for (const [width, rtl] of [[1440, false], [1280, true], [360, false]]) {
     await page.click(save);
     await page.waitForSelector(summary, {timeout: 3000});
     assert.deepEqual(requests, [], `a form refused by the browser is sent at ${width}`);
+    // The focus comes with the frame that follows the connection of the controller
+    await page.waitForFunction(() => document.activeElement.classList.contains('crudit-ui-error-summary'), {timeout: 3000}).catch(() => {});
     assert.equal(await page.evaluate(() => document.activeElement.classList.contains('crudit-ui-error-summary')), true, 'the summary takes the focus');
     assert.ok(await page.$$eval(`${summary} a`, (links) => links.some((link) => link.getAttribute('href') === '#client_name')), 'the summary links to the name');
     assert.equal(await page.$eval('#client_name', (e) => [e.getAttribute('aria-invalid'), e.getAttribute('aria-describedby').includes('client_name_error')].join()), 'true,true', 'the field says its error');
