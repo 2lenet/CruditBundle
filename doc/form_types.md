@@ -16,6 +16,8 @@ Options :
 | route    | null     | if you want to customize the autocomplete route |
 | url      | null     | if you want to customize the autocomplete url   |
 
+The autocomplete route only answers to the users who can see the list, or who were shown the field: see [access to the autocomplete route](crud.md#access-to-the-autocomplete-route).
+
 ### FileType
 
 The `Lle\CruditBundle\Form\Type\FileType` allows you to create a file input with an interface to show or delete the current file.
