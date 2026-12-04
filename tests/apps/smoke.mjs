@@ -26,7 +26,10 @@ async function open(width, path = '/', {cookie = null, dark = false, rtl = false
     }
     const page = await browser.newPage();
     current = page;
-    page.on('pageerror', (e) => errors.push(`pageerror: ${e.message} (${page.url()})${e.stack ? `\n${String(e.stack).split('\n').slice(0, 4).join('\n')}` : ''}`));
+    // WebKit reports a fetch that a navigation cancels (the prefetch of a link that Turbo makes on hover, the page left
+    // meanwhile) as an unhandled rejection of Turbo's own code: not an error of the page.
+    const cancelledFetch = (error) => /^(Load failed|.*due to access control checks)/.test(error.message) && /turbo/i.test(String(error.stack ?? ''));
+    page.on('pageerror', (e) => !cancelledFetch(e) && errors.push(`pageerror: ${e.message} (${page.url()})${e.stack ? `\n${String(e.stack).split('\n').slice(0, 4).join('\n')}` : ''}`));
     page.on('console', (m) => m.type() === 'error' && errors.push(`console: ${m.text()}`));
     await page.setViewport({width, height: 800});
     if (platform) {
