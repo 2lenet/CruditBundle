@@ -43,6 +43,20 @@ class FormConfig extends AbstractBrickConfig
     /** The tab of the record the form is in (set by TabConfig::addTab()): the form is sent to its tab and the redirect to the record comes back to it */
     private ?string $tab = null;
 
+    /** Sticky bar of actions: null, true except for a form added under a sublist (`horizontalForm`) */
+    private ?bool $sticky = null;
+
+    /** "Save and create a new item": null, offered when the record is created (see FormFactory) */
+    private ?bool $saveAndNew = null;
+
+    private ?string $saveAndNewLabel = null;
+
+    /** The browser checks the HTML attributes of the fields before sending (controller form-validate) */
+    private bool $clientValidation = true;
+
+    /** Names the record in the dialog of leaving with unsaved changes ("the visit V-0412") */
+    private ?string $subject = null;
+
     public static function new(array $options = []): self
     {
         return new self($options);
@@ -83,6 +97,12 @@ class FormConfig extends AbstractBrickConfig
     public function getMessageError(): string
     {
         return $this->messageError ?? 'crudit.message.error';
+    }
+
+    /** The project gave a message of error (setFlashMessageError()): it becomes the title of the summary of the errors */
+    public function hasMessageError(): bool
+    {
+        return isset($this->messageError);
     }
 
     public function getMessageSuccess(): string
@@ -223,5 +243,86 @@ class FormConfig extends AbstractBrickConfig
         $this->title = $title;
 
         return $this;
+    }
+
+    /**
+     * The bar of the actions sticks to the bottom of the screen. Null (default): yes, except for a form added under a
+     * sublist (option `horizontalForm`), whose buttons end the line.
+     */
+    public function setSticky(?bool $sticky): self
+    {
+        $this->sticky = $sticky;
+
+        return $this;
+    }
+
+    public function isSticky(): bool
+    {
+        return $this->sticky ?? !($this->options['horizontalForm'] ?? false);
+    }
+
+    /**
+     * The button "Save and create a new item" (redirects to the creation form of the CRUD). Null (default): offered
+     * when a record is created, not when it is modified; false removes it from a screen. Never offered without the
+     * creation page, nor without the right to create (FormFactory).
+     */
+    public function setSaveAndNew(?bool $saveAndNew): self
+    {
+        $this->saveAndNew = $saveAndNew;
+
+        return $this;
+    }
+
+    public function getSaveAndNew(): ?bool
+    {
+        return $this->saveAndNew;
+    }
+
+    /**
+     * The text of the button "Save and create a new item" ("Save and create another visit"). Null: `crudit.action.save_and_new`.
+     */
+    public function setSaveAndNewLabel(?string $label): self
+    {
+        $this->saveAndNewLabel = $label;
+
+        return $this;
+    }
+
+    public function getSaveAndNewLabel(): ?string
+    {
+        return $this->saveAndNewLabel;
+    }
+
+    /**
+     * The browser checks the HTML attributes of the fields (required, type, min, max, minlength, pattern…) before
+     * sending, so a form that the server would refuse does not leave. false: the server alone checks. It always has the
+     * last word.
+     */
+    public function setClientValidation(bool $clientValidation): self
+    {
+        $this->clientValidation = $clientValidation;
+
+        return $this;
+    }
+
+    public function isClientValidation(): bool
+    {
+        return $this->clientValidation;
+    }
+
+    /**
+     * What the changes are made to, for the dialog of leaving with unsaved changes ("the visit V-0412"). Null: the label
+     * of the record when it has one, else a generic text.
+     */
+    public function setSubject(?string $subject): self
+    {
+        $this->subject = $subject;
+
+        return $this;
+    }
+
+    public function getSubject(): ?string
+    {
+        return $this->subject;
     }
 }

@@ -927,6 +927,33 @@ widgets of FOSCKEditor and Vich, and the blocks of your own types, still work. T
   on each input typed in keep the autofill of the browser away (the data of another person); a field that wants it
   sets its own (`attr: {autocomplete: 'email'}`). Since lot 3.2.b, `new-password` is no longer put on a checkbox, a
   list, a colour or a compound field, where it meant nothing.
+- **Behaviours of the form** *(lot 3.2.d)*, from CruditUiBundle (`Form:Actions`, `Form:ErrorSummary`, `ui_form_attr()`):
+  - the buttons are in a **sticky bar** under the form, outside the `<form>` (linked to it by the attribute `form`):
+    Cancel (a link), **"Save and create a new item"** and Save (the one primary button). The block `form_buttons`
+    stays, but its content is now outside the `<form>`: a project that overrides it must give its buttons
+    `form="{{ form_id }}"`. `FormConfig::setSticky(false)` puts the bar in the page; a form added under a sublist
+    (`horizontalForm`) keeps its buttons at the end of the line, in the form;
+  - **"Save and create a new item"** (`crudit_save_and_new`): offered when a record is created, not when it is modified
+    (`FormConfig::setSaveAndNew(true|false)` changes it); it redirects to the creation page of the CRUD with the query of
+    the request, **not** to `successRedirectPath` (the project wanted that path for Save). Never offered without the
+    page `NEW` of the CRUD, nor without the right `ROLE_<NAME>_NEW`. Text: `crudit.action.save_and_new`, or
+    `FormConfig::setSaveAndNewLabel()`;
+  - the errors are in **one summary at the top** of the form (`crudit_form_errors(form)`, `FormErrorSummaryBuilder`):
+    one entry per message, a link to the field (a language tab or a collection line is shown first). **There is no
+    longer a toast of error** when the form is sent back: the summary has the focus and is read by the screen reader.
+    `FormConfig::setFlashMessageError()` is now the **title** of the summary (a project with a template of its own for
+    the form, `setTemplate()`, keeps the toast);
+  - the form **warns when leaving with unsaved changes** (a dialog for the links of the application, the native warning
+    for closing the tab) and the **browser checks the HTML attributes** of the fields (`required`, `type`, `min`, `max`,
+    `minlength`, `pattern`…) before sending, with the messages of the bundle in the language of the page; the server
+    keeps the last word. `FormConfig::setClientValidation(false)` for a form that must always go to the server;
+    `FormConfig::setSubject()` names the record in the dialog (by default its `__toString()`);
+  - `FormFactory` takes the `AuthorizationCheckerInterface` as a last (optional) argument: a project that extends it and
+    its constructor passes it on;
+  - **enable the four Stimulus controllers** of CruditUiBundle in `assets/controllers.json` (the Flex recipe does it for a
+    new project; an existing one adds them by hand, as `enabled: true, fetch: eager`): `form-actions`, `error-summary`,
+    `form-guard` and `form-validate`. Without them the bar, the summary and the guard are in the page but inert, and the
+    browser shows its own messages. Under Turbo Drive nothing else is needed (a form sent back by a 422 is replayed).
 - CSS hooks: `crudit-form`, `crudit-form__legend`, `crudit-form__actions`, `crudit-form-section`, `crudit-form-grid`,
   `crudit-form-field--span-2`, `crudit-form-field--span-3`, `crudit-form-field--span-full`; the classes of the inputs
   are those of CruditUiBundle (`crudit-ui-field`, `crudit-ui-label`, `crudit-ui-input`…).

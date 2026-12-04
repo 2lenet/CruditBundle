@@ -103,6 +103,13 @@ class BatchActionsTest extends AppTestCase
         $form = $crawler->filter('main dialog form[action$="/client/batch/status"]');
         self::assertCount(1, $form);
         self::assertSame('submit->' . self::BAR . '#fill', $form->attr('data-action'));
+        // Lot 3.2.d: the browser checks the HTML attributes and builds the summary at the top of the dialog; no warning when
+        // leaving (the dialog closes itself), and the summary under the <h2> of the dialog is a <h3>
+        $controllers = explode(' ', (string) $form->attr('data-controller'));
+        self::assertContains('2lenet--crudit-ui-bundle--form-validate', $controllers);
+        self::assertNotContains('2lenet--crudit-ui-bundle--form-guard', $controllers);
+        self::assertSame('novalidate', $form->attr('novalidate'));
+        self::assertSame(3, json_decode((string) $form->attr('data-2lenet--crudit-ui-bundle--form-validate-messages-value'), true)['level']);
         self::assertCount(1, $form->filter('input[type="hidden"][data-selection-field="ids"]'));
         self::assertCount(1, $form->filter('input[type="hidden"][data-selection-field="all_page"]'));
         self::assertCount(1, $form->filter('select'));

@@ -68,6 +68,7 @@ crudit:
 
     action:
         save: "Save"
+        save_and_new: "Save and create a new item"
         cancel: "Cancel"
         logout: "Logout"
         validate: "Validate"
@@ -145,6 +146,7 @@ crudit:
 
     form:
         required_legend: "The fields marked with an asterisk (*) are required."
+        collection_line: "Line %position%"
         help_on: "Help on the field %label%"
     field:
         createdAt: "Created at"

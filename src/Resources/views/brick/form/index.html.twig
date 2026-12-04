@@ -13,6 +13,13 @@
  # fields side by side on one line, the buttons at its end.
  # As in the 1.x, autocomplete="off" on the form and autocomplete="new-password" on each input typed in (not on a
  # checkbox, a list or a compound field: crudit_form_field_attr()), unless the field sets its own (attr.autocomplete).
+ # Lot 3.2.d: the errors of the form in one summary at its top, with a link to each field (crudit_form_errors(), the
+ # component Form:ErrorSummary of CruditUiBundle; no toast of error then, FormConfig::setFlashMessageError() is its
+ # title); the bar of the actions sticks to the bottom of the screen (Form:Actions: Cancel, Save and create a new item,
+ # Save; FormConfig::setSticky(), setSaveAndNew(), setSaveAndNewLabel()); the attributes of the form (ui_form_attr())
+ # warn when leaving with unsaved changes and make the browser check the HTML attributes of the fields before sending
+ # (FormConfig::setClientValidation()). A form added under a sublist (horizontalForm) has none of it: its errors stay
+ # under its fields, its buttons end the line.
  # Blocks kept for the projects: form_title, form_buttons.
  #}
 {% if view.role is not defined or not view.role or is_granted(view.role, view.data.resource) %}
@@ -30,17 +37,33 @@
             {% endblock %}
         {% endif %}
 
-        {% set form_attributes = {class: 'crudit-form__form', novalidate: 'novalidate', autocomplete: 'off'} %}
-        {% if view.id is defined and view.id %}
-            {% set form_attributes = form_attributes|merge({id: view.id ~ '-' ~ form.vars.name}) %}
-        {% endif %}
+        {% set horizontal = view.data.options.horizontalForm ?? false %}
+        {# The bar of the actions is outside the <form>: linked to it by its id #}
+        {% set form_id = view.id is defined and view.id ? view.id ~ '-' ~ form.vars.name : form.vars.id %}
+        {% set form_attributes = {class: 'crudit-form__form', autocomplete: 'off', id: form_id}|merge(ui_form_attr({
+            validate: not horizontal and (view.data.client_validation ?? true),
+            guard: not horizontal,
+            dirty: view.data.submitted ?? false,
+            submitted: view.data.submitted ?? false,
+            summaryLevel: section_level,
+        })) %}
 
         {# In a tab of the record: sent to its tab (?tab=<id>, FormFactory), shown again with its errors #}
         {{ form_start(form, {attr: form_attributes}|merge((view.data.action ?? null) ? {action: view.data.action} : {})) }}
+        {% if horizontal %}
+            {{ form_errors(form) }}
+        {% else %}
+            {# Under the title, before the legend and the sections; takes the focus on a page sent back with its errors #}
+            <twig:LleCruditUi:Form:ErrorSummary
+                id="{{ form_id }}-errors"
+                :errors="crudit_form_errors(form)"
+                :title="(view.data.error_title ?? null) ? view.data.error_title|trans({}, 'LleCruditBundle') : null"
+                :level="section_level"
+            />
+        {% endif %}
         {% if crudit_form_has_required(form) %}
             <p class="crudit-form__legend">{{ 'crudit.form.required_legend'|trans({}, 'LleCruditBundle') }}</p>
         {% endif %}
-        {{ form_errors(form) }}
 
         {# open: none, grid (fields before the first section) or section #}
         {% set open = 'none' %}
@@ -80,7 +103,11 @@
         {% endfor %}
         {% if open == 'grid' %}</div>{% elseif open == 'section' %}</div></fieldset>{% endif %}
 
-        {% block form_buttons %}
+        {# A line added under a sublist: its buttons end the line, in the form; else the bar is under the form (outside it, linked by its id) #}
+        {% if horizontal %}{{ block('form_buttons') }}{% endif %}
+        {{ form_end(form) }}
+
+        {% if not horizontal %}{% block form_buttons %}
             {% if view.data.cancel_path %}
                 {% set cancelHref = path(view.data.cancel_path.route, view.data.cancel_path.params) %}
             {% elseif view.data.back_url is defined and view.data.back_url %}
@@ -88,11 +115,19 @@
             {% else %}
                 {% set cancelHref = path(view.data.default_path.route) %}
             {% endif %}
-            <div class="crudit-form__actions">
-                <twig:LleCruditUi:Button href="{{ cancelHref }}">{{ 'crudit.action.cancel'|trans({}, 'LleCruditBundle') }}</twig:LleCruditUi:Button>
-                <twig:LleCruditUi:Button type="submit" variant="primary">{{ 'crudit.action.save'|trans({}, 'LleCruditBundle') }}</twig:LleCruditUi:Button>
-            </div>
-        {% endblock %}
-        {{ form_end(form) }}
+            {% set save_and_new = view.data.save_and_new ?? null %}
+            <twig:LleCruditUi:Form:Actions
+                :form="form_id"
+                :cancelHref="cancelHref"
+                :sticky="not horizontal and (view.data.sticky ?? true)"
+                :cancelLabel="'crudit.action.cancel'|trans({}, 'LleCruditBundle')"
+                :saveLabel="'crudit.action.save'|trans({}, 'LleCruditBundle')"
+                :saveAndNewLabel="save_and_new ? save_and_new|trans({}, 'LleCruditBundle') : null"
+                :status="not horizontal"
+                :dirty="(view.data.submitted ?? false) ? true : null"
+                :guard="not horizontal"
+                :subject="view.data.subject ?? null"
+            />
+        {% endblock %}{% endif %}
     </div>
 {% endif %}

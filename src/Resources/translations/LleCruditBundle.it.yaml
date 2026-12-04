@@ -68,6 +68,7 @@ crudit:
 
     action:
         save: "Salvare"
+        save_and_new: "Salva e crea un nuovo elemento"
         cancel: "Annullare"
         logout: "Disconnettersi"
         validate: "Convalidare"
@@ -145,6 +146,7 @@ crudit:
 
     form:
         required_legend: "I campi contrassegnati da un asterisco (*) sono obbligatori."
+        collection_line: "Riga %position%"
         help_on: "Aiuto sul campo %label%"
     field:
         createdAt: "Creato il"

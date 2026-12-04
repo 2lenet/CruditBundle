@@ -23,6 +23,10 @@ export default class extends Controller {
         this.check = classes.contains('crudit-email-format') ? EMAIL : (classes.contains('crudit-ip-format') ? IP : null);
         this.ip = classes.contains('crudit-ip-format');
         this.serverInvalid = this.element.getAttribute('aria-invalid') === 'true';
+        if (this.check) {
+            // The state of aria-invalid is kept here: the controller form-validate of CruditUiBundle leaves it alone
+            this.element.setAttribute('data-crudit-ui-validity-owned', '');
+        }
 
         this.onChange = () => this.format();
         this.onInput = (event) => this.addPoint(event);

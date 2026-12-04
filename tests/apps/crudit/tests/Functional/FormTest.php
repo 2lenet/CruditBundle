@@ -117,8 +117,9 @@ class FormTest extends AppTestCase
         self::assertSame(['%', 'client_progress_unit', null], [$unit?->text(), $unit?->attr('id'), $unit?->attr('aria-hidden')]);
         self::assertContains('client_progress_unit', explode(' ', (string) $progress->attr('aria-describedby')));
 
-        // The buttons of the design system
-        self::assertSame(['Cancel', 'Save'], $form->filter('.crudit-form__actions .crudit-ui-btn')->each(fn (Crawler $button) => trim($button->text())));
+        // The buttons of the design system: in the bar under the form (lot 3.2.d), linked to it by their attribute form
+        $buttons = $this->client->getCrawler()->filter('main .crudit-ui-form-actions > .crudit-ui-btn');
+        self::assertSame(['Cancel', 'Save and create a new item', 'Save'], $buttons->each(fn (Crawler $button) => trim($button->text())));
     }
 
     public function testTheKeyboardOfAPhoneAndTheFormatHelpers(): void
