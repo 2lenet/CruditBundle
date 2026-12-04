@@ -231,7 +231,9 @@ abstract class AbstractCrudConfig implements CrudConfigInterface
                 $this->getSortableField(),
             );
             if (in_array($sortField, $sortableProperties, true)) {
-                $params['sorts'] = [[$sortField, SortProperty::normalizeOrder($sortOrder)]];
+                // Still called until 2.0, so that the overrides of the projects keep working.
+                // @phpstan-ignore method.deprecated
+                $params['sorts'] = [[$sortField, $this->normalizeSortOrder($sortOrder)]];
             }
         }
 

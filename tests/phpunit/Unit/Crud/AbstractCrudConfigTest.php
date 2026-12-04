@@ -122,6 +122,19 @@ class AbstractCrudConfigTest extends TestCase
         self::assertSame(1, $config->getFieldsCalls);
     }
 
+    public function testAnOverrideOfTheDeprecatedNormalizeSortOrderIsStillCalled(): void
+    {
+        $config = new LegacyOrderCrudConfig($this->createDatasource('App\\Entity\\Order'), [
+            CrudConfigInterface::INDEX => [Field::new('reference')],
+        ]);
+
+        $params = $config->getDatasourceParams(
+            $this->createRequest(['legacyorder_sort' => 'reference', 'legacyorder_sort_order' => 'asc'])
+        );
+
+        self::assertSame([['reference', 'DESC']], $params->getSorts());
+    }
+
     private function createRequest(array $query): Request
     {
         $request = new Request($query);
@@ -197,5 +210,13 @@ class CountingCrudConfig extends EipCrudConfig
     public function getDefaultSort(): array
     {
         return [['reference', 'ASC']];
+    }
+}
+
+class LegacyOrderCrudConfig extends EipCrudConfig
+{
+    protected function normalizeSortOrder(?string $sortOrder): ?string
+    {
+        return 'DESC';
     }
 }
