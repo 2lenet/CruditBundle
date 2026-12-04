@@ -79,7 +79,7 @@ class AbstractCrudConfigSortTest extends TestCase
 
             public function getFields(string $key): array
             {
-                // les colonnes triables de la liste : seul le tri sur l'une d'elles est accepté
+                // the sortable columns of the list: only a sort on one of them is accepted
                 return [
                     Field::new('name'),
                     Field::new('customer', null, ['sortProperty' => 'customer.name']),

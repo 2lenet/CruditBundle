@@ -48,9 +48,9 @@ class SortablePropertiesOfBricksTest extends TestCase
             ->with($request, 'crudit_datasourceparams_order_sublist_ORDERLINE12', ['quantity'])
             ->willReturn(new DatasourceParams(10, 0, []));
 
-        SublistConfig::new('order', $subCrudConfig)
-            ->setCrudConfig($crudConfig)
-            ->setFields([Field::new('quantity'), Field::new('price')->setSortable(false)])
-            ->getConfig($request);
+        $sublist = SublistConfig::new('order', $subCrudConfig)
+            ->setFields([Field::new('quantity'), Field::new('price')->setSortable(false)]);
+        $sublist->setCrudConfig($crudConfig);
+        $sublist->getConfig($request);
     }
 }
