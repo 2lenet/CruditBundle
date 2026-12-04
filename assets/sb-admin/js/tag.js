@@ -1,6 +1,7 @@
 'use strict';
 
 import {addFlash} from './editinplace';
+import { getCsrfToken } from './csrf';
 
 window.addEventListener('load', function () {
     let tagsElement = document.querySelectorAll('.crudit-tag-input');
@@ -8,7 +9,10 @@ window.addEventListener('load', function () {
         tagsElement.forEach((tagElement) => {
             tagElement.addEventListener('click', () => {
                 let editRoute = tagElement.dataset.editRoute;
-                fetch(editRoute)
+                fetch(editRoute, {
+                    method: 'POST',
+                    headers: { 'X-CSRF-Token': getCsrfToken() },
+                })
                     .then((response) => {
                         if (response.status === 200) {
                             changeTagDesign(tagElement.parentElement);

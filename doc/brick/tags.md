@@ -65,12 +65,14 @@ Finally, you need to create the route that will be used to save the changes, cre
 
 Two parameters are passed to the route, the id of your object and the id of the tag clicked.
 
-Like the 'edit in place', this route will be called up asynchronously.
+Like the 'edit in place', this route will be called up asynchronously, in POST, with the CSRF token in the `X-CSRF-Token` header (see [CSRF protection](../csrf.md)).
 
 ```php
-#[Route('/add-tag/{id}/{tag}')]
-public function addTag(YourEntity $entity, YourTagEntity $tag): JsonResponse
+#[Route('/add-tag/{id}/{tag}', methods: ['POST'])]
+public function addTag(Request $request, YourEntity $entity, YourTagEntity $tag): JsonResponse
 {
+    $this->denyAccessUnlessCsrfValid($request);
+
     $link = $this->em->getRepository(LinkedEntity::class)->findOneBy(['your_entity' => $entity, 'tag' => $tag]);
     if ($link) {
         $this->em->remove($link);

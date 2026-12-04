@@ -27,6 +27,9 @@ abstract class AbstractAction implements ActionInterface
 
     protected bool $confirmModal = false;
 
+    /** HTTP method of the action: "POST" sends a form with the CSRF token instead of following a link */
+    protected string $method = 'GET';
+
     protected array $config = [];
 
     protected ?string $target = null;
@@ -155,6 +158,18 @@ abstract class AbstractAction implements ActionInterface
     public function setConfirmModal(bool $confirmModal): static
     {
         $this->confirmModal = $confirmModal;
+
+        return $this;
+    }
+
+    public function getMethod(): string
+    {
+        return $this->method;
+    }
+
+    public function setMethod(string $method): static
+    {
+        $this->method = strtoupper($method);
 
         return $this;
     }

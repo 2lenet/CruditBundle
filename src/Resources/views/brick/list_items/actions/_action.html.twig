@@ -13,11 +13,13 @@
                 data-bs-target="#modal-confirm"
                 data-confirm-link="{{ path(action.path.route, params) }}"
                 data-confirm-text="{{ ('modal.confirm.' ~ action.label)|trans(domain=view.config.translation_domain) }}"
+                data-confirm-method="{{ action.method }}"
             {% elseif not disabled %}
-                {% if action.url %}
-                    href="{{ absolute_url(action.url) }}"
+                {% set url = action.url ? absolute_url(action.url) : path(action.path.route, action.path.params({'id': line.id})) %}
+                {% if (action.method) == 'POST' %}
+                    href="#" data-crudit-post="{{ url }}"
                 {% else %}
-                    href="{{ path(action.path.route, action.path.params({'id': line.id})) }}"
+                    href="{{ url }}"
                 {% endif %}
             {% endif %}
             {% if action.target is defined and action.target %}
