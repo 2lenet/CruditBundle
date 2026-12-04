@@ -31,6 +31,7 @@ The transition must belong to the workflow, and it is applied only on this workf
 - The `name` parameter (workflow name) is required in the URL of the `workflowtransition` route: without it, the route answers 404.
   The WorkflowField always sends it; check the links to this route that you build yourself.
 - A transition is applied only on the named workflow. It is no longer applied on the other workflows of the entity that have a transition with the same name.
+- The `workflowtransition` route only accepts POST, with the CSRF token `crudit`: a link to this route answers 405. See [CSRF protection](csrf.md).
 
 ### Several workflows on the same entity
 
