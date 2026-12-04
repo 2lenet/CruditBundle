@@ -221,13 +221,23 @@ class FormSaveAndNewTest extends TestCase
 
     private function bind(FormFactory $factory, FormConfig $config, ?int $recordId = null): void
     {
-        $resource = new SaveAndNewRecord();
+        // A record that is new while it has no id, modified once it has one (an anonymous class: the tests have no autoload)
+        $resource = new class {
+            public ?string $name = null;
+
+            public ?int $id = null;
+
+            public function getId(): ?int
+            {
+                return $this->id;
+            }
+        };
         $resource->id = $recordId;
         $form = Forms::createFormFactoryBuilder()
             ->addExtension(new HttpFoundationExtension())
             ->addExtension(new ValidatorExtension(Validation::createValidator()))
             ->getFormFactory()
-            ->createBuilder(FormType::class, $resource, ['data_class' => SaveAndNewRecord::class])
+            ->createBuilder(FormType::class, $resource, ['data_class' => $resource::class])
             ->add('name', TextType::class, ['constraints' => [new \Symfony\Component\Validator\Constraints\NotBlank()]])
             ->getForm();
         (new \ReflectionMethod(FormFactory::class, 'bindRequest'))->invoke($factory, $form, $config, $resource);
