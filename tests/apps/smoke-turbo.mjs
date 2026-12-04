@@ -398,6 +398,8 @@ try {
     // The summary is the answer of the client to the sending: once it is there, a request that would have gone has gone
     await page.waitForSelector('.crudit-ui-error-summary:not([hidden])', {timeout: 3000});
     assert.equal(sent, 0, 'the empty form is sent although the browser refuses it');
+    // It takes the focus with the next frame: typing before would lose the end of the text (the focus leaves the field)
+    await page.waitForFunction(() => document.activeElement.classList.contains('crudit-ui-error-summary'), {timeout: 3000});
     // The error of the server, that the attributes HTML cannot say (a telephone that is not one): a 422 shown by Turbo
     await page.type('#client_name', 'Client Turbo');
     await page.type('#client_description_en', 'Created by Turbo');

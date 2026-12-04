@@ -1588,6 +1588,8 @@ page = await open(1440, '/client/new');
     assert.equal(await page.$eval('#client_description_en', (input) => input.closest('[role="tabpanel"]').hidden), true, 'the tab of the default locale is hidden');
     await page.click('main .crudit-ui-form-actions button[type="submit"]:not([name])');
     await page.waitForSelector(summary, {timeout: 3000});
+    // The summary takes the focus with the next frame: acting before, the focus would be taken from what the test does
+    await page.waitForFunction(() => document.activeElement.classList.contains('crudit-ui-error-summary'), {timeout: 3000});
     const targets = await page.$$eval(`${summary} a`, (links) => links.map((link) => link.getAttribute('href')));
     assert.deepEqual(targets, ['#client_description_en'], `the summary links to the translated field (${targets})`);
     // Back to the tab of another language, then the link: it shows the tab of the language and focuses the field
