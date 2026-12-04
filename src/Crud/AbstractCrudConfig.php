@@ -17,6 +17,7 @@ use Lle\CruditBundle\Contracts\CrudConfigInterface;
 use Lle\CruditBundle\Contracts\DatasourceInterface;
 use Lle\CruditBundle\Contracts\FilterSetInterface;
 use Lle\CruditBundle\Datasource\DatasourceParams;
+use Lle\CruditBundle\Datasource\SortProperty;
 use Lle\CruditBundle\Dto\Action\DeleteAction;
 use Lle\CruditBundle\Dto\Action\EditAction;
 use Lle\CruditBundle\Dto\Action\ItemAction;
@@ -33,8 +34,8 @@ use Symfony\Contracts\Service\Attribute\Required;
 
 abstract class AbstractCrudConfig implements CrudConfigInterface
 {
-    public const SORT_FIELD_PATTERN = '/^[a-z_]\w*(\.[a-z_]\w*)*$/i';
-    public const SORT_ORDERS = ['ASC', 'DESC'];
+    public const SORT_FIELD_PATTERN = SortProperty::FIELD_PATTERN;
+    public const SORT_ORDERS = SortProperty::ORDERS;
 
     protected DatasourceInterface $datasource;
 
@@ -219,19 +220,17 @@ abstract class AbstractCrudConfig implements CrudConfigInterface
 
         $sortField = $request->query->get(strtolower($name) . '_sort');
         $sortOrder = $request->query->get(strtolower($name) . '_sort_order');
-        // Le tri est concaténé dans le ORDER BY DQL : seul un chemin de propriété et un sens ASC/DESC passent.
-        // Le chemin doit en plus être une colonne triable de la liste, sinon on pourrait trier sur
-        // une propriété jamais affichée (même d'une entité jointe) et la déduire de l'ordre des lignes.
-        $sortableProperties ??= self::getSortableProperties(
-            $this->getFields(CrudConfigInterface::INDEX),
-            $this->getSortableField(),
-        );
-        if (
-            $sortField !== null
-            && preg_match(self::SORT_FIELD_PATTERN, $sortField) === 1
-            && in_array($sortField, $sortableProperties, true)
-        ) {
-            $params['sorts'] = [[$sortField, $this->normalizeSortOrder($sortOrder)]];
+        // The sort is concatenated into the DQL ORDER BY: only a property path and an ASC/DESC order pass.
+        // The path must also be a sortable column of the list, otherwise a property never displayed
+        // (even of a joined entity) could be sorted on and guessed from the order of the rows.
+        if ($sortField !== null && preg_match(self::SORT_FIELD_PATTERN, $sortField) === 1) {
+            $sortableProperties ??= SortProperty::fromFields(
+                $this->getFields(CrudConfigInterface::INDEX),
+                $this->getSortableField(),
+            );
+            if (in_array($sortField, $sortableProperties, true)) {
+                $params['sorts'] = [[$sortField, $this->normalizeSortOrder($sortOrder)]];
+            }
         }
 
         $request->getSession()->set($sessionKey, $params);
@@ -241,38 +240,7 @@ abstract class AbstractCrudConfig implements CrudConfigInterface
 
     protected function normalizeSortOrder(?string $sortOrder): ?string
     {
-        $sortOrder = strtoupper((string)$sortOrder);
-
-        return in_array($sortOrder, self::SORT_ORDERS, true) ? $sortOrder : null;
-    }
-
-    /**
-     * Properties of the sort links of a list: the name of a sortable field and its sortProperty option
-     * (the sublists link the name, the lists the sortProperty), plus the field of the drag and drop sort.
-     *
-     * @param array $fields the fields of a list, other values (groups of fields) are ignored
-     * @return string[]
-     */
-    public static function getSortableProperties(array $fields, ?string $sortableField = null): array
-    {
-        $properties = [];
-        foreach ($fields as $field) {
-            if (!$field instanceof Field || !$field->isSortable()) {
-                continue;
-            }
-
-            $properties[] = $field->getName();
-            $sortProperty = $field->getOptions()['sortProperty'] ?? null;
-            if (is_string($sortProperty) && $sortProperty !== '') {
-                $properties[] = $sortProperty;
-            }
-        }
-
-        if ($sortableField !== null) {
-            $properties[] = $sortableField;
-        }
-
-        return array_values(array_unique($properties));
+        return SortProperty::normalizeOrder($sortOrder);
     }
 
     public function getDatasourceParamsKey(): string

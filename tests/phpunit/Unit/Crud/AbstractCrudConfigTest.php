@@ -7,7 +7,9 @@ use Lle\CruditBundle\Brick\SublistBrick\SublistConfig;
 use Lle\CruditBundle\Contracts\CrudConfigInterface;
 use Lle\CruditBundle\Contracts\DatasourceInterface;
 use Lle\CruditBundle\Crud\AbstractCrudConfig;
+use Lle\CruditBundle\Datasource\SortProperty;
 use Lle\CruditBundle\Dto\Field\Field;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\DependencyInjection\ParameterBag\ParameterBag;
 use Symfony\Component\HttpFoundation\Request;
@@ -54,9 +56,7 @@ class AbstractCrudConfigTest extends TestCase
         self::assertSame(['status'], $this->getNames($config->getEipFields()));
     }
 
-    /**
-     * @dataProvider sortProvider
-     */
+    #[DataProvider('sortProvider')]
     public function testSortOfTheRequest(array $query, array $expectedSorts): void
     {
         $config = new EipCrudConfig($this->createDatasource('App\\Entity\\Order'), [
@@ -91,7 +91,7 @@ class AbstractCrudConfigTest extends TestCase
         $config = new EipCrudConfig($this->createDatasource('App\\Entity\\Order'), [
             CrudConfigInterface::INDEX => [Field::new('reference')],
         ]);
-        $sortableProperties = AbstractCrudConfig::getSortableProperties([Field::new('quantity')]);
+        $sortableProperties = SortProperty::fromFields([Field::new('quantity')]);
 
         $sublistParams = $config->getDatasourceParams(
             $this->createRequest(['eip_sort' => 'quantity']),
@@ -108,12 +108,18 @@ class AbstractCrudConfigTest extends TestCase
         self::assertSame([['reference', 'ASC']], $refusedParams->getSorts());
     }
 
-    public function testSortableFieldOfTheDragAndDropIsSortable(): void
+    public function testFieldsAreNotBuiltWithoutASortInTheRequest(): void
     {
-        self::assertSame(
-            ['reference', 'position'],
-            AbstractCrudConfig::getSortableProperties([Field::new('reference')], 'position')
-        );
+        $config = new CountingCrudConfig($this->createDatasource('App\\Entity\\Order'), [
+            CrudConfigInterface::INDEX => [Field::new('reference')],
+        ]);
+
+        $config->getDatasourceParams($this->createRequest([]));
+        $config->getDatasourceParams($this->createRequest(['counting_sort' => 'LENGTH(reference)']));
+        self::assertSame(0, $config->getFieldsCalls);
+
+        $config->getDatasourceParams($this->createRequest(['counting_sort' => 'reference']));
+        self::assertSame(1, $config->getFieldsCalls);
     }
 
     private function createRequest(array $query): Request
@@ -175,4 +181,21 @@ class EipCrudConfig extends AbstractCrudConfig
 class EipAdditionalKeysCrudConfig extends EipCrudConfig
 {
     public const ADDITIONAL_FIELDS_KEYS = ['SUBLIST'];
+}
+
+class CountingCrudConfig extends EipCrudConfig
+{
+    public int $getFieldsCalls = 0;
+
+    public function getFields(string $key): array
+    {
+        $this->getFieldsCalls++;
+
+        return parent::getFields($key);
+    }
+
+    public function getDefaultSort(): array
+    {
+        return [['reference', 'ASC']];
+    }
 }
