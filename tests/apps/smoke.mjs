@@ -1594,8 +1594,10 @@ page = await open(1440, '/client/new');
     // the line, its link focuses the field of the line
     await page.keyboard.type('Zed builds.');
     await page.$eval('#client_contacts_0_name', (input) => { input.value = ''; input.dispatchEvent(new Event('input', {bubbles: true})); });
-    await Promise.all([page.waitForNavigation({waitUntil: 'networkidle0'}), page.click('main .crudit-ui-form-actions button[type="submit"]:not([name])')]);
-    await page.waitForSelector(summary, {timeout: 3000});
+    // No waitForNavigation: under Turbo a 422 is a render, not a navigation. The summary is the server's (the line has no
+    // `required`): wait for it to name the line.
+    await page.click('main .crudit-ui-form-actions button[type="submit"]:not([name])');
+    await page.waitForFunction((selector) => /Line 1/.test(document.querySelector(selector)?.textContent ?? ''), {timeout: 10000}, summary);
     const entries = await page.$$eval(`${summary} li`, (items) => items.map((item) => item.textContent.replace(/\s+/g, ' ').trim()));
     assert.equal(entries.length, 1, `one error (${entries})`);
     assert.ok(/Line 1/.test(entries[0]), `the entry names the line of the collection (${entries[0]})`);

@@ -438,9 +438,14 @@ try {
     await after('turbo:load', () => page.click('[data-crudit-ui-leave="leave"]'));
     assert.equal(await path(), '/client/', 'Leave does not replay the visit that was held');
     await sameWindow('leaving the form');
-    // Back to the form: the guard is armed again only by a change (the snapshot is not "dirty")
+    // Back to the form: Turbo restores what was typed, which was never saved: the snapshot says the form was modified
     await back();
-    assert.equal(await page.$eval('main .crudit-ui-form-actions', (bar) => bar.dataset.dirty), 'false', 'the form restored by Back is dirty');
+    assert.equal(await page.$eval('#client_name', (input) => input.value), 'Not saved', 'Turbo no longer restores what was typed');
+    assert.equal(await page.$eval('main .crudit-ui-form-actions', (bar) => bar.dataset.dirty), 'true', 'the draft restored by Back is not guarded');
+    // The draft is guarded: leave it for good through the dialog, so the next visits are not held
+    await page.click('main a.crudit-ui-form-actions__cancel');
+    await page.waitForFunction(() => document.querySelector('dialog[id$="-leave"]')?.open, {timeout: 3000});
+    await after('turbo:load', () => page.click('[data-crudit-ui-leave="leave"]'));
     ok('form: unsaved changes guard under Turbo (stay, leave, Back)');
 
     // ---------- The workflow: a transition without a reload (fetch) in a page reached by a visit, the status is the new
