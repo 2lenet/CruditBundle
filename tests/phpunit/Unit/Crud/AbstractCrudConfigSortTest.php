@@ -4,6 +4,7 @@ namespace phpunit\Unit\Crud;
 
 use Lle\CruditBundle\Crud\AbstractCrudConfig;
 use Lle\CruditBundle\Datasource\DatasourceParams;
+use Lle\CruditBundle\Dto\Field\Field;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\HttpFoundation\Request;
@@ -78,7 +79,11 @@ class AbstractCrudConfigSortTest extends TestCase
 
             public function getFields(string $key): array
             {
-                return [];
+                // the sortable columns of the list: only a sort on one of them is accepted
+                return [
+                    Field::new('name'),
+                    Field::new('customer', null, ['sortProperty' => 'customer.name']),
+                ];
             }
 
             public function getDefaultSort(): array
