@@ -238,7 +238,7 @@ export function initTomSelect() {
                 },
                 firstUrl(query) {
                     let params = new URLSearchParams({
-                        q: encodeURIComponent(query),
+                        q: query,
                         limit: 20,
                     });
 
@@ -256,7 +256,7 @@ export function initTomSelect() {
 
                             if (json.next_offset < json.total_count) {
                                 let params = new URLSearchParams({
-                                    q: encodeURIComponent(query),
+                                    q: query,
                                     limit: 20,
                                     offset: json.next_offset,
                                 });
