@@ -2,6 +2,7 @@
 
 namespace Lle\CruditBundle\Form\Type;
 
+use Lle\CruditBundle\Contracts\SanitizerInterface;
 use Symfony\Component\Form\AbstractType;
 use Symfony\Component\Form\FormBuilderInterface;
 use Symfony\Component\Form\FormEvent;
@@ -9,10 +10,18 @@ use Symfony\Component\Form\FormEvents;
 
 class CKEditorType extends AbstractType
 {
+    public function __construct(protected SanitizerInterface $sanitizer)
+    {
+    }
+
     public function buildForm(FormBuilderInterface $builder, array $options): void
     {
+        // The HTML is displayed with |raw: remove anything that runs a script (on* attributes, javascript: links...)
         $builder->addEventListener(FormEvents::PRE_SUBMIT, function (FormEvent $event) {
-            $event->setData(preg_replace('#</?script>#i', '', (string)$event->getData()));
+            $data = $event->getData();
+            if (is_string($data) && $data !== '') {
+                $event->setData($this->sanitizer->sanitize($data));
+            }
         });
     }
 
