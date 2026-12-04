@@ -76,7 +76,7 @@ class ListConfig extends AbstractBrickConfig
         $this->setDatasourceParams($this->getCrudConfig()->getDatasourceParams(
             $request,
             null,
-            SortProperty::fromFields($this->getFields(), $this->getCrudConfig()->getSortableField()),
+            SortProperty::sortablePropertiesOf($this->getFields(), $this->getCrudConfig()->getSortableField()),
         ));
 
         $sortable = $this->isSortableActive();

@@ -29,7 +29,7 @@ class SortPropertyTest extends TestCase
     {
         self::assertSame(
             ['reference', 'customer', 'customer.name'],
-            SortProperty::fromFields([
+            SortProperty::sortablePropertiesOf([
                 Field::new('reference'),
                 Field::new('customer', null, ['sortProperty' => 'customer.name']),
                 Field::new('total')->setSortable(false),
@@ -42,7 +42,7 @@ class SortPropertyTest extends TestCase
     {
         self::assertSame(
             ['reference', 'position'],
-            SortProperty::fromFields([Field::new('reference')], 'position')
+            SortProperty::sortablePropertiesOf([Field::new('reference')], 'position')
         );
     }
 }

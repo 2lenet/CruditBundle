@@ -91,7 +91,7 @@ class AbstractCrudConfigTest extends TestCase
         $config = new EipCrudConfig($this->createDatasource('App\\Entity\\Order'), [
             CrudConfigInterface::INDEX => [Field::new('reference')],
         ]);
-        $sortableProperties = SortProperty::fromFields([Field::new('quantity')]);
+        $sortableProperties = SortProperty::sortablePropertiesOf([Field::new('quantity')]);
 
         $sublistParams = $config->getDatasourceParams(
             $this->createRequest(['eip_sort' => 'quantity']),

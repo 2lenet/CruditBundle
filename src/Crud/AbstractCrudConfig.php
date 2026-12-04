@@ -34,7 +34,9 @@ use Symfony\Contracts\Service\Attribute\Required;
 
 abstract class AbstractCrudConfig implements CrudConfigInterface
 {
+    /** @deprecated since 1.23, use SortProperty::FIELD_PATTERN instead, removed in 2.0 */
     public const SORT_FIELD_PATTERN = SortProperty::FIELD_PATTERN;
+    /** @deprecated since 1.23, use SortProperty::ORDERS instead, removed in 2.0 */
     public const SORT_ORDERS = SortProperty::ORDERS;
 
     protected DatasourceInterface $datasource;
@@ -223,13 +225,13 @@ abstract class AbstractCrudConfig implements CrudConfigInterface
         // The sort is concatenated into the DQL ORDER BY: only a property path and an ASC/DESC order pass.
         // The path must also be a sortable column of the list, otherwise a property never displayed
         // (even of a joined entity) could be sorted on and guessed from the order of the rows.
-        if ($sortField !== null && preg_match(self::SORT_FIELD_PATTERN, $sortField) === 1) {
-            $sortableProperties ??= SortProperty::fromFields(
+        if ($sortField !== null && preg_match(SortProperty::FIELD_PATTERN, $sortField) === 1) {
+            $sortableProperties ??= SortProperty::sortablePropertiesOf(
                 $this->getFields(CrudConfigInterface::INDEX),
                 $this->getSortableField(),
             );
             if (in_array($sortField, $sortableProperties, true)) {
-                $params['sorts'] = [[$sortField, $this->normalizeSortOrder($sortOrder)]];
+                $params['sorts'] = [[$sortField, SortProperty::normalizeOrder($sortOrder)]];
             }
         }
 
@@ -238,6 +240,9 @@ abstract class AbstractCrudConfig implements CrudConfigInterface
         return new DatasourceParams(...array_values($params));
     }
 
+    /**
+     * @deprecated since 1.23, use SortProperty::normalizeOrder() instead, removed in 2.0
+     */
     protected function normalizeSortOrder(?string $sortOrder): ?string
     {
         return SortProperty::normalizeOrder($sortOrder);

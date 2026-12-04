@@ -66,7 +66,7 @@ class SublistConfig extends AbstractBrickConfig
         $subDatasourceParams = $this->subCrudConfig->getDatasourceParams(
             $request,
             $sessionKey,
-            SortProperty::fromFields($this->getFields(), $this->subCrudConfig->getSortableField()),
+            SortProperty::sortablePropertiesOf($this->getFields(), $this->subCrudConfig->getSortableField()),
         );
 
         if ($this->getDatasourceParams()) {

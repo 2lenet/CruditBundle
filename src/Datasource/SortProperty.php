@@ -31,7 +31,7 @@ final class SortProperty
      * @param array $fields the fields of a list, other values (groups of fields) are ignored
      * @return string[]
      */
-    public static function fromFields(array $fields, ?string $sortableField = null): array
+    public static function sortablePropertiesOf(array $fields, ?string $sortableField = null): array
     {
         $properties = [];
         foreach ($fields as $field) {
