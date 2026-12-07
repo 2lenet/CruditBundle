@@ -1601,9 +1601,13 @@ new. Enable the controller `inline-edit` of `@2lenet/crudit-bundle` in your `ass
 - **CSRF token** (new): the POST of `editdata` must carry `_token`, valid for the editors
   (id `crudit_eip`, one for all the cells). `crudit_eip()` puts it in the cell and the controller sends it; a request without it, or with
   a wrong one, gets a 403 and nothing is saved. The POST also checks, as the GET does, that the field is declared
-  editable in the CRUD (list or record), that `setEditableIf()` says yes and that `editRole` is granted, and it takes
+  editable in the CRUD (list or record), that `setEditableIf()` says yes and that `editRole` is granted (the first definition that is editable and allowed
+  wins), and it takes
   **one field** per request: a request that writes another property gets a 403 (a 400 when `data` is not an object with
-  one key). A boolean whose value is `null` is shown as « No » by its switch and becomes true on the first click.
+  one key). **The fields of a sublist** are declared on the parent CRUD but saved by the CRUD of the element, which does not
+  declare them: the cell signs its field and its `editRole` (`_scope`, HMAC of `kernel.secret`) and the server accepts
+  a field of no definition only with that signature (`setEditableIf()` is then checked at the rendering only).
+  A boolean whose value is `null` is shown as « No » by its switch and becomes true on the first click.
   A project that posts to `editdata` by its own script must send it.
 - **CSS and JS hooks**: `crudit-eip`, `crudit-eip-value`, `crudit-eip-input`, `crudit-eip-submit`, `crudit-eip-cancel`
   and `.editable-error-block` are **removed**. The root of an editable value is `crudit-value crudit-eip`; the pencil

@@ -30,7 +30,7 @@ const HIGHLIGHT = 2000;
 export default class extends Controller {
     static targets = ['trigger', 'switch'];
     static values = {
-        url: String, token: String,
+        url: String, token: String, scope: String,
         field: String,
         type: String,
         raw: String,
@@ -138,6 +138,7 @@ export default class extends Controller {
         const url = new URL(this.urlValue, window.location.href);
         url.searchParams.set('control', this.typeValue);
         url.searchParams.set('field', this.fieldValue);
+        url.searchParams.set('scope', this.scopeValue);
         try {
             const response = await fetch(url, {
                 credentials: 'same-origin',
@@ -344,6 +345,7 @@ export default class extends Controller {
     async send(value, fallbackError = '') {
         const body = new FormData();
         body.append('_token', this.tokenValue);
+        body.append('_scope', this.scopeValue);
         body.append('data', JSON.stringify({[this.fieldValue]: value}));
         let data = null;
         let ok = false;

@@ -275,6 +275,41 @@ class EditInPlaceTest extends AppTestCase
         self::assertSame('repair', $this->em()->find(Intervention::class, $id)->getCategory());
     }
 
+    public function testAFieldOfASublistIsSavedWithItsSignedScope(): void
+    {
+        $em = $this->em();
+        $bob = $em->getRepository(Client::class)->findOneBy(['name' => 'Bob']);
+        $alice = $em->getRepository(Client::class)->findOneBy(['name' => 'Alice']);
+        $em->persist($alice->setReferrer($bob));
+        $em->flush();
+
+        // The email is editable in the sublist "referred" of the Client CRUD, not in its list or its record: the
+        // cell signs it
+        $crawler = $this->client->request('GET', '/client/show/' . $bob->getId() . '?tab=referred');
+        $cell = $crawler->filter('[data-controller="' . self::CONTROLLER . '"][' . $this->value('field') . '="email"]')->first();
+        self::assertCount(1, $cell);
+        $url = $cell->attr($this->value('url'));
+        self::assertSame('/client/editdata/' . $alice->getId(), $url);
+        $token = $cell->attr($this->value('token'));
+        $scope = $cell->attr($this->value('scope'));
+        $post = fn (array $data, string $scope) => $this->client->request('POST', $url, ['data' => json_encode($data), '_token' => $token, '_scope' => $scope], [], ['HTTP_ACCEPT' => 'application/json']);
+
+        // a scope of another field, a forged one, none: nothing is saved
+        $post(['name' => 'Intruder'], $scope);
+        self::assertResponseStatusCodeSame(403);
+        $post(['email' => 'forged@example.org'], $scope . 'x');
+        self::assertResponseStatusCodeSame(403);
+        $post(['email' => 'forged@example.org'], '');
+        self::assertResponseStatusCodeSame(403);
+
+        $post(['email' => 'new@example.org'], $scope);
+        self::assertResponseIsSuccessful();
+        self::assertSame('ok', json_decode($this->client->getResponse()->getContent(), true)['status']);
+        $em->clear();
+        self::assertSame('new@example.org', $em->find(Client::class, $alice->getId())->getEmail());
+        self::assertSame('Alice', $em->find(Client::class, $alice->getId())->getName());
+    }
+
     public function testTheTokenIsInTheDataOfTheCell(): void
     {
         $this->interventions();

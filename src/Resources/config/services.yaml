@@ -134,6 +134,7 @@ services:
             $crudit: '@Lle\CruditBundle\Twig\CruditExtension'
             $translator: '@translator'
             $csrfTokenManager: '@security.csrf.token_manager'
+            $secret: '%kernel.secret%'
 
     Lle\CruditBundle\Twig\PagerExtension: ~
 

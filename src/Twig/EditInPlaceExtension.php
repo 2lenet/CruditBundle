@@ -36,7 +36,36 @@ class EditInPlaceExtension
         private CruditExtension $crudit,
         private TranslatorInterface $translator,
         private CsrfTokenManagerInterface $csrfTokenManager,
+        private string $secret,
     ) {
+    }
+
+    /**
+     * The scope of an editor, signed: the name of the field and its `editRole`. The cell of a sublist is declared on the
+     * parent CRUD but saved by the CRUD of the element, which does not know that field: it accepts it with this scope.
+     */
+    public function scope(string $field, ?string $role): string
+    {
+        $payload = rtrim(strtr(base64_encode(json_encode([$field, $role], JSON_THROW_ON_ERROR)), '+/', '-_'), '=');
+
+        return $payload . '.' . hash_hmac('sha256', $payload, $this->secret);
+    }
+
+    /**
+     * @return array{role: ?string}|null the scope of this field when the signature is right, else null
+     */
+    public function verifyScope(string $scope, string $field): ?array
+    {
+        [$payload, $signature] = array_pad(explode('.', $scope, 2), 2, '');
+        if (!hash_equals(hash_hmac('sha256', $payload, $this->secret), $signature)) {
+            return null;
+        }
+        $data = json_decode((string) base64_decode(strtr($payload, '-_', '+/')), true);
+        if (!is_array($data) || ($data[0] ?? null) !== $field || !(is_string($data[1] ?? null) || ($data[1] ?? null) === null)) {
+            return null;
+        }
+
+        return ['role' => $data[1]];
     }
 
     /**
@@ -82,6 +111,7 @@ class EditInPlaceExtension
             'data-' . self::CONTROLLER . '-url-value' => $url,
             'data-' . self::CONTROLLER . '-token-value' => $this->csrfTokenManager->getToken(self::TOKEN_ID)->getValue(),
             'data-' . self::CONTROLLER . '-field-value' => $field->getName(),
+            'data-' . self::CONTROLLER . '-scope-value' => $this->scope($field->getName(), is_string($role) ? $role : null),
             'data-' . self::CONTROLLER . '-type-value' => $type,
             'data-' . self::CONTROLLER . '-raw-value' => json_encode($raw, JSON_THROW_ON_ERROR),
             'data-' . self::CONTROLLER . '-label-value' => $label,

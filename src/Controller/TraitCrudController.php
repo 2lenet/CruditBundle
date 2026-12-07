@@ -232,6 +232,7 @@ trait TraitCrudController
         TranslatorInterface $translator,
         ValidatorInterface $validator,
         FieldResolver $fieldResolver,
+        EditInPlaceExtension $eip,
     ): Response {
         try {
             $this->denyAccessUnlessGranted('ROLE_' . $this->config->getName() . '_EDIT');
@@ -240,7 +241,7 @@ trait TraitCrudController
 
             // GET: the control of an editor that is built by the server (a choice, an entity), see eipControl()
             if ($request->isMethod('GET')) {
-                return $this->eipControl($request, $fieldResolver, $translator);
+                return $this->eipControl($request, $fieldResolver, $translator, $eip);
             }
 
             // The token of the editors (EditInPlaceExtension gives it to the cell), checked before the element is loaded
@@ -266,7 +267,7 @@ trait TraitCrudController
             // The same rights as the editor that was shown: a field that is not editable in place, locked by
             // setEditableIf() or by editRole, is not written by a hand-made request either
             $name = (string) array_key_first($data);
-            $field = $this->eipAllowedField($name, $item, $fieldResolver, $request);
+            $field = $this->eipAllowedField($name, $item, $fieldResolver, $request, $eip);
 
             $dataSource->fillFromData($item, $data, $request->query->all());
             $errors = $validator->validate($item);
@@ -323,7 +324,7 @@ trait TraitCrudController
      * this element (field/_eip_choice.html.twig, _eip_entity.html.twig): its choices, the current one selected. Asked
      * when the editor is opened, so that a table does not carry it in each cell. The rights of the edition apply.
      */
-    private function eipControl(Request $request, FieldResolver $fieldResolver, TranslatorInterface $translator): Response
+    private function eipControl(Request $request, FieldResolver $fieldResolver, TranslatorInterface $translator, EditInPlaceExtension $eip): Response
     {
         $type = (string) $request->query->get('control');
         $item = $this->getResource($request);
@@ -335,7 +336,7 @@ trait TraitCrudController
             ], Response::HTTP_BAD_REQUEST);
         }
 
-        $field = $this->eipAllowedField($name, $item, $fieldResolver, $request);
+        $field = $this->eipAllowedField($name, $item, $fieldResolver, $request, $eip);
         $view = $fieldResolver->resolveView($field, $item, $this->config->getDatasource(), $this->config);
 
         return new JsonResponse([
@@ -350,59 +351,65 @@ trait TraitCrudController
     }
 
     /**
-     * The field of the list or of the record that this request edits, if the user may edit it in this element: declared
-     * in the CRUD with setEditable(), `setEditableIf()` says yes, `editRole` is granted. A field the CRUD does not
-     * declare is refused: there is no field made up from the name of the request.
+     * The field that this request edits, if the user may edit it in this element: the first definition of the list or
+     * of the record that is editable in place (`setEditable()`) and that `setEditableIf()` and `editRole` allow. A field
+     * that no definition of this CRUD makes editable is accepted only with the scope that the cell signed
+     * (EditInPlaceExtension::scope()): the fields of a sublist are declared on the parent CRUD, and the request goes to
+     * the CRUD of the element. Then `editRole` is the one of the signature; `setEditableIf()` was checked at the
+     * rendering only. Else, nothing is made up from the name of the request.
      *
      * @throws AccessDeniedException
      */
-    private function eipAllowedField(string $name, object $item, FieldResolver $fieldResolver, Request $request): Field
-    {
-        $field = $this->eipField($name, $this->isRecordPage($request));
-        if ($field === null || !$field->getEditInPlace()) {
+    private function eipAllowedField(
+        string $name,
+        object $item,
+        FieldResolver $fieldResolver,
+        Request $request,
+        EditInPlaceExtension $eip,
+    ): Field {
+        $fields = array_values(array_filter($this->eipFields($name), static fn (Field $field): bool => $field->getEditInPlace()));
+        foreach ($fields as $field) {
+            $role = $field->getOptions()['editRole'] ?? null;
+            $view = $fieldResolver->resolveView($field, $item, $this->config->getDatasource(), $this->config);
+            if ($view->isEditable($item) && (!$role || $this->isGranted($role, $item))) {
+                return $field;
+            }
+        }
+        if ($fields !== []) {
             throw $this->createAccessDeniedException();
         }
-        $role = $field->getOptions()['editRole'] ?? null;
-        $view = $fieldResolver->resolveView($field, $item, $this->config->getDatasource(), $this->config);
-        if (!$view->isEditable($item) || ($role && !$this->isGranted($role, $item))) {
+
+        $scope = $eip->verifyScope((string) ($request->request->get('_scope') ?? $request->query->get('scope')), $name);
+        if ($scope === null || ($scope['role'] && !$this->isGranted($scope['role'], $item))) {
             throw $this->createAccessDeniedException();
         }
 
-        return $field;
-    }
-
-    /** The editor was opened on the page of the record (the Referer is its address), not in the list */
-    private function isRecordPage(Request $request): bool
-    {
-        $path = (string) parse_url((string) $request->headers->get('Referer'), PHP_URL_PATH);
-
-        return preg_match('#/show/' . preg_quote((string) $request->attributes->get('id'), '#') . '/?$#', $path) === 1;
+        return Field::new($name)->setEditInPlace(true);
     }
 
     /**
-     * The field of the list or of the record that has this name (the options of its display: choices, format…). The
-     * record first when the editor is on its page: the two definitions may differ.
+     * The fields of the list and of the record that have this name (the options of their display: choices, format…).
+     *
+     * @return list<Field>
      */
-    private function eipField(string $name, bool $record = false): ?Field
+    private function eipFields(string $name): array
     {
-        $find = function (mixed $fields) use (&$find, $name): ?Field {
+        $found = [];
+        $find = function (mixed $fields) use (&$find, &$found, $name): void {
             if ($fields instanceof Field) {
-                return $fields->getName() === $name ? $fields : null;
-            }
-            if (is_iterable($fields)) {
+                if ($fields->getName() === $name) {
+                    $found[] = $fields;
+                }
+            } elseif (is_iterable($fields)) {
                 foreach ($fields as $field) {
-                    if ($found = $find($field)) {
-                        return $found;
-                    }
+                    $find($field);
                 }
             }
-
-            return null;
         };
+        $find($this->config->getFields(CrudConfigInterface::INDEX));
+        $find($this->config->getFields(CrudConfigInterface::SHOW));
 
-        $views = $record ? [CrudConfigInterface::SHOW, CrudConfigInterface::INDEX] : [CrudConfigInterface::INDEX, CrudConfigInterface::SHOW];
-
-        return $find($this->config->getFields($views[0])) ?? $find($this->config->getFields($views[1]));
+        return $found;
     }
 
     #[Route('/export')]
