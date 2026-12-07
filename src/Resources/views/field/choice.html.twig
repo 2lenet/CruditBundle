@@ -1,68 +1,20 @@
-{% if
-    (view.field.editInPlace and (view.isEditable is not defined or view.isEditable(resource)) and view.field.options['editRole'] is not defined)
-    or (view.field.editInPlace and (view.isEditable is not defined or view.isEditable(resource)) and view.field.options['editRole'] is defined and is_granted(view.field.options['editRole'], resource))
-%}
-    {% if view.field.options['edit_route'] is defined and view.field.options['edit_route'] %}
-        {% set editUrl = path(view.field.options['edit_route'], {'id': resource.id}) %}
-    {% else %}
-        {% set editUrl = path(resource|get_crudit_routename_key_object('editdata', {'id': resource.id}), {'id': resource.id}) %}
-    {% endif %}
-    {% if value is not same as (null) %}
-        {% set selectedItem = [{
-            id : value,
-            text : value
-        }]|json_encode %}
-    {% endif %}
-
-    {#- TODO lot 3.4.b: the edition in place shows the raw value, the reading its translated label -#}
-    <div class="crudit-eip" data-field="{{ view.field.name }}" data-edit_url="{{ editUrl }}">
-        <form class="form-inline d-none">
-            <div class="control-group form-group d-flex justify-content-around align-items-center">
-                <select
-                    id="input-choice-{{ view.field.name }}_{{ resource.id }}"
-                    class="form-control form-control-sm crudit-eip-input"
-                    style="min-width: 150px;"
-                    {% if view.options.required is defined and view.options.required is same as(true) %} required {% endif %}
-                >
-
-                    {% if view.options.required is not defined or view.options.required is same as(false) %}
-                        <option selected> </option>
-                    {% endif %}
-                    {% for key,label in view.options.choices %}
-                        <option value="{{ label }}"{% if value is same as (label) %} selected {% endif %}>
-                            {{ key|trans }}
-                        </option>
-                    {% endfor %}
-                </select>
-                <div class="btn-group btn-group-sm ms-2">
-                    <button type="button" class="btn btn-primary crudit-eip-submit">
-                        <i class="fa fa-check"></i>
-                    </button>
-                    <button type="button" class="btn btn-default crudit-eip-cancel">
-                        <i class="fa fa-close"></i>
-                    </button>
-                </div>
-            </div>
-            <div class="editable-error-block help-block" style="display: none;">
-            </div>
-        </form>
-        <div class="crudit-eip-value">{{ value }}</div>
-    </div>
-{% else %}
-    <span class="crudit-value crudit-value--choice">
-    {%- block value -%}
-        {%- import _self as fields -%}
-        {%- if value is crudit_empty -%}
-            {{ include('@LleCrudit/field/_empty.html.twig') }}
-        {%- elseif value is iterable -%}
-            {#- multiple: the labels, separated by commas -#}
-            {%- for item in value %}{{ fields.choice(item, options) }}{{ loop.last ? '' : ', ' }}{% endfor -%}
-        {%- else -%}
-            {{ fields.choice(value, options) }}
-        {%- endif -%}
-    {%- endblock -%}
-    </span>
-{% endif %}
+{#- Editable (Field::setEditable(), one choice): the list with search is asked to the server when the editor is opened
+ # (field/_eip_choice.html.twig), not repeated in every cell. -#}
+{%- set eip = (options.multiple|default(false) or value is iterable) ? null : crudit_eip(view, resource, 'choice', value is null ? null : (value.value ?? value.name ?? value) ~ '', {required: options.required ?? false}) -%}
+<span class="crudit-value crudit-value--choice{{ eip ? ' crudit-eip' : '' }}"{% if eip %}{{ include('@LleCrudit/field/_eip_attr.html.twig') }}{% endif %}>
+{%- block value -%}
+    {%- import _self as fields -%}
+    {%- if value is crudit_empty -%}
+        {{ include('@LleCrudit/field/_empty.html.twig') }}
+    {%- elseif value is iterable -%}
+        {#- multiple: the labels, separated by commas -#}
+        {%- for item in value %}{{ fields.choice(item, options) }}{{ loop.last ? '' : ', ' }}{% endfor -%}
+    {%- else -%}
+        {{ fields.choice(value, options) }}
+    {%- endif -%}
+{%- endblock -%}
+{%- if eip %}{{ include('@LleCrudit/field/_eip_trigger.html.twig') }}{% endif -%}
+</span>
 {#-
  # The translated label of a value (choices: label => value), in a Status when the option tones gives it a tone. A
  # backed enum is compared by its value, another enum by its name. Two choices of the same value: the last label wins.

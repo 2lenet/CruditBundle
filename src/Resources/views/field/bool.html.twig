@@ -1,22 +1,23 @@
-{% if
-    (view.field.editInPlace and (view.isEditable is not defined or view.isEditable(resource)) and view.field.options['editRole'] is not defined)
-    or (view.field.editInPlace and (view.isEditable is not defined or view.isEditable(resource)) and view.field.options['editRole'] is defined and is_granted(view.field.options['editRole'], resource))
-%}
-    {% set edit_url = path(view.field.options['edit_route'], {'id': resource.id}) %}
-    <div class="crudit-eip" data-field="{{ view.field.id }}" data-edit_url="{{ edit_url }}">
-        <div class="form-check form-switch {% if options.reverseColors %}form-switch--reverse-colors{% endif %}">
-            <input
-                class="form-check-input crudit-eip-input crudit-eip-submit"
-                type="checkbox"
-                autocomplete="off"
-                id="{{ view.field.id }}" {% if value == true %}checked{% endif %}>
-        </div>
-    </div>
-{% else %}
+{#- Editable (Field::setEditable()): the switch itself, which saves at once (controller inline-edit, action toggleSwitch);
+ # the state is written (Yes / No), not only its position. Not editable: the Boolean of CruditUiBundle. -#}
+{%- set eip = crudit_eip(view, resource, 'switch', value ? true : false) -%}
+{%- if eip -%}
+    {%- set controller = '2lenet--crudit-bundle--inline-edit' -%}
+    <span class="crudit-value crudit-value--bool crudit-eip crudit-eip--switch" data-failed="{{ 'crudit.eip.failed'|trans(domain: 'LleCruditBundle') }}"{{ include('@LleCrudit/field/_eip_attr.html.twig') }}>
+        <label class="crudit-ui-switch">
+            <input type="checkbox" role="switch" class="crudit-ui-switch__input" autocomplete="off"
+                aria-label="{{ eip.label }} ({{ eip.entity }})"
+                {%- if value %} checked{% endif %}
+                data-{{ controller }}-target="switch" data-action="change->{{ controller }}#toggleSwitch">
+            <span class="crudit-ui-switch__state crudit-ui-switch__state--on" aria-hidden="true">{{ 'crudit_ui.boolean.yes'|trans({}, 'LleCruditUiBundle') }}</span>
+            <span class="crudit-ui-switch__state crudit-ui-switch__state--off" aria-hidden="true">{{ 'crudit_ui.boolean.no'|trans({}, 'LleCruditUiBundle') }}</span>
+        </label>
+    </span>
+{%- else -%}
     <span class="crudit-value crudit-value--bool">
     {%- block value -%}
         {#- null: a dash, or No with nullToFalse; reverseColors: Yes in danger, No in success -#}
         <twig:LleCruditUi:Boolean :value="value is null and not options.nullToFalse ? null : (value ? true : false)" :reverse="options.reverseColors"/>
     {%- endblock -%}
     </span>
-{% endif %}
+{%- endif -%}

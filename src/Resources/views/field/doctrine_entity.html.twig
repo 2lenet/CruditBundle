@@ -1,87 +1,30 @@
-{% if
-    (view.field.editInPlace and (view.isEditable is not defined or view.isEditable(resource)) and view.field.options['editRole'] is not defined)
-    or (view.field.editInPlace and (view.isEditable is not defined or view.isEditable(resource)) and view.field.options['editRole'] is defined and is_granted(view.field.options['editRole'], resource))
-%}
-    {% if view.field.autocompleteUrl is defined and view.field.autocompleteUrl %}
-        {% if view.field.autocompleteUrl starts with 'http'%}
-            {% set autocompleteUrl = view.field.autocompleteUrl %}
-        {% else %}
-            {% set autocompleteUrl = path(view.field.autocompleteUrl) %}
-        {% endif %}
-    {% else %}
-        {% set autocompleteUrl = path(resource|get_crudit_routename_key_field(view.field.id, 'autocomplete')) %}
-    {% endif %}
-
-    {% if view.field.options['edit_route'] is defined and view.field.options['edit_route'] %}
-        {% set editUrl = path(view.field.options['edit_route'], {'id': resource.id}) %}
-    {% else %}
-        {% set editUrl = path(resource|get_crudit_routename_key_object('editdata', {'id': resource.id}), {'id': resource.id}) %}
-    {% endif %}
-
-    {% if value and value.id %}
-        {% set selectedItem = [{
-            id: value.id,
-            text: value.__toString()
-        }]|json_encode %}
-    {% endif %}
-
-    <div class="crudit-eip" data-field="{{ view.field.id }}" data-edit_url="{{ editUrl }}">
-        <form class="form-inline d-none">
-            <input type="hidden" id="input-doctrine-entity-{{ view.field.id }}_{{ resource.id }}_items"
-                   name="{{ view.field.id }}_items"
-                   value="{{ selectedItem|default('[]')|escape('html_attr') }}"
-            />
-            <div class="control-group form-group d-flex justify-content-around align-items-center">
-                <input
-                    type="text"
-                    id="input-doctrine-entity-{{ view.field.id }}_{{ resource.id }}"
-                    class="form-control form-control-sm entity-select crudit-eip-input"
-                    style="min-width: 150px;"
-                    autocomplete="off"
-                    {% if value and value.id %}value="{{ value.id }}"{% endif %}
-                    data-url="{{ autocompleteUrl }}"
-                    data-options="{{ selectedItem|default('[]')|escape('html_attr') }}"
-                    data-maxItems="{% if view.field.multiple is defined %} {{ view.field.multiple ? 'null' : '1' }} {% else %} 1 {% endif %}"
-                >
-                <div class="btn-group btn-group-sm">
-                    <button type="button" class="btn btn-primary crudit-eip-submit">
-                        <i class="fa fa-check"></i>
-                    </button>
-                    <button type="button" class="btn btn-default crudit-eip-cancel">
-                        <i class="fa fa-close"></i>
-                    </button>
-                </div>
-            </div>
-            <div class="editable-error-block help-block" style="display: none;">
-            </div>
-        </form>
-        <div class="crudit-eip-value">{{ value }}</div>
-    </div>
-{% else %}
-    <span class="crudit-value crudit-value--doctrine_entity">
-    {%- block value -%}
-        {%- if value is crudit_empty -%}
-            {{ include('@LleCrudit/field/_empty.html.twig') }}
+{#- Editable (Field::setEditable(), one element): the list with search, which asks the choices to the address
+ # `autocomplete` of the CRUD, is asked to the server when the editor is opened (field/_eip_entity.html.twig). -#}
+{%- set eip = view.field.multiple|default(false) or value is iterable ? null : crudit_eip(view, resource, 'entity', value and value.id ? value.id : null, {required: options.required ?? false}) -%}
+<span class="crudit-value crudit-value--doctrine_entity{{ eip ? ' crudit-eip' : '' }}"{% if eip %}{{ include('@LleCrudit/field/_eip_attr.html.twig') }}{% endif %}>
+{%- block value -%}
+    {%- if value is crudit_empty -%}
+        {{ include('@LleCrudit/field/_empty.html.twig') }}
+    {%- else -%}
+        {%- if value is iterable -%}
+            {#- A collection: its number of elements -#}
+            <twig:LleCruditUi:Badge>{{ 'crudit.field.count'|trans({'%count%': value|length}, 'LleCruditBundle') }}</twig:LleCruditUi:Badge>
         {%- else -%}
-            {%- if value is iterable -%}
-                {#- A collection: its number of elements -#}
-                <twig:LleCruditUi:Badge>{{ 'crudit.field.count'|trans({'%count%': value|length}, 'LleCruditBundle') }}</twig:LleCruditUi:Badge>
+            {#- A link to its record when the right is granted (the route of the option, else the one of its CRUD) -#}
+            {%- set url = null -%}
+            {%- if view.options.link and view.options.route -%}
+                {%- if view.options.routeRole is not null and is_granted(view.options.routeRole) %}{% set url = path(view.options.route, {id: value.id}) %}{% endif -%}
+            {%- elseif view.options.link and value|get_crudit_routename is not null -%}
+                {%- set route = value|get_crudit_routename -%}
+                {%- if is_granted(route|replace({'app_crudit': 'role'})|upper) %}{% set url = path(route, {id: value.id}) %}{% endif -%}
+            {%- endif -%}
+            {%- if url -%}
+                <a class="crudit-value__link" href="{{ url }}">{{ value }}</a>
             {%- else -%}
-                {#- A link to its record when the right is granted (the route of the option, else the one of its CRUD) -#}
-                {%- set url = null -%}
-                {%- if view.options.link and view.options.route -%}
-                    {%- if view.options.routeRole is not null and is_granted(view.options.routeRole) %}{% set url = path(view.options.route, {id: value.id}) %}{% endif -%}
-                {%- elseif view.options.link and value|get_crudit_routename is not null -%}
-                    {%- set route = value|get_crudit_routename -%}
-                    {%- if is_granted(route|replace({'app_crudit': 'role'})|upper) %}{% set url = path(route, {id: value.id}) %}{% endif -%}
-                {%- endif -%}
-                {%- if url -%}
-                    <a class="crudit-value__link" href="{{ url }}">{{ value }}</a>
-                {%- else -%}
-                    {{ value }}
-                {%- endif -%}
+                {{ value }}
             {%- endif -%}
         {%- endif -%}
-    {%- endblock -%}
-    </span>
-{% endif %}
+    {%- endif -%}
+{%- endblock -%}
+{%- if eip %}{{ include('@LleCrudit/field/_eip_trigger.html.twig') }}{% endif -%}
+</span>

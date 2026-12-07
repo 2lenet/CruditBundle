@@ -195,6 +195,21 @@ You can configure editable conditions on ```lle\src\Dto\Field``` by adding
  Field::new()->setEditInPlace(true)->setEditableIf(callback) 
 ```
 
+### Edit in place
+
+`Field::setEditable(?string $route = null, ?string $role = null)` (or `setEditInPlace(true)`) puts a pencil button beside
+the value, in a list, a sublist or a record; a click opens a small editor under the value (Enter saves, Escape cancels).
+Types: text, long text, e-mail, telephone, address, integer, decimal, amount, date, date and time, choice (one value),
+entity (one element, with autocompletion) and boolean (a switch that saves on a change).
+
+- The route is `edit_route`, else `app_crudit_<entity>_editdata`, else `app_<entity>_editdata`; the role is
+  `ROLE_<CRUD>_EDIT` and `editRole` (checked with the element).
+- The POST carries a CSRF token (`_token`, one per address, given to the cell by `crudit_eip()`); without a valid one,
+  403 and nothing is saved.
+- The server validates (the constraints of the entity) and answers the field rendered again; on an error the editor
+  stays open with the message and the page keeps the old value.
+- The controller `inline-edit` must be enabled in `assets/controllers.json`, see `UPGRADE-2.0.md`.
+
 ## Write actions that will be executed in your crud
 
 When we declare a new action in our page, we indicate the path of our method. This method must be in
@@ -402,22 +417,8 @@ public function fieldsToUpdate(int|string $id): array
 }
 ```
 
-> :warning: **If you refresh a field which is also an editInPlace, you need to configure the `eipToUpdate` method to re-enable the edit capability.**
-
-```php
-public function eipToUpdate(int|string $id): array
-{
-    $result = $this->em->getRepository(YourEntity::class)->find($id);
-
-    if (!$result) {
-        return [];
-    }
-
-    return [
-        'sublist-yourentity-' . $result->getId() . '-yourfieldid-yourfieldlabel',
-    ];
-}
-```
+> Since 2.0 (edit in place, lot 3.4.b), the refreshed cells are highlighted for a moment, and a field rendered again
+> with `setEditable()` is edited in place without more work: `eipToUpdate()` is no longer needed (it is ignored).
 
 ## How to auto refresh the page:
 

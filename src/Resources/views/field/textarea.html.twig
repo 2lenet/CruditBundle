@@ -1,34 +1,14 @@
-{% if
-    (view.field.editInPlace and (view.isEditable is not defined or view.isEditable(resource)) and view.field.options['editRole'] is not defined)
-    or (view.field.editInPlace and (view.isEditable is not defined or view.isEditable(resource)) and view.field.options['editRole'] is defined and is_granted(view.field.options['editRole'], resource))
-%}
-    {% set edit_url = path(view.field.options['edit_route'], {'id': resource.id}) %}
-    <div class="crudit-eip" data-field="{{ view.field.id }}" data-edit_url="{{ edit_url }}">
-        <form class="form-inline d-none">
-            <div class="control-group form-group d-flex justify-content-around align-items-center">
-                <textarea class="form-control form-control-sm crudit-eip-input" style="min-width: 300px;"
-                          autocomplete="off">{{ value }}</textarea>
-                <div class="btn-group btn-group-sm">
-                    <button type="button" class="btn btn-primary crudit-eip-submit">
-                        <i class="fa fa-check"></i>
-                    </button>
-                    <button type="button" class="btn btn-danger crudit-eip-cancel">
-                        <i class="fa fa-close"></i>
-                    </button>
-                </div>
-            </div>
-            <div class="editable-error-block help-block" style="display: none;"></div>
-        </form>
-        <div class="crudit-eip-value multiline">{{ value }}</div>
-    </div>
-{% else %}
-    <span class="crudit-value crudit-value--textarea crudit-value--clamp" dir="auto"{% if value is not crudit_empty %} title="{{ value }}"{% endif %}>
-    {%- block value -%}
-        {%- if value is crudit_empty -%}
-            {{ include('@LleCrudit/field/_empty.html.twig') }}
-        {%- else -%}
-            {{ value }}
-        {%- endif -%}
-    {%- endblock -%}
-    </span>
-{% endif %}
+{#- Editable (Field::setEditable()): crudit_eip() gives the attributes of the controller inline-edit, null if not.
+ # Editable, the clamp is on the text, not on the root: the button stays visible under the third line. -#}
+{%- set eip = crudit_eip(view, resource, 'textarea', value) -%}
+<span class="crudit-value crudit-value--textarea{{ eip ? ' crudit-eip crudit-eip--block' : ' crudit-value--clamp' }}" dir="auto"{% if value is not crudit_empty %} title="{{ value }}"{% endif %}{% if eip %}{{ include('@LleCrudit/field/_eip_attr.html.twig') }}{% endif %}>
+{%- if eip %}<span class="crudit-value--clamp">{% endif -%}
+{%- block value -%}
+    {%- if value is crudit_empty -%}
+        {{ include('@LleCrudit/field/_empty.html.twig') }}
+    {%- else -%}
+        {{ value }}
+    {%- endif -%}
+{%- endblock -%}
+{%- if eip %}</span>{{ include('@LleCrudit/field/_eip_trigger.html.twig') }}{% endif -%}
+</span>

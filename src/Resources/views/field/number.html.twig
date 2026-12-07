@@ -1,39 +1,17 @@
-{% if
-    (view.field.editInPlace and (view.isEditable is not defined or view.isEditable(resource)) and view.field.options['editRole'] is not defined)
-    or (view.field.editInPlace and (view.isEditable is not defined or view.isEditable(resource)) and view.field.options['editRole'] is defined and is_granted(view.field.options['editRole'], resource))
-%}
-    {% set edit_url = path(view.field.options['edit_route'], {'id': resource.id}) %}
-    <div class="crudit-eip" data-field="{{ view.field.id }}" data-edit_url="{{ edit_url }}">
-        <form class="form-inline d-none">
-            <div class="control-group form-group d-flex justify-content-around align-items-center">
-                <input type="number" class="form-control form-control-sm crudit-eip-input" style="min-width: 100px;"
-                       autocomplete="off" value="{{ value }}" step="{{ 1 / 10 ** options.decimals }}">
-                <div class="btn-group btn-group-sm">
-                    <button type="button" class="btn btn-primary crudit-eip-submit">
-                        <i class="fa fa-check"></i>
-                    </button>
-                    <button type="button" class="btn btn-danger crudit-eip-cancel">
-                        <i class="fa fa-close"></i>
-                    </button>
-                </div>
-            </div>
-            <div class="editable-error-block help-block" style="display: none;"></div>
-        </form>
-        <div class="crudit-eip-value">{{ value }}</div>
-    </div>
-{% else %}
-    <span class="crudit-value crudit-value--number">
-    {%- block value -%}
-        {%- if value is crudit_empty -%}
-            {{ include('@LleCrudit/field/_empty.html.twig') }}
+{#- Editable (Field::setEditable()): crudit_eip() gives the attributes of the controller inline-edit, null if not -#}
+{%- set eip = crudit_eip(view, resource, 'number', value, {step: 1 / 10 ** options.decimals}) -%}
+<span class="crudit-value crudit-value--number{{ eip ? ' crudit-eip' : '' }}"{% if eip %}{{ include('@LleCrudit/field/_eip_attr.html.twig') }}{% endif %}>
+{%- block value -%}
+    {%- if value is crudit_empty -%}
+        {{ include('@LleCrudit/field/_empty.html.twig') }}
+    {%- else -%}
+        {%- if options.decimal_separator is null and options.thousands_separator is null -%}
+            {{ value|ui_number({min_fraction_digit: options.decimals, max_fraction_digit: options.decimals}) }}
         {%- else -%}
-            {%- if options.decimal_separator is null and options.thousands_separator is null -%}
-                {{ value|ui_number({min_fraction_digit: options.decimals, max_fraction_digit: options.decimals}) }}
-            {%- else -%}
-                {#- a separator given by the project: the other one keeps its former default -#}
-                {{ value|number_format(options.decimals, options.decimal_separator ?? ',', options.thousands_separator ?? ' ') }}
-            {%- endif -%}
+            {#- a separator given by the project: the other one keeps its former default -#}
+            {{ value|number_format(options.decimals, options.decimal_separator ?? ',', options.thousands_separator ?? ' ') }}
         {%- endif -%}
-    {%- endblock -%}
-    </span>
-{% endif %}
+    {%- endif -%}
+{%- endblock -%}
+{%- if eip %}{{ include('@LleCrudit/field/_eip_trigger.html.twig') }}{% endif -%}
+</span>

@@ -8,6 +8,7 @@ use Lle\CruditBundle\Contracts\LayoutElementInterface;
 use Lle\CruditBundle\Menu\ActiveMenuMatcher;
 use Symfony\Component\DependencyInjection\ParameterBag\ParameterBagInterface;
 use Symfony\Component\HttpFoundation\Request;
+use Symfony\Component\Routing\Exception\MissingMandatoryParametersException;
 use Symfony\Component\Routing\Exception\RouteNotFoundException;
 use Symfony\Component\Routing\RouterInterface;
 use Symfony\Component\Workflow\Registry;
@@ -81,17 +82,7 @@ class CruditExtension extends AbstractExtension
 
     public function getCruditRouteNameForKeyByObject(object $value, string $key, array $params = []): ?string
     {
-        $class = (new \ReflectionClass($value))->getShortName();
-
-        $route = 'app_crudit_' . strtolower($class);
-
-        try {
-            $this->router->generate($route . '_' . $key, $params);
-        } catch (RouteNotFoundException $e) {
-            return null;
-        }
-
-        return $route . '_' . $key;
+        return $this->routeOfCrud((new \ReflectionClass($value))->getShortName(), $key, $params);
     }
 
     public function getCruditRouteNameForKeyByField(object $item, string $field, string $key): ?string
@@ -102,17 +93,28 @@ class CruditExtension extends AbstractExtension
         $targetEntity = $association['targetEntity'];
 
         $entityParts = explode('\\', $targetEntity);
-        $entity = strtolower(end($entityParts));
 
-        $route = 'app_crudit_' . $entity;
+        return $this->routeOfCrud(end($entityParts), $key);
+    }
 
-        try {
-            $this->router->generate($route . '_' . $key);
-        } catch (RouteNotFoundException $e) {
-            return null;
+    /**
+     * The route `<key>` of the CRUD of an entity: app_crudit_<entity>_<key> (the name given by the generated controllers),
+     * else app_<entity>_<key> (a controller with the names of Symfony). Null when neither exists.
+     */
+    private function routeOfCrud(string $entity, string $key, array $params = []): ?string
+    {
+        foreach (['app_crudit_', 'app_'] as $prefix) {
+            $route = $prefix . strtolower($entity) . '_' . $key;
+            try {
+                $this->router->generate($route, $params);
+
+                return $route;
+            } catch (RouteNotFoundException | MissingMandatoryParametersException) {
+                // the next name
+            }
         }
 
-        return $route . '_' . $key;
+        return null;
     }
 
     public function addConnectProfileLink(): bool

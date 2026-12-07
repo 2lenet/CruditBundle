@@ -1,34 +1,12 @@
-{% if
-    (view.field.editInPlace and (view.isEditable is not defined or view.isEditable(resource)) and view.field.options['editRole'] is not defined)
-    or (view.field.editInPlace and (view.isEditable is not defined or view.isEditable(resource)) and view.field.options['editRole'] is defined and is_granted(view.field.options['editRole'], resource))
-%}
-    {% set edit_url = path(view.field.options['edit_route'], {'id': resource.id}) %}
-    <div class="crudit-eip" data-field="{{ view.field.id }}" data-edit_url="{{ edit_url }}">
-        <form class="form-inline d-none">
-            <div class="control-group form-group d-flex justify-content-around align-items-center">
-                <input type="tel" class="form-control form-control-sm crudit-eip-input" style="min-width: 100px;"
-                       autocomplete="off" value="{{ value|telephone }}">
-                <div class="btn-group btn-group-sm">
-                    <button type="button" class="btn btn-primary crudit-eip-submit">
-                        <i class="fa fa-check"></i>
-                    </button>
-                    <button type="button" class="btn btn-danger crudit-eip-cancel">
-                        <i class="fa fa-close"></i>
-                    </button>
-                </div>
-            </div>
-            <div class="editable-error-block help-block" style="display: none;"></div>
-        </form>
-        <div class="crudit-eip-value">{{ value|telephone }}</div>
-    </div>
-{% else %}
-    <span class="crudit-value crudit-value--telephone">
-    {%- block value -%}
-        {%- if value is crudit_empty -%}
-            {{ include('@LleCrudit/field/_empty.html.twig') }}
-        {%- else -%}
-            <a class="crudit-value__link" href="tel:{{ value|telephoneCall }}" dir="ltr">{{ value|telephone }}</a>
-        {%- endif -%}
-    {%- endblock -%}
-    </span>
-{% endif %}
+{#- Editable (Field::setEditable()): crudit_eip() gives the attributes of the controller inline-edit, null if not -#}
+{%- set eip = crudit_eip(view, resource, 'tel', value) -%}
+<span class="crudit-value crudit-value--telephone{{ eip ? ' crudit-eip' : '' }}"{% if eip %}{{ include('@LleCrudit/field/_eip_attr.html.twig') }}{% endif %}>
+{%- block value -%}
+    {%- if value is crudit_empty -%}
+        {{ include('@LleCrudit/field/_empty.html.twig') }}
+    {%- else -%}
+        <a class="crudit-value__link" href="tel:{{ value|telephoneCall }}" dir="ltr">{{ value|telephone }}</a>
+    {%- endif -%}
+{%- endblock -%}
+{%- if eip %}{{ include('@LleCrudit/field/_eip_trigger.html.twig') }}{% endif -%}
+</span>

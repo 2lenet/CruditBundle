@@ -126,6 +126,15 @@ services:
     # Function declared by #[AsTwigFunction] (autoconfiguration)
     Lle\CruditBundle\Twig\TableExtension: ~
 
+    # crudit_eip(), the edition in place of the fields (lot 3.4.b)
+    Lle\CruditBundle\Twig\EditInPlaceExtension:
+        arguments:
+            $authorizationChecker: '@security.authorization_checker'
+            $router: '@router'
+            $crudit: '@Lle\CruditBundle\Twig\CruditExtension'
+            $translator: '@translator'
+            $csrfTokenManager: '@security.csrf.token_manager'
+
     Lle\CruditBundle\Twig\PagerExtension: ~
 
     Lle\CruditBundle\Twig\FormErrorsExtension: ~
