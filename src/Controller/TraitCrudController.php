@@ -22,7 +22,9 @@ use Symfony\Component\HttpFoundation\ResponseHeaderBag;
 use Symfony\Component\Routing\Attribute\Route;
 use Symfony\Component\Security\Core\Exception\AccessDeniedException;
 use Symfony\Component\Validator\Validator\ValidatorInterface;
+use Symfony\Component\Workflow\Exception\InvalidArgumentException as WorkflowInvalidArgumentException;
 use Symfony\Component\Workflow\Registry;
+use Symfony\Component\Workflow\Transition;
 use Symfony\Contracts\Translation\TranslatorInterface;
 
 trait TraitCrudController
@@ -335,23 +337,46 @@ trait TraitCrudController
     #[Route('/workflow/{id}')]
     public function workflowTransition(Request $request, Registry $wfRegistry, $id): Response
     {
-        $transition = $request->query->get("transition");
-        $workflowName = $request->query->get("name");
+        $transition = $request->query->getString("transition");
+        $workflowName = $request->query->getString("name");
+        if ($transition === '' || $workflowName === '') {
+            throw $this->createNotFoundException();
+        }
+        $role = "ROLE_" . strtoupper($workflowName) . "_WF_" . str_replace("-", "_", strtoupper($transition));
+        // checked before loading the resource, so that the response does not tell whether the id exists
+        $this->denyAccessUnlessGranted($role);
+
         $dataSource = $this->config->getDatasource();
         $item = $dataSource->get($id);
+        if (!$item) {
+            $this->addFlash('danger', 'crudit.flash.error.resource_not_found');
 
-        if ($item && $transition) {
-            $roleTransition = str_replace("-", "_", strtoupper($transition));
-            $this->denyAccessUnlessGranted(
-                "ROLE_" . strtoupper($workflowName) . "_WF_" . $roleTransition
-            );
+            return $this->redirectToRoute($this->config->getRootRoute() . "_index");
+        }
+        // checked again with the resource, so that a voter can refuse the transition for this object
+        $this->denyAccessUnlessGranted($role, $item);
 
-            foreach ($wfRegistry->all($item) as $wf) {
-                if ($wf->can($item, $transition)) {
-                    $wf->apply($item, $transition);
-                    $dataSource->save($item);
-                }
-            }
+        try {
+            $workflow = $wfRegistry->get($item, $workflowName);
+        } catch (WorkflowInvalidArgumentException) {
+            throw $this->createNotFoundException();
+        }
+
+        // can() is also false for an unknown transition: check it first to answer 404 to a forged link
+        // rather than the "impossible transition" flash
+        $exists = array_any(
+            $workflow->getDefinition()->getTransitions(),
+            fn(Transition $t) => $t->getName() === $transition
+        );
+        if (!$exists) {
+            throw $this->createNotFoundException();
+        }
+
+        if ($workflow->can($item, $transition)) {
+            $workflow->apply($item, $transition);
+            $dataSource->save($item);
+        } else {
+            $this->addFlash('danger', 'crudit.flash.error.workflow_transition');
         }
 
         return $this->redirectToReferrer($request);

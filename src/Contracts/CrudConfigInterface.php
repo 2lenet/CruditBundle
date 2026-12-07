@@ -69,7 +69,15 @@ interface CrudConfigInterface
 
     public function getDatasource(): DatasourceInterface;
 
-    public function getDatasourceParams(Request $request, ?string $sessionKey = null): DatasourceParams;
+    /**
+     * @param string[]|null $sortableProperties the properties the request may sort on,
+     *                                          by default the sortable fields of the INDEX
+     */
+    public function getDatasourceParams(
+        Request $request,
+        ?string $sessionKey = null,
+        ?array $sortableProperties = null,
+    ): DatasourceParams;
 
     public function getDatasourceParamsKey(): string;
 

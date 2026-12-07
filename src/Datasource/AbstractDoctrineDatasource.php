@@ -148,6 +148,8 @@ abstract class AbstractDoctrineDatasource implements DatasourceInterface, Groupe
 
     protected function addOrderBy(QueryBuilder $qb, string $column, ?string $order): void
     {
+        $order = SortProperty::normalizeOrder($order);
+
         if (str_contains($column, '(')) {
             $qb->addOrderBy($column, $order);
 

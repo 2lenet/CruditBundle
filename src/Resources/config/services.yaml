@@ -112,7 +112,12 @@ services:
         arguments:
             - '@request_stack'
 
-    Lle\CruditBundle\Service\SanitizerService: ~
+    Lle\CruditBundle\Service\SanitizerService:
+        arguments:
+            $cacheDir: '%kernel.cache_dir%/htmlpurifier'
+    Lle\CruditBundle\Service\CKEditorSanitizer:
+        arguments:
+            $cacheDir: '%kernel.cache_dir%/htmlpurifier'
     Lle\CruditBundle\Contracts\SanitizerInterface: '@Lle\CruditBundle\Service\SanitizerService'
 
     Lle\CruditBundle\Twig\CruditActionExtension:

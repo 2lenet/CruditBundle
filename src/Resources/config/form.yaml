@@ -38,6 +38,8 @@ services:
             - { name: form.type, alias: crudit_cron_expression }
     Lle\CruditBundle\Form\Type\CKEditorType:
         autowire: true
+        arguments:
+            $sanitizer: '@Lle\CruditBundle\Service\CKEditorSanitizer'
         tags:
             - { name: form.type, alias: crudit_ckeditor }
     Lle\CruditBundle\Form\Type\TelephoneType:

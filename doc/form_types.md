@@ -33,6 +33,33 @@ $builder->add('documentFile', FileType::class, [
 
 The [Lle\CruditBundle\Form\Type\MarkdownType](markdown.md#markdowntype) allows you to create a Markdown editor textarea.
 
+### CKEditor
+
+The `Lle\CruditBundle\Form\Type\CKEditorType` renders a CKEditor (FOSCKEditorBundle) and the `Lle\CruditBundle\Field\CKEditorField` displays its HTML.
+The HTML is filtered by HTMLPurifier when the form is submitted and when it is displayed.
+
+Kept: the formatting (bold, colors, font sizes, alignment...), tables, links (including `target="_blank"`, `rel="noreferrer noopener"` is added),
+`id` attributes (anchors), images pasted as PNG, GIF or JPEG (`data:` URIs), YouTube and Vimeo videos (`<iframe>`).
+
+Removed:
+- anything that runs a script: `<script>`, `on*` attributes, `javascript:` links...;
+- the other `<iframe>`;
+- the other `data:` images (SVG...);
+- `<figure>` and `<figcaption>` (image captions): the image is kept, the caption becomes plain text.
+
+For trusted HTML only (mail templates written by administrators...), the `sanitize` option turns the filter off when the form is submitted:
+
+```php
+$builder->add('html', CKEditorType::class, [
+    'sanitize' => false,
+]);
+```
+
+The `CKEditorField` still filters the HTML when it is displayed.
+
+**Behavior change (1.x):** the HTML is filtered when it is displayed, so the data already saved is filtered too:
+what is removed above no longer appears in the show pages and lists, even if it is still in the database.
+
 ### Cron expression
 
 The `Lle\CruditBundle\Form\Type\CronExpressionType` allows you to create a cron input with a interface to select value.
