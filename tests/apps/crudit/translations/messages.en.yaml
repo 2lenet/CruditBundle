@@ -79,6 +79,7 @@ client:
         none: "No tag"
     form:
         title: "Details"
+        error: "The client was not saved"
     priority:
         low: "Low"
         high: "High"

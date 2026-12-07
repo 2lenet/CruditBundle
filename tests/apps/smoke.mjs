@@ -26,7 +26,10 @@ async function open(width, path = '/', {cookie = null, dark = false, rtl = false
     }
     const page = await browser.newPage();
     current = page;
-    page.on('pageerror', (e) => errors.push(`pageerror: ${e.message} (${page.url()})${e.stack ? `\n${String(e.stack).split('\n').slice(0, 4).join('\n')}` : ''}`));
+    // WebKit reports a fetch that a navigation cancels (the prefetch of a link that Turbo makes on hover, the page left
+    // meanwhile) as an unhandled rejection of Turbo's own code: not an error of the page.
+    const cancelledFetch = (error) => /^(TypeError: )?(Load failed|.*due to access control checks)/.test(error.message) && /turbo/i.test(String(error.stack ?? ''));
+    page.on('pageerror', (e) => !cancelledFetch(e) && errors.push(`pageerror: ${e.message} (${page.url()})${e.stack ? `\n${String(e.stack).split('\n').slice(0, 4).join('\n')}` : ''}`));
     page.on('console', (m) => m.type() === 'error' && errors.push(`console: ${m.text()}`));
     await page.setViewport({width, height: 800});
     if (platform) {
@@ -1415,7 +1418,7 @@ for (const [width, rtl] of [[1440, false], [1280, true], [360, false]]) {
 
         await page.click('#client_name', {clickCount: 3});
         await page.keyboard.type('Client of the smoke test');
-        await Promise.all([page.waitForNavigation({waitUntil: 'networkidle0'}), page.click('main form button[type="submit"]')]);
+        await Promise.all([page.waitForNavigation({waitUntil: 'networkidle0'}), page.click('main .crudit-ui-form-actions button[type="submit"]:not([name])')]);
         // Saved: its record shows the entity chosen
         const savedId = await page.$$eval('main tbody tr.crudit-ui-table__row', (rows) => rows
             .find((row) => row.textContent.includes('Client of the smoke test'))
@@ -1465,12 +1468,150 @@ for (const [width, rtl] of [[1440, false], [1280, true], [360, false]]) {
         await page.keyboard.type('Client with a file');
         // The translated description is required in the default locale (lot 3.2.c)
         await page.type('#client_description_en', 'With a file');
-        await Promise.all([page.waitForNavigation({waitUntil: 'networkidle0'}), page.click('main form button[type="submit"]')]);
+        await Promise.all([page.waitForNavigation({waitUntil: 'networkidle0'}), page.click('main .crudit-ui-form-actions button[type="submit"]:not([name])')]);
         assert.ok(await page.$$eval('main tbody tr.crudit-ui-table__row', (rows) => rows.some((row) => row.textContent.includes('Client with a file'))), `the form with a collection and a file is not saved (${page.url()})`);
     }
     await page.close();
 }
 ok('form: collection and file');
+
+// ---------- Behaviours of the form (lot 3.2.d): the bar of the actions sticks to the bottom of the window; a form that the
+// browser refuses is not sent (the summary of the errors, in the language of the page, takes the focus and links to each
+// field); an error corrected goes away; the bar says the unsaved changes, a link asks to stay or leave; "Save and create a
+// new item" saves and opens the creation form; the server's own errors (422) come back in the same summary.
+for (const [width, rtl] of [[1440, false], [1280, true], [360, false]]) {
+    page = await open(width, '/client/new', {rtl});
+    const bar = 'main .crudit-ui-form-actions';
+    const summary = 'main form .crudit-ui-error-summary';
+    const save = `${bar} button[type="submit"]:not([name])`;
+    await page.waitForFunction(() => document.querySelector('main form.crudit-form__form').dataset.formDirty === 'false', {timeout: 3000});
+
+    // The bar: at the bottom of the window of a long form, inside the page of the form (it stops with it)
+    assert.equal(await page.evaluate(() => document.documentElement.scrollHeight > window.innerHeight), true, `a form that is longer than the window at ${width}`);
+    const place = await page.$eval(bar, (e) => { const r = e.getBoundingClientRect(); return [Math.round(r.bottom), window.innerHeight, getComputedStyle(e).position]; });
+    assert.equal(place[2], 'sticky', `the bar sticks at ${width}`);
+    // The bar floats a little above the edge (inset-block-end: var(--space-3), 12 px)
+    assert.ok(place[1] - place[0] >= 0 && place[1] - place[0] <= 16, `the bar is at the bottom of the window at ${width} (${place})`);
+    assert.equal(await page.$eval(`${bar} .crudit-ui-form-actions__text`, (e) => e.textContent.trim()), 'No changes', 'the bar says there is nothing to save');
+
+    // Refused by the browser: nothing is sent, the summary has the focus
+    const requests = [];
+    page.on('request', (request) => request.isNavigationRequest() && requests.push(request.url()));
+    await page.click(save);
+    await page.waitForSelector(summary, {timeout: 3000});
+    assert.deepEqual(requests, [], `a form refused by the browser is sent at ${width}`);
+    // The focus comes with the frame that follows the connection of the controller
+    await page.waitForFunction(() => document.activeElement.classList.contains('crudit-ui-error-summary'), {timeout: 3000}).catch(() => {});
+    assert.equal(await page.evaluate(() => document.activeElement.classList.contains('crudit-ui-error-summary')), true, 'the summary takes the focus');
+    assert.ok(await page.$$eval(`${summary} a`, (links) => links.some((link) => link.getAttribute('href') === '#client_name')), 'the summary links to the name');
+    assert.equal(await page.$eval('#client_name', (e) => [e.getAttribute('aria-invalid'), e.getAttribute('aria-describedby').includes('client_name_error')].join()), 'true,true', 'the field says its error');
+    assert.equal(await page.$eval(`${summary} h2`, (e) => e.tagName), 'H2', 'the summary is a title of level 2 in the page of the form');
+    await shot(page, 'form-summary');
+    await axeOn(page, 'main', `form with its summary at ${width}${rtl ? ', RTL' : ''}`);
+
+    // A link goes to its field; the error goes away once corrected
+    await page.click(`${summary} a[href="#client_name"]`);
+    assert.equal(await page.evaluate(() => document.activeElement.id), 'client_name', 'a link of the summary focuses its field');
+    await page.keyboard.type('Dora');
+    await page.waitForFunction(() => !document.getElementById('client_name_error'), {timeout: 3000});
+    // The state is published on the next frame
+    await page.waitForFunction((selector) => document.querySelector(selector).dataset.dirty === 'true', {timeout: 3000}, bar);
+    assert.equal(await page.$eval(`${bar} .crudit-ui-form-actions__text`, (e) => e.textContent.trim()), 'Unsaved changes', 'the bar says the unsaved changes');
+
+    // Leaving: the link of the bar asks first; Escape stays and keeps the changes
+    // The id of the form of Crudit starts with a digit: an attribute selector, not #id
+    const dialog = `[id="${await page.$eval('main form.crudit-form__form', (e) => e.id)}-leave"]`;
+    await page.click(`${bar} a.crudit-ui-form-actions__cancel`);
+    await page.waitForFunction((id) => document.querySelector(id).open, {timeout: 3000}, dialog);
+    assert.equal(await page.evaluate(() => document.activeElement.dataset.cruditUiLeave), 'stay', 'the focus starts on Stay');
+    assert.ok(page.url().includes('/client/new'), 'the page is still the form');
+    await page.keyboard.press('Escape');
+    assert.equal(await page.$eval('#client_name', (e) => e.value), 'Dora', 'staying keeps the changes');
+
+    if (width === 1440) {
+        // Save and create a new item: saved, then the creation form again, empty, with the message of success
+        await page.type('#client_description_en', 'Builds houses.');
+        await Promise.all([page.waitForNavigation({waitUntil: 'networkidle0'}), page.click(`${bar} button[name="crudit_save_and_new"]`)]);
+        assert.ok(new URL(page.url()).pathname.endsWith('/client/new'), `"Save and create a new item" opens the creation form (${page.url()})`);
+        assert.equal(await page.$eval('#client_name', (e) => e.value), '', 'the new form is empty');
+        assert.ok(await page.$$eval('.crudit-ui-toast', (toasts) => toasts.length > 0), 'the message of success is shown');
+        // The server's own error, that the attributes HTML cannot say (a telephone number that is not one: 422): same summary, same focus
+        await page.type('#client_name', 'Eve');
+        await page.type('#client_description_en', 'Sells boats.');
+        await page.type('#client_phone_number', 'abc');
+        // Not waitForNavigation: under Turbo Drive a 422 is rendered in place, without navigation
+        await page.click(save);
+        await page.waitForSelector(summary, {timeout: 10000});
+        // The focus is taken on the frame that follows the connection of the controller (Turbo renders in place)
+        await page.waitForFunction(() => document.activeElement.classList.contains('crudit-ui-error-summary'), {timeout: 3000}).catch(() => {});
+        assert.equal(await page.evaluate(() => document.activeElement.classList.contains('crudit-ui-error-summary')), true, 'the summary of the server has the focus');
+        assert.equal(await page.$eval(`${bar}`, (e) => e.dataset.dirty), 'true', 'a form sent back has changes to save');
+        assert.equal(await page.$eval('#client_name', (e) => e.value), 'Eve', 'what was typed is kept');
+        await page.click(`${summary} a`);
+        assert.equal(await page.evaluate(() => document.activeElement.id.startsWith('client_phone')), true, 'the link of the summary focuses the field of the server error');
+        await axeOn(page, 'main', 'form sent back with its summary');
+    } else {
+        assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), true, `the page does not scroll sideways at ${width}`);
+    }
+    await page.close();
+}
+ok('form: sticky bar, summary, unsaved changes, save and create a new item');
+
+// A form in a tab of the record: the bar is in the tab, Cancel shows the record on that tab again.
+page = await open(1440, '/client/');
+{
+    const href = await page.$eval('main tbody tr.crudit-ui-table__row a[href*="/client/show/"]', (a) => a.getAttribute('href'));
+    await page.goto(new URL(href, page.url()).href, {waitUntil: 'networkidle0'});
+    await page.click('[role="tab"][id$="-tab-notes"]');
+    const panel = '[role="tabpanel"][id$="-panel-notes"]';
+    assert.equal(await page.$$eval(`${panel} .crudit-ui-form-actions`, (bars) => bars.length), 1, 'the bar of the form of a tab is in its tab');
+    assert.ok((await page.$eval(`${panel} a.crudit-ui-form-actions__cancel`, (a) => a.getAttribute('href'))).endsWith('?tab=notes'), 'Cancel comes back to the tab');
+    await page.type(`${panel} textarea`, 'x'.repeat(501));
+    // Not waitForNavigation: under Turbo Drive a 422 is rendered in place, without navigation
+    await page.click(`${panel} .crudit-ui-form-actions button[type="submit"]:not([name])`);
+    await page.waitForSelector('.crudit-ui-error-summary', {timeout: 10000});
+    assert.equal(await page.$$eval('.crudit-ui-error-summary', (all) => all.length), 1, 'the summary of a form of a tab is in the page once');
+    assert.equal(await page.$eval('.crudit-ui-error-summary', (e) => e.closest('[role="tabpanel"]')?.id.endsWith('-panel-notes')), true, 'the summary is in its tab');
+    assert.equal(await page.$eval('[role="tab"][id$="-tab-notes"]', (e) => e.getAttribute('aria-selected')), 'true', 'the tab of the form is the one shown');
+}
+ok('form in a tab: bar and summary in the tab');
+
+// The links of the summary to a field that is hidden or in a line of a collection: the tab of the language is shown, the
+// field of the line takes the focus.
+page = await open(1440, '/client/new');
+{
+    const summary = 'main form .crudit-ui-error-summary';
+    await page.waitForFunction(() => document.querySelector('main form.crudit-form__form').dataset.formDirty === 'false', {timeout: 3000});
+    await page.click('#client_name');
+    await page.keyboard.type('Zed');
+    await page.click('#client_description-tab-fr');
+    assert.equal(await page.$eval('#client_description_en', (input) => input.closest('[role="tabpanel"]').hidden), true, 'the tab of the default locale is hidden');
+    await page.click('main .crudit-ui-form-actions button[type="submit"]:not([name])');
+    await page.waitForSelector(summary, {timeout: 3000});
+    // The summary takes the focus with the next frame: acting before, the focus would be taken from what the test does
+    await page.waitForFunction(() => document.activeElement.classList.contains('crudit-ui-error-summary'), {timeout: 3000});
+    const targets = await page.$$eval(`${summary} a`, (links) => links.map((link) => link.getAttribute('href')));
+    assert.deepEqual(targets, ['#client_description_en'], `the summary links to the translated field (${targets})`);
+    // Back to the tab of another language, then the link: it shows the tab of the language and focuses the field
+    await page.click('#client_description-tab-fr');
+    await page.click(`${summary} a`);
+    assert.equal(await page.$eval('#client_description_en', (input) => input.closest('[role="tabpanel"]').hidden), false, 'the link shows the tab of the language');
+    assert.equal(await page.evaluate(() => document.activeElement.id), 'client_description_en', 'the link focuses the translated field');
+    // A line of a collection, refused by the server (a constraint that the attributes HTML cannot say): the summary names
+    // the line, its link focuses the field of the line
+    await page.keyboard.type('Zed builds.');
+    await page.$eval('#client_contacts_0_name', (input) => { input.value = ''; input.dispatchEvent(new Event('input', {bubbles: true})); });
+    // No waitForNavigation: under Turbo a 422 is a render, not a navigation. The summary is the server's (the line has no
+    // `required`): wait for it to name the line.
+    await page.click('main .crudit-ui-form-actions button[type="submit"]:not([name])');
+    await page.waitForFunction((selector) => /Line 1/.test(document.querySelector(selector)?.textContent ?? ''), {timeout: 10000}, summary);
+    const entries = await page.$$eval(`${summary} li`, (items) => items.map((item) => item.textContent.replace(/\s+/g, ' ').trim()));
+    assert.equal(entries.length, 1, `one error (${entries})`);
+    assert.ok(/Line 1/.test(entries[0]), `the entry names the line of the collection (${entries[0]})`);
+    await page.click(`${summary} a`);
+    assert.equal(await page.evaluate(() => document.activeElement.id), 'client_contacts_0_name', 'the link focuses the field of the line');
+}
+ok('summary: link to a language tab and to a line of a collection');
 
 // ---------- Filters (lot 3.1.e): the bar, the panel, the chips; the state is kept by the server (session)
 const rowsOf = (page) => page.$$eval('main tbody tr.crudit-ui-table__row', (rows) => rows.length);

@@ -92,6 +92,40 @@ class TabsTest extends AppTestCase
         self::assertCount(1, $panel->filter('form [aria-invalid="true"]'));
     }
 
+    public function testTheBarOfAFormInATabIsInItsTabAndCancelComesBackToTheTab(): void
+    {
+        $id = $this->idOf('Chloé');
+        $crawler = $this->client->request('GET', '/client/show/' . $id);
+        $panel = $crawler->filter('.crudit-show-tabs [role="tabpanel"][id$="-panel-notes"]');
+        $bar = $panel->filter('.crudit-ui-form-actions');
+
+        // Lot 3.2.d: the bar is in the panel (it stops with the form, under the tab), linked to the form of the tab
+        self::assertCount(1, $bar);
+        self::assertSame($panel->filter('form')->attr('id'), $bar->filter('button[type="submit"]')->attr('form'));
+        self::assertCount(0, $bar->filter('[name="crudit_save_and_new"]'), 'a record is modified, not created');
+        // Cancel drops the changes and shows the record on that tab, not the list
+        self::assertSame('/client/show/' . $id . '?tab=notes', $bar->filter('a.crudit-ui-form-actions__cancel')->attr('href'));
+    }
+
+    public function testTheSummaryOfAFormInATabIsInItsTab(): void
+    {
+        $id = $this->idOf('Chloé');
+        $crawler = $this->client->request('GET', '/client/show/' . $id);
+        $form = $crawler->filter('.crudit-show-tabs [role="tabpanel"] form')->form();
+        $form->setValues(['client_notes[notes]' => str_repeat('a', 501)]);
+        $crawler = $this->client->submit($form);
+
+        self::assertResponseStatusCodeSame(422);
+        $panel = $crawler->filter('[role="tabpanel"][id$="-panel-notes"]');
+        $summary = $panel->filter('.crudit-ui-error-summary');
+        self::assertCount(1, $summary, 'the summary is in the tab of the form');
+        self::assertCount(1, $crawler->filter('.crudit-ui-error-summary'), 'and only there');
+        self::assertSame('alert', $summary->attr('role'));
+        $target = ltrim((string) $summary->filter('a.crudit-ui-error-summary__link')->attr('href'), '#');
+        self::assertCount(1, $panel->filter('[id="' . $target . '"]'), 'its link leads to a field of the same tab');
+        self::assertSame('true', $panel->filter('form')->attr('data-2lenet--crudit-ui-bundle--form-guard-dirty-value'));
+    }
+
     public function testTheLinksOfASublistInATabKeepTheTab(): void
     {
         /** @var EntityManagerInterface $em */

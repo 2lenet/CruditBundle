@@ -150,6 +150,22 @@
             "translatable": {
                 "enabled": true,
                 "fetch": "lazy"
+            },
+            "form-actions": {
+                "enabled": true,
+                "fetch": "eager"
+            },
+            "error-summary": {
+                "enabled": true,
+                "fetch": "eager"
+            },
+            "form-guard": {
+                "enabled": true,
+                "fetch": "eager"
+            },
+            "form-validate": {
+                "enabled": true,
+                "fetch": "eager"
             }
         },
         "@symfony/ux-turbo": {

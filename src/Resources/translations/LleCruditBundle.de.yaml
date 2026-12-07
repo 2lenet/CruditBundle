@@ -68,6 +68,7 @@ crudit:
 
     action:
         save: "Speichern"
+        save_and_new: "Speichern und neues Element anlegen"
         cancel: "Abbrechen"
         logout: "Abmelden"
         validate: "Valideren"
@@ -145,6 +146,8 @@ crudit:
 
     form:
         required_legend: "Mit einem Sternchen (*) gekennzeichnete Felder sind Pflichtfelder."
+        collection_line: "Zeile %position%"
+        error_entry: "%label%: %message%"
         help_on: "Hilfe zum Feld %label%"
     field:
         createdAt: "Erstellt am"

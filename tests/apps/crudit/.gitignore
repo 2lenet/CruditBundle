@@ -11,3 +11,4 @@
 /assets/icons/
 /config/reference.php
 /.phpunit.result.cache
+/config/schema.json

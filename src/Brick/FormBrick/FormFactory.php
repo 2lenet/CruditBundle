@@ -12,6 +12,7 @@ use Lle\CruditBundle\Brick\BrickResponseCollector;
 use Lle\CruditBundle\Contracts\BrickConfigInterface;
 use Lle\CruditBundle\Contracts\CrudConfigInterface;
 use Lle\CruditBundle\Dto\BrickView;
+use Lle\CruditBundle\Dto\Path;
 use Lle\CruditBundle\Exception\CruditException;
 use Lle\CruditBundle\Resolver\ResourceResolver;
 use Lle\CruditBundle\Service\NavigationStack;
@@ -22,7 +23,9 @@ use Symfony\Component\Form\FormTypeInterface;
 use Symfony\Component\HttpFoundation\RequestStack;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\PropertyAccess\PropertyAccessorInterface;
+use Symfony\Component\Routing\Exception\RouteNotFoundException;
 use Symfony\Component\Routing\Generator\UrlGeneratorInterface;
+use Symfony\Component\Security\Core\Authorization\AuthorizationCheckerInterface;
 
 class FormFactory extends AbstractBasicBrickFactory
 {
@@ -34,6 +37,7 @@ class FormFactory extends AbstractBasicBrickFactory
         protected UrlGeneratorInterface $urlGenerator,
         protected PropertyAccessorInterface $propertyAccessor,
         protected NavigationStack $navigationStack,
+        protected ?AuthorizationCheckerInterface $authorizationChecker = null,
     ) {
         parent::__construct($resourceResolver, $requestStack);
     }
@@ -61,11 +65,19 @@ class FormFactory extends AbstractBasicBrickFactory
                 'form' => $form->createView(),
                 'resource' => $resource,
                 'options' => $brickConfigurator->getOptions(),
-                'cancel_path' => $brickConfigurator->getCancelPath(),
+                'cancel_path' => $brickConfigurator->getCancelPath() ?? $this->getTabCancelPath($brickConfigurator),
                 'default_path' => $brickConfigurator->getCrudConfig()->getPath(),
                 'back_url' => $this->navigationStack->peek(),
                 'columns' => $this->getColumns($brickConfigurator),
                 'action' => $this->getAction($brickConfigurator, $form),
+                // The bar of the actions and the behaviours of the form (lot 3.2.d)
+                'sticky' => $brickConfigurator->isSticky(),
+                'save_and_new' => $this->canSaveAndNew($brickConfigurator, $resource) ? ($brickConfigurator->getSaveAndNewLabel() ?? 'crudit.action.save_and_new') : null,
+                'client_validation' => $brickConfigurator->isClientValidation(),
+                'subject' => $brickConfigurator->getSubject() ?? $this->subjectOf($resource),
+                // Sent back with its errors: the changes are not saved yet, and the errors are read again as they are corrected
+                'submitted' => $form->isSubmitted() && !$form->isValid(),
+                'error_title' => $brickConfigurator->hasMessageError() ? $brickConfigurator->getMessageError() : null,
             ]);
 
         return $view;
@@ -100,6 +112,8 @@ class FormFactory extends AbstractBasicBrickFactory
         $form->handleRequest($this->getRequest());
         if ($this->getRequest()->getMethod() === 'POST' && $form->isSubmitted()) {
             if ($form->isValid()) {
+                $saveAndNew = $this->getRequest()->request->has('crudit_save_and_new') && $this->canSaveAndNew($brickConfig, $resource);
+
                 if ($brickConfig->getDataSource()->save($resource)) {
                     $this->brickResponseCollector->add(
                         new FlashBrickResponse(FlashBrickResponse::SUCCESS, $brickConfig->getMessageSuccess())
@@ -111,13 +125,104 @@ class FormFactory extends AbstractBasicBrickFactory
                     $resource = $this->propertyAccessor->getValue($resource, $brickConfig->getAssocProperty());
                 }
 
-                $redirectPath = $this->getRedirectPath($brickConfig, $resource);
+                // "Save and create a new item": the creation form again (the query of the request kept), not the path of
+                // the project (success_redirect_path), which was wanted for Save
+                $redirectPath = ($saveAndNew ? $this->generateNewPath($brickConfig) : null)
+                    ?? $this->getRedirectPath($brickConfig, $resource);
                 $this->brickResponseCollector->add(new RedirectBrickResponse($redirectPath));
             } else {
-                $this->addFlash(FlashBrickResponse::ERROR, $brickConfig->getMessageError());
+                // The summary of the errors of the template of Crudit (focused, read by the screen reader) says it: no toast
+                // on top of it, its title is the message of the project when it has one. A project with a template of its
+                // own for the form may not have the summary: it keeps its toast.
+                if (null !== $brickConfig->getTemplate()) {
+                    $this->addFlash(FlashBrickResponse::ERROR, $brickConfig->getMessageError());
+                }
                 $this->brickResponseCollector->add(new StatusBrickResponse(Response::HTTP_UNPROCESSABLE_ENTITY));
             }
         }
+    }
+
+    /**
+     * Cancel in a form of a tab of the record: back to the record, on that tab (the changes are dropped), not to the
+     * list. Null: the form is not in a tab, or the project gave its own path (setCancelPath()).
+     */
+    private function getTabCancelPath(FormConfig $brickConfig): ?Path
+    {
+        $tab = $brickConfig->getTab();
+        $id = $this->getRequest()->attributes->get('id');
+        if (null === $tab || !$id || $brickConfig->isSublist()) {
+            return null;
+        }
+
+        return Path::new($brickConfig->getCrudConfig()->getPath(CrudConfigInterface::SHOW)->getRoute(), ['id' => $id, 'tab' => $tab]);
+    }
+
+    /**
+     * "Save and create a new item": offered when the record is created (FormConfig::setSaveAndNew() changes it), never
+     * for a form under a sublist, nor without the creation page of the CRUD, nor without the right to create (as the
+     * action "Add" of the list). Sent by the button `crudit_save_and_new`, honoured only when it is offered.
+     */
+    private function canSaveAndNew(FormConfig $brickConfig, object $resource): bool
+    {
+        $option = $brickConfig->getSaveAndNew();
+        if (false === $option || $brickConfig->isSublist() || ($brickConfig->getOptions()['horizontalForm'] ?? false)) {
+            return false;
+        }
+        if (null === $option && $this->isPersisted($resource)) {
+            return false;
+        }
+        $crudConfig = $brickConfig->getCrudConfig();
+        $name = $crudConfig->getName();
+        if (
+            null !== $name && null !== $this->authorizationChecker
+            && !$this->authorizationChecker->isGranted(sprintf('ROLE_%s_%s', $name, CrudConfigInterface::NEW))
+        ) {
+            return false;
+        }
+
+        return null !== $this->generateNewPath($brickConfig);
+    }
+
+    /**
+     * The creation form of the CRUD with the query of the request (a creation under a sublist, a prefilled filter…),
+     * without the tab of the record: the creation page has none. Null: the CRUD has no creation page.
+     */
+    private function generateNewPath(FormConfig $brickConfig): ?string
+    {
+        $path = $brickConfig->getCrudConfig()->getPath(CrudConfigInterface::NEW);
+        $query = $this->getRequest()->query->all();
+        unset($query['tab']);
+        try {
+            return $this->urlGenerator->generate($path->getRoute(), [...$query, ...$path->getParams()]);
+        } catch (RouteNotFoundException) {
+            return null;
+        }
+    }
+
+    /**
+     * A record that exists already (a modification), by its own id: a route of creation may carry an `{id}` (a creation
+     * under a parent) without the record being one. Without `getId()`, the id of the route is the only hint.
+     */
+    private function isPersisted(object $resource): bool
+    {
+        if (method_exists($resource, 'getId')) {
+            return null !== $resource->getId();
+        }
+
+        return (bool) $this->getRequest()->attributes->get('id');
+    }
+
+    /**
+     * The label of a record being modified, for the dialog of leaving with unsaved changes; null for a new record.
+     */
+    private function subjectOf(object $resource): ?string
+    {
+        if (!$resource instanceof \Stringable || !$this->isPersisted($resource)) {
+            return null;
+        }
+        $label = trim((string) $resource);
+
+        return '' === $label ? null : $label;
     }
 
     private function generateForm(FormConfig $brickConfigurator, object $resource): FormInterface
