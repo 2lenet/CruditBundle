@@ -40,6 +40,10 @@
             "workflow": {
                 "enabled": true,
                 "fetch": "eager"
+            },
+            "inline-edit": {
+                "enabled": true,
+                "fetch": "eager"
             }
         },
         "@2lenet/crudit-ui-bundle": {

@@ -34,6 +34,7 @@ Bootstrap classes that Crudit 1.x used to provide: upgrade both, or load Bootstr
    - [Check your field templates: block `value`, no Bootstrap, `barCssClass` and `tableCssClass` removed](#7-template-overrides) *(lot 3.4.a)*
    - [The record: `number_cards_per_row` removed, `span` instead of the classes of Bootstrap (removed options seen only when the page is shown), the status and the dates in the header, `getShowAlert()`, `getShowNumberFieldGroupsOpened()` counts the groups only](#the-record-lot-33a) *(lot 3.3.a)*
    - [The tabs of a record: the component Tabs, the tab in the address (`?tab=`, no more `#id`), roles checked by the server, a counter, a form back to its tab](#the-tabs-of-a-record-lot-33b) *(lot 3.3.b)*
+   - [Edit in place: a button and a panel, the controller `inline-edit` to enable, `crudit-eip-*` renamed, `eipToUpdate()` no longer needed](#edit-in-place-lot-34b) *(lot 3.4.b)*
    - [Forms: the theme of Crudit is imposed, widths by `span`, columns by `form_columns`, a form with errors is answered by a 422](#forms-lot-32a) *(lot 3.2.a)*; lists with search instead of Tom Select, `disable_tom_select` removed, collections (`sortable`, `entry_label`) and files of Vich, the translated field in tabs and the cron expression checked by the server, the controllers `combobox`, `collection`, `file-drop`, `translatable` and `cron` to enable *(lot 3.2.c)*
 8. [Review your JavaScript](#8-javascript) *(lots 1.1, 3.2)*
 9. [Check the other 2LE bundles you use](#9-other-bundles) *(lot 5.8)*
@@ -841,7 +842,7 @@ of a field is `crudit-value crudit-value--<type>` *(lot 3.4.a)*. `crudit-flash` 
 (toasts). Workflow states: `crudit-wf-state-<state>` is **removed**: declare a tone per state in the workflow
 configuration (a tone, a hue of the extended palette, or a colour of the project: `--c-<name>-bg` / `--c-<name>-text`
 and the rule `.crudit-ui-tone--<name>`), see [Workflows](#workflows-lot-34c). Edit in place `crudit-eip-*`:
-renamed *(lot 3.4.b)*.
+renamed, see [Edit in place](#edit-in-place-lot-34b) *(lot 3.4.b)*.
 
 ### Forms *(lot 3.2.a)*
 
@@ -1559,6 +1560,64 @@ The state of an element (`WorkflowField`, `field/workflow.html.twig`) is a `Stat
   of CruditUiBundle. With a `CrudConfig`, they count the elements of its datasource (its restrictions; a datasource
   that is not Doctrine or of another class throws a `LogicException`); **without one, the whole table**.
 
+### Edit in place *(lot 3.4.b)*
+
+`Field::setEditable()`, `setEditInPlace()` and `setEditableIf()` work as before; what the user sees and the markup are
+new. Enable the controller `inline-edit` of `@2lenet/crudit-bundle` in your `assets/controllers.json`
+(`fetch: eager`): without it the button does nothing.
+
+- **The cell**: the value, then a real `<button>` (the pencil, always visible, named « Edit Amount (INT-2026-0412) »).
+  A click opens a small panel under the value, in the top layer: the line of the table does not grow, the sticky
+  column of the actions does not cover it. Enter saves, Escape cancels (the focus goes back to the pencil), as a click
+  outside. The editor is built when it is opened (from the template of the layout, `layout/_eip.html.twig`, block
+  `eip_template` of `layout/base.html.twig`): a table carries no form in its cells. A project that does not extend the
+  layout of Crudit must include this template once in its own.
+- **A boolean** is a switch with its state written (Yes / No) that saves on a change; if the server refuses, it goes
+  back to its state and a toast says why. `reverseColors` has no effect in edit (the state is written).
+- **A choice or an entity** is edited with the list with search of CruditUiBundle (Tom Select is gone). Its choices
+  are asked to the server when the editor is opened (`GET editdata/{id}?control=choice|entity&field=<name>`), not
+  carried by every cell. An entity needs an `autocomplete` route (the one of its CRUD, or `Field::setAutocompleteUrl()`).
+  A field with several values (`multiple`, a collection) is not editable in place.
+- **Saving**: the panel is busy (`aria-busy`), the value shown changes **after** the answer of the server (it was
+  changed at once, even when the save failed). On success, `editdata` answers the field **rendered again** (`html`:
+  the formatted value, in the locale of the request, as the page shows it), a message (« INT-01: Technician saved. »),
+  and the page replaces every copy of the value (the table renders a cell twice: its line and its card) and gives the
+  focus back to the pencil. On an error the panel stays open with the message of the server (the validator of the
+  entity, or the generic one), the field is `aria-invalid` and described by it, and the value of the page is the old
+  one. The local checks (required, bounds of the type) use the texts of Crudit, not those of the browser.
+- **The raw value** goes in the editor, the formatted one stays on the page: an amount is edited as `250.5`, a date as
+  `2026-12-24`, a date and time as `2026-12-24T10:30` (`datetime-local`: the time was lost before).
+- **`fieldsToUpdate()`** is kept: the cells it names are replaced and highlighted for a moment. **`eipToUpdate()` is
+  no longer needed** (the answer carries the field with its controller, which connects by itself); the key is still
+  sent and ignored. Remove the method, and the call from the templates that rendered `crudit-eip` by hand.
+- **Your field templates**: a template that extends `field/<type>.html.twig` and overrides the block `value` is edited
+  in place without more work (the button follows the block). One that rewrote the whole `{% if view.field.editInPlace %}`
+  branch must be rewritten: use `crudit_eip(view, resource, type, raw)` (`null` when the value is not editable here;
+  `type`: `text`, `textarea`, `email`, `tel`, `url`, `number`, `date`, `datetime-local`, `choice`, `entity`, `switch`),
+  put `eip.attr` on the root of the value (`include('@LleCrudit/field/_eip_attr.html.twig')`) and include
+  `@LleCrudit/field/_eip_trigger.html.twig` after the value, as `field/text.html.twig` does.
+- **The route** of the edition: `edit_route` of `setEditable()`, else `app_crudit_<entity>_editdata`, else
+  `app_<entity>_editdata`. The role `ROLE_<CRUD>_EDIT` is required, and `editRole` of the field, as before.
+- **CSRF token** (new): the POST of `editdata` must carry `_token`, valid for the editors
+  (id `crudit_eip`, one for all the cells). `crudit_eip()` puts it in the cell and the controller sends it; a request without it, or with
+  a wrong one, gets a 403 and nothing is saved. The POST also checks, as the GET does, that the field is declared
+  editable in the CRUD (list or record), that `setEditableIf()` says yes and that `editRole` is granted (the first definition that is editable and allowed
+  wins), and it takes
+  **one field** per request: a request that writes another property gets a 403 (a 400 when `data` is not an object with
+  one key). **The fields of a sublist** are declared on the parent CRUD but saved by the CRUD of the element, which does not
+  declare them: the cell signs the address of its element, its field, its `editRole` and an expiry of 12 hours (`_scope`, HMAC with
+  a key derived from `kernel.secret`) and the server accepts a field of no definition only with that signature, for
+  that element only (`setEditableIf()` is then checked at the rendering only). The server has not the options of the
+  sublist for such a field: use text, number, date, boolean and entity there; a **choice** needs its choices, so it is
+  not editable in a sublist of another CRUD, and the value shown after the save is not formatted by the sublist.
+  A boolean whose value is `null` is shown as « No » by its switch and becomes true on the first click.
+  A project that posts to `editdata` by its own script must send it.
+- **CSS and JS hooks**: `crudit-eip`, `crudit-eip-value`, `crudit-eip-input`, `crudit-eip-submit`, `crudit-eip-cancel`
+  and `.editable-error-block` are **removed**. The root of an editable value is `crudit-value crudit-eip`; the pencil
+  `crudit-eip__trigger`; the panel `crudit-eip__panel`; a value just saved `crudit-eip--updated`. Style them with the
+  tokens (`--c-surface`, `--c-border`…), not with Bootstrap.
+- `addFlash()` of `editinplace.js` is gone: the message is a toast (`crudit-ui:toast` on `document`).
+
 ## 8. JavaScript
 
 *Draft, completed by lots 1.1 and 3.2.*
@@ -1571,9 +1630,8 @@ The state of an element (`WorkflowField`, `field/workflow.html.twig`) is a `Stat
 - New controllers `filters`, `filter-field` and `filter-period` (the filters, lot 3.1.e): same file, same package.
 - New controller `saved-filters` (the saved filters, lot 3.1.f): same file, same package.
 - New controller `workflow` (the transitions of a workflow, lot 3.4.c): enable it in your `assets/controllers.json`.
-- **Not yet migrated: edit in place** (`editinplace.js`, which still reads Tom Select). The layout of the 2.0 no
-  longer loads it, so no field is edited in place for now; it comes back with lot 3.4.b, a relation then edited with
-  the list with search.
+- New controller `inline-edit` (edit in place, lot 3.4.b): enable it in your `assets/controllers.json`, as the other
+  controllers of `@2lenet/crudit-bundle`. `assets/sb-admin/js/editinplace.js` is deleted (`tag.js` shows its messages as toasts): see [Edit in place](#edit-in-place-lot-34b).
 - Importing `form.js`, `filters.js` or `editinplace.js` from `vendor/` (`initTomSelect`,
   `initChoiceTomSelect`…) no longer works. A field of a form rendered by Crudit (or with the theme of CruditUiBundle)
   needs no call: the controller `combobox` connects to every list with search, also those added later (a row of a

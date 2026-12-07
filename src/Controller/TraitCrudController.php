@@ -7,13 +7,16 @@ namespace Lle\CruditBundle\Controller;
 use Lle\CruditBundle\Action\ActionView;
 use Lle\CruditBundle\Contracts\CrudConfigInterface;
 use Lle\CruditBundle\Datasource\DatasourceParams;
+use Lle\CruditBundle\Dto\Field\Field;
 use Lle\CruditBundle\Dto\FieldView;
 use Lle\CruditBundle\Exception\ExporterException;
 use Lle\CruditBundle\Exporter\DownloadCookie;
 use Lle\CruditBundle\Exporter\Exporter;
 use Lle\CruditBundle\Filter\FilterState;
+use Lle\CruditBundle\Resolver\FieldResolver;
 use Lle\CruditBundle\Resolver\ResourceResolver;
 use Lle\CruditBundle\Service\NavigationStack;
+use Lle\CruditBundle\Twig\EditInPlaceExtension;
 use Lle\CruditBundle\Workflow\WorkflowStates;
 use Symfony\Component\HttpFoundation\BinaryFileResponse;
 use Symfony\Component\HttpFoundation\HeaderUtils;
@@ -215,17 +218,44 @@ trait TraitCrudController
         );
     }
 
+    /**
+     * Edition in place of a value (Field::setEditable(), controller inline-edit): POST `data`, a JSON object
+     * {field: value}. Answers {status, message, html, fieldsToUpdate}: `html` is the field rendered again for the saved
+     * element (the formatted value, in the locale of the request: the page shows what the server holds), `message` the
+     * text of the toast, `fieldsToUpdate` the HTML of other cells (CrudConfig::fieldsToUpdate()). An error: status ko,
+     * the message of the validator (or the generic one), HTTP 4xx; the value is not saved.
+     */
     #[Route('/editdata/{id}')]
-    public function editdata(string $id, Request $request, TranslatorInterface $translator, ValidatorInterface $validator): Response
-    {
+    public function editdata(
+        string $id,
+        Request $request,
+        TranslatorInterface $translator,
+        ValidatorInterface $validator,
+        FieldResolver $fieldResolver,
+        EditInPlaceExtension $eip,
+    ): Response {
         try {
             $this->denyAccessUnlessGranted('ROLE_' . $this->config->getName() . '_EDIT');
 
             $dataSource = $this->config->getDatasource();
 
-            $data = json_decode($request->request->get("data", "{}"), true);
+            // GET: the control of an editor that is built by the server (a choice, an entity), see eipControl()
+            if ($request->isMethod('GET')) {
+                return $this->eipControl($request, $fieldResolver, $translator, $eip);
+            }
 
-            $item = $this->getResource($request);
+            // The token of the editors (EditInPlaceExtension gives it to the cell), checked before the element is loaded
+            $token = (string) $request->request->get('_token');
+            if (!$this->isCsrfTokenValid(EditInPlaceExtension::TOKEN_ID, $token)) {
+                return new JsonResponse([
+                    "status" => "ko",
+                    "message" => $translator->trans("crudit.eip.expired", [], "LleCruditBundle"),
+                ], Response::HTTP_FORBIDDEN);
+            }
+
+            // One field at a time: {"<field>": <value>}
+            $data = json_decode((string) $request->request->get("data", "{}"), true);
+            $item = is_array($data) && count($data) === 1 ? $this->getResource($request) : null;
 
             if (!$item) {
                 return new JsonResponse([
@@ -233,6 +263,11 @@ trait TraitCrudController
                     "message" => $translator->trans("crudit.flash.error.eip.bad_request", [], "LleCruditBundle"),
                 ], Response::HTTP_BAD_REQUEST);
             }
+
+            // The same rights as the editor that was shown: a field that is not editable in place, locked by
+            // setEditableIf() or by editRole, is not written by a hand-made request either
+            $name = (string) array_key_first($data);
+            $field = $this->eipAllowedField($name, $item, $fieldResolver, $request, $eip);
 
             $dataSource->fillFromData($item, $data, $request->query->all());
             $errors = $validator->validate($item);
@@ -256,8 +291,18 @@ trait TraitCrudController
                 ], Response::HTTP_BAD_REQUEST);
             }
 
+            // The field as the page shows it now: the one of the list or of the record, else a field of the same name
+            $label = $translator->trans($field->getLabel(), [], $this->config->getTranslationDomain());
+            $entity = ActionView::labelOf($item, $id);
+
             return new JsonResponse([
                 "status" => "ok",
+                "message" => $translator->trans(
+                    $entity !== '' ? 'crudit.eip.saved_entity' : 'crudit.eip.saved',
+                    ['%label%' => $label, '%entity%' => $entity],
+                    'LleCruditBundle',
+                ),
+                "html" => $fieldResolver->resolveView($field, $item, $dataSource, $this->config)->getValue(),
                 "fieldsToUpdate" => $this->config->fieldsToUpdate($id),
                 'eipToUpdate' => $this->config->eipToUpdate($id),
             ]);
@@ -272,6 +317,99 @@ trait TraitCrudController
                 "message" => $translator->trans("crudit.flash.error.eip.generic", [], "LleCruditBundle"),
             ], Response::HTTP_BAD_REQUEST);
         }
+    }
+
+    /**
+     * GET editdata/{id}?control=choice|entity&field=<name>: the list with search of the editor of a field, rendered for
+     * this element (field/_eip_choice.html.twig, _eip_entity.html.twig): its choices, the current one selected. Asked
+     * when the editor is opened, so that a table does not carry it in each cell. The rights of the edition apply.
+     */
+    private function eipControl(Request $request, FieldResolver $fieldResolver, TranslatorInterface $translator, EditInPlaceExtension $eip): Response
+    {
+        $type = (string) $request->query->get('control');
+        $item = $this->getResource($request);
+        $name = (string) $request->query->get('field');
+        if (!in_array($type, ['choice', 'entity'], true) || !$item || $name === '') {
+            return new JsonResponse([
+                'status' => 'ko',
+                'message' => $translator->trans('crudit.flash.error.eip.bad_request', [], 'LleCruditBundle'),
+            ], Response::HTTP_BAD_REQUEST);
+        }
+
+        $field = $this->eipAllowedField($name, $item, $fieldResolver, $request, $eip);
+        $view = $fieldResolver->resolveView($field, $item, $this->config->getDatasource(), $this->config);
+
+        return new JsonResponse([
+            'status' => 'ok',
+            'html' => $this->renderView('@LleCrudit/field/_eip_' . $type . '.html.twig', [
+                'view' => $view,
+                'resource' => $view->getResource(),
+                'value' => $view->getRawValue(),
+                'options' => $view->getOptions(),
+            ]),
+        ]);
+    }
+
+    /**
+     * The field that this request edits, if the user may edit it in this element: the first definition of the list or
+     * of the record that is editable in place (`setEditable()`) and that `setEditableIf()` and `editRole` allow. A field
+     * that no definition of this CRUD makes editable is accepted only with the scope that the cell signed
+     * (EditInPlaceExtension::scope(), bound to the address of this element and to the field, for some hours): the fields of
+     * a sublist are declared on the parent CRUD, and the request goes to the CRUD of the element. Then `editRole` is the one of the signature; `setEditableIf()` was checked at the
+     * rendering only. Else, nothing is made up from the name of the request.
+     *
+     * @throws AccessDeniedException
+     */
+    private function eipAllowedField(
+        string $name,
+        object $item,
+        FieldResolver $fieldResolver,
+        Request $request,
+        EditInPlaceExtension $eip,
+    ): Field {
+        $fields = array_values(array_filter($this->eipFields($name), static fn (Field $field): bool => $field->getEditInPlace()));
+        foreach ($fields as $field) {
+            $role = $field->getOptions()['editRole'] ?? null;
+            $view = $fieldResolver->resolveView($field, $item, $this->config->getDatasource(), $this->config);
+            if ($view->isEditable($item) && (!$role || $this->isGranted($role, $item))) {
+                return $field;
+            }
+        }
+        if ($fields !== []) {
+            throw $this->createAccessDeniedException();
+        }
+
+        $scope = $eip->verifyScope((string) ($request->request->get('_scope') ?? $request->query->get('scope')), $request->getPathInfo(), $name);
+        if ($scope === null || ($scope['role'] && !$this->isGranted($scope['role'], $item))) {
+            throw $this->createAccessDeniedException();
+        }
+
+        return Field::new($name)->setEditInPlace(true);
+    }
+
+    /**
+     * The fields of the list and of the record that have this name (the options of their display: choices, format…).
+     *
+     * @return list<Field>
+     */
+    private function eipFields(string $name): array
+    {
+        $found = [];
+        $find = function (mixed $fields) use (&$find, &$found, $name): void {
+            if ($fields instanceof Field) {
+                if ($fields->getName() === $name) {
+                    $found[] = $fields;
+                }
+            } elseif (is_iterable($fields)) {
+                foreach ($fields as $field) {
+                    $find($field);
+                }
+            }
+        };
+        $find($this->config->getFields(CrudConfigInterface::INDEX));
+        $find($this->config->getFields(CrudConfigInterface::SHOW));
+
+        return $found;
     }
 
     #[Route('/export')]

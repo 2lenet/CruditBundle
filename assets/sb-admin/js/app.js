@@ -1,5 +1,4 @@
 import './action';
-import './editinplace';
 import './markdown_textarea';
 import './flash';
 import './form';

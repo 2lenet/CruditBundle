@@ -13,6 +13,7 @@ use Lle\CruditBundle\Dto\Action\ListAction;
 use Lle\CruditBundle\Dto\Field\Field;
 use Lle\CruditBundle\Dto\Icon;
 use Lle\CruditBundle\Dto\ShowAlert;
+use Lle\CruditBundle\Field\ChoiceField;
 use Lle\CruditBundle\Field\CurrencyField;
 use Lle\CruditBundle\Field\DateField;
 use Lle\CruditBundle\Field\TextAreaField;
@@ -58,7 +59,9 @@ class InterventionCrudConfig extends AbstractCrudConfig
     public function getFields(string $key): array
     {
         $reference = Field::new('reference');
-        $technician = Field::new('technician');
+        // Lot 3.4.b: not on a finished intervention (setEditableIf)
+        $open = fn (object $intervention): bool => $intervention instanceof Intervention && $intervention->getStatus() !== 'done';
+        $technician = Field::new('technician')->setEditable()->setEditableIf($open);
         $status = Field::new('status', WorkflowField::class);
 
         return match ($key) {
@@ -67,12 +70,17 @@ class InterventionCrudConfig extends AbstractCrudConfig
                 'section.intervention' => [
                     $reference,
                     $status,
-                    Field::new('technician', null, ['span' => 2]),
-                    Field::new('plannedOn', DateField::class),
+                    Field::new('technician', null, ['span' => 2])->setEditable()->setEditableIf($open),
+                    Field::new('plannedOn', DateField::class)->setEditable()->setEditableIf($open),
+                    Field::new('urgent')->setEditable()->setEditableIf($open),
+                    Field::new('category', ChoiceField::class, [
+                        'choices' => ['intervention.category.repair' => 'repair', 'intervention.category.maintenance' => 'maintenance', 'intervention.category.audit' => 'audit'],
+                    ])->setEditable()->setEditableIf($open),
+                    Field::new('client')->setEditable()->setEditableIf($open),
                 ],
                 'section.billing' => [
-                    Field::new('amount', CurrencyField::class),
-                    Field::new('description', TextAreaField::class),
+                    Field::new('amount', CurrencyField::class)->setEditable()->setEditableIf($open),
+                    Field::new('description', TextAreaField::class)->setEditable()->setEditableIf($open),
                 ],
                 'section.internal' => [
                     Field::new('internalNote')->setRole(AllowAllVoter::NOBODY),

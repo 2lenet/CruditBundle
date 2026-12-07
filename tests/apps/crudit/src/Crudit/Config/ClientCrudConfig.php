@@ -198,7 +198,7 @@ class ClientCrudConfig extends AbstractCrudConfig
                 // of validation
                 ->setClientValidation(false)
                 ->setSuccessRedirectPath($this->getPath(CrudConfigInterface::SHOW)),
-            'tab.referred' => SublistConfig::new('referrer', $this)->setFields([Field::new('name'), Field::new('email')]),
+            'tab.referred' => SublistConfig::new('referrer', $this)->setFields([Field::new('name'), Field::new('email')->setEditable()]),
             'tab.accounting' => Tab::new('tab.accounting', [TemplateConfig::new(['template' => 'client/_tab_accounting.html.twig'])])
                 ->setRole(AllowAllVoter::NOBODY),
         ];

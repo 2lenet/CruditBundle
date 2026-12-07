@@ -121,6 +121,11 @@ section:
     billing: "Billing"
     internal: "Internal"
     history: "History"
+intervention:
+    category:
+        repair: "Repair"
+        maintenance: "Maintenance"
+        audit: "Audit"
 alert:
     late: "{1} Late: the planned date is past by 1 day.|]1,Inf[ Late: the planned date is past by %count% days."
 field:
@@ -139,6 +144,9 @@ field:
     description: "Description"
     internalnote: "Internal note"
     updatedby: "Modified by"
+    urgent: "Urgent"
+    category: "Category"
+    client: "Client"
 tab:
     tags: "Tags"
     notes: "Notes"

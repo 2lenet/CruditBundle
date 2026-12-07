@@ -129,6 +129,18 @@ crudit:
         updated_by: "modifié le %date% par %author%"
         tabs: "Informations liées"
 
+    eip:
+        edit: "Modifier %label% (%entity%)"
+        save: "Enregistrer"
+        cancel: "Annuler"
+        saving: "Enregistrement en cours"
+        required: "Cette valeur est obligatoire."
+        invalid: "Cette valeur n'est pas valide."
+        failed: "La valeur n'a pas pu être enregistrée."
+        expired: "La session a expiré, rechargez la page puis recommencez."
+        saved: "%label% enregistré."
+        saved_entity: "%entity% : %label% enregistré."
+
     workflow:
         change: ", changer le statut"
         change_entity: ", changer le statut de %entity%"

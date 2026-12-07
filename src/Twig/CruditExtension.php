@@ -81,17 +81,7 @@ class CruditExtension extends AbstractExtension
 
     public function getCruditRouteNameForKeyByObject(object $value, string $key, array $params = []): ?string
     {
-        $class = (new \ReflectionClass($value))->getShortName();
-
-        $route = 'app_crudit_' . strtolower($class);
-
-        try {
-            $this->router->generate($route . '_' . $key, $params);
-        } catch (RouteNotFoundException $e) {
-            return null;
-        }
-
-        return $route . '_' . $key;
+        return $this->routeOfCrud((new \ReflectionClass($value))->getShortName(), $key, $params);
     }
 
     public function getCruditRouteNameForKeyByField(object $item, string $field, string $key): ?string
@@ -102,17 +92,30 @@ class CruditExtension extends AbstractExtension
         $targetEntity = $association['targetEntity'];
 
         $entityParts = explode('\\', $targetEntity);
-        $entity = strtolower(end($entityParts));
 
-        $route = 'app_crudit_' . $entity;
+        return $this->routeOfCrud(end($entityParts), $key);
+    }
 
-        try {
-            $this->router->generate($route . '_' . $key);
-        } catch (RouteNotFoundException $e) {
-            return null;
+    /**
+     * The route `<key>` of the CRUD of an entity: app_crudit_<entity>_<key> (the name given by the generated controllers),
+     * else, for the keys the editors ask (editdata, autocomplete), app_<entity>_<key> (a controller with the names of
+     * Symfony). Null when none exists.
+     */
+    private function routeOfCrud(string $entity, string $key, array $params = []): ?string
+    {
+        $prefixes = in_array($key, ['editdata', 'autocomplete'], true) ? ['app_crudit_', 'app_'] : ['app_crudit_'];
+        foreach ($prefixes as $prefix) {
+            $route = $prefix . strtolower($entity) . '_' . $key;
+            try {
+                $this->router->generate($route, $params);
+
+                return $route;
+            } catch (RouteNotFoundException) {
+                // the next name
+            }
         }
 
-        return $route . '_' . $key;
+        return null;
     }
 
     public function addConnectProfileLink(): bool

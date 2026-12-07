@@ -129,6 +129,18 @@ crudit:
         updated_by: "modificato il %date% da %author%"
         tabs: "Informazioni correlate"
 
+    eip:
+        edit: "Modifica %label% (%entity%)"
+        save: "Salva"
+        cancel: "Annulla"
+        saving: "Salvataggio in corso"
+        required: "Questo valore è obbligatorio."
+        invalid: "Questo valore non è valido."
+        failed: "Impossibile salvare il valore."
+        expired: "La sessione è scaduta, ricarica la pagina e riprova."
+        saved: "%label% salvato."
+        saved_entity: "%entity%: %label% salvato."
+
     workflow:
         change: ", cambia lo stato"
         change_entity: ", cambia lo stato di %entity%"

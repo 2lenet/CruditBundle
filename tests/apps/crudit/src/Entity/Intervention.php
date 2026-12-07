@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Entity;
 
 use Doctrine\ORM\Mapping as ORM;
+use Symfony\Component\Validator\Constraints as Assert;
 
 /**
  * An intervention and its state in the workflow "intervention" (config/packages/workflow.yaml, lot 3.4.c).
@@ -20,6 +21,8 @@ class Intervention implements \Stringable
     #[ORM\Column(length: 30)]
     private string $reference = '';
 
+    // At most 30 characters: a server error of the edition in place (lot 3.4.b)
+    #[Assert\Length(max: 30)]
     #[ORM\Column(length: 120, nullable: true)]
     private ?string $technician = null;
 
@@ -47,6 +50,16 @@ class Intervention implements \Stringable
 
     #[ORM\Column(length: 120, nullable: true)]
     private ?string $updatedBy = null;
+
+    // Lot 3.4.b: a switch, a choice and an entity, edited in place
+    #[ORM\Column(options: ['default' => false])]
+    private bool $urgent = false;
+
+    #[ORM\Column(length: 20, nullable: true)]
+    private ?string $category = null;
+
+    #[ORM\ManyToOne]
+    private ?Client $client = null;
 
     public function __construct()
     {
@@ -78,6 +91,42 @@ class Intervention implements \Stringable
     public function setTechnician(?string $technician): self
     {
         $this->technician = $technician;
+
+        return $this;
+    }
+
+    public function isUrgent(): bool
+    {
+        return $this->urgent;
+    }
+
+    public function setUrgent(bool $urgent): self
+    {
+        $this->urgent = $urgent;
+
+        return $this;
+    }
+
+    public function getCategory(): ?string
+    {
+        return $this->category;
+    }
+
+    public function setCategory(?string $category): self
+    {
+        $this->category = $category;
+
+        return $this;
+    }
+
+    public function getClient(): ?Client
+    {
+        return $this->client;
+    }
+
+    public function setClient(?Client $client): self
+    {
+        $this->client = $client;
 
         return $this;
     }

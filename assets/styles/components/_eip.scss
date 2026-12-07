@@ -1,0 +1,141 @@
+@use 'tools/a11y' as *;
+
+// Edition in place (field/_eip_trigger.html.twig, layout/_eip.html.twig, controller inline-edit; InlineEdit.vue and
+// _fields.scss of the crudit-v2 mockup): the value, then a button (the pencil, always visible: what can be changed is
+// seen at a glance). The editor is a panel in the top layer (popover), fixed under the value by the controller: the
+// line of the table does not grow, a scroll container or the sticky column of the actions do not cut it.
+.crudit-eip {
+    // A value that changes (the total that follows an amount, the value just saved) is shown for a moment
+    &--updated {
+        border-radius: var(--radius-sm);
+        background-color: var(--c-warning-bg);
+
+        @media (prefers-reduced-motion: no-preference) {
+            transition: background-color 1.5s ease-out;
+        }
+    }
+
+    // A long text: the clamp is on the text, the button stays beside it
+    &--block {
+        display: flex;
+        align-items: flex-start;
+        gap: var(--space-1);
+    }
+
+    &__trigger {
+        display: inline-flex;
+        min-width: 1.5rem;
+        min-height: 1.5rem;
+        flex: none;
+        align-items: center;
+        justify-content: center;
+        margin-inline-start: var(--space-1);
+        padding: 0;
+        border: 0;
+        border-radius: var(--radius-sm);
+        background-color: transparent;
+        color: var(--c-text-muted);
+        cursor: pointer;
+        font: inherit;
+        font-size: var(--font-size-xs);
+        vertical-align: middle;
+
+        &:hover,
+        &[aria-expanded='true'] {
+            background-color: var(--c-surface-hover);
+            color: var(--c-text);
+        }
+
+        &:focus-visible {
+            @include focus-ring;
+        }
+
+        &[aria-busy] {
+            cursor: progress;
+        }
+    }
+
+    // The switch of a boolean: it saves on a change
+    &--switch[aria-busy] {
+        cursor: progress;
+    }
+
+    &__panel {
+        display: none;
+        width: min(24rem, calc(100vw - 1rem));
+        flex-wrap: wrap;
+        align-items: flex-start;
+        gap: var(--space-1);
+        padding: var(--space-2);
+        border: 1px solid var(--c-border);
+        border-radius: var(--radius-md);
+        background-color: var(--c-surface);
+        box-shadow: var(--shadow-md);
+        color: var(--c-text);
+        font-weight: var(--font-weight-normal);
+        text-align: start;
+        white-space: normal;
+
+        &:popover-open {
+            display: flex;
+        }
+    }
+
+    &__control {
+        min-width: 10rem;
+        flex: 1;
+    }
+
+    &__input {
+        width: 100%;
+    }
+
+    // The button of the panel says what it does: the icon of the check, then a spinner while it saves
+    &__spinner,
+    &__saving-text {
+        display: none;
+    }
+
+    &__panel[aria-busy] &__save &__icon,
+    &__panel[aria-busy] &__save-text {
+        display: none;
+    }
+
+    &__panel[aria-busy] &__spinner,
+    &__panel[aria-busy] &__saving-text {
+        display: inline-block;
+    }
+
+    &__spinner {
+        @media (prefers-reduced-motion: no-preference) {
+            animation: crudit-eip-spin 1s linear infinite;
+        }
+    }
+
+    &__error {
+        display: flex;
+        flex-basis: 100%;
+        align-items: flex-start;
+        gap: var(--space-1);
+        margin: 0;
+        color: var(--c-danger-text);
+        font-size: var(--font-size-sm);
+
+        &[hidden] {
+            display: none;
+        }
+    }
+}
+
+@keyframes crudit-eip-spin {
+    to {
+        transform: rotate(360deg);
+    }
+}
+
+@media print {
+    .crudit-eip__trigger,
+    .crudit-eip__panel {
+        display: none;
+    }
+}

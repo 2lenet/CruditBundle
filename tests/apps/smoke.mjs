@@ -1080,6 +1080,153 @@ await axeOn(page, '.crudit-ui-counters', 'counters');
 await shot(page, 'workflow-counters');
 ok('workflow: counters');
 
+// ---------- Edition in place (lot 3.4.b): the pencil, the editor in a panel built when it is opened (focus in the field,
+// Escape gives the focus back, a click outside closes it), a local and a server error said in the panel with the value
+// kept, a save without a reload (the field rendered again by the server, every copy replaced, a toast, the focus back),
+// the switch that saves on a change and goes back when the server refuses, the choice and the entity asked to the
+// server when the editor is opened. app:seed: INT-01 without technician.
+const eipRow = (page, reference) => page.$$eval('.crudit-ui-table__row', (rows, reference) => '#' + rows.find((r) => r.querySelector('th[scope=row]')?.textContent.trim() === reference).id, reference);
+const eipCell = (reference, field) => `${reference} [data-2lenet--crudit-bundle--inline-edit-field-value="${field}"]`;
+
+page = await open(1440, '/intervention/');
+await page.evaluate(() => { window.notReloaded = true; });
+const eipUrl = page.url();
+let eip = await eipRow(page, 'INT-01');
+assert.equal(await text(page, `${eipCell(eip, 'technician')} .crudit-eip__trigger`), 'Edit Technician (INT-01)', 'the pencil is named');
+assert.equal(await page.$$eval('.crudit-eip__panel', (panels) => panels.length), 0, 'no editor before the pencil is used');
+await page.click(`${eipCell(eip, 'technician')} .crudit-eip__trigger`);
+await page.waitForSelector('.crudit-eip__panel:popover-open');
+assert.equal(await page.evaluate(() => document.activeElement.tagName + ':' + document.querySelector('label[for="' + document.activeElement.id + '"]')?.textContent), 'INPUT:Technician (INT-01)', 'the focus is in the field, which has its label');
+assert.equal(await attr(page, `${eipCell(eip, 'technician')} .crudit-eip__trigger`, 'aria-expanded'), 'true');
+assert.equal(page.url(), eipUrl, 'the click did not open the line');
+await shot(page, 'eip-open');
+await axeOn(page, '.crudit-eip__panel', 'edition in place, editor open');
+
+// Escape: closed, the focus back on the pencil, nothing changed
+await page.keyboard.press('Escape');
+await settle(page);
+assert.equal(await page.$$eval('.crudit-eip__panel', (panels) => panels.length), 0, 'Escape closes the editor');
+assert.equal(await page.evaluate((sel) => document.activeElement === document.querySelector(sel), `${eipCell(eip, 'technician')} .crudit-eip__trigger`), true, 'the focus is back on the pencil');
+// A click outside closes it too
+await page.click(`${eipCell(eip, 'technician')} .crudit-eip__trigger`);
+await page.waitForSelector('.crudit-eip__panel:popover-open');
+await page.click('.crudit-page-header h1, h1');
+await settle(page);
+assert.equal(await page.$$eval('.crudit-eip__panel', (panels) => panels.length), 0, 'a click outside closes the editor');
+ok('edition in place: the editor opens in a panel, Escape and a click outside close it');
+
+// The server refuses (31 characters: the validator): the panel stays open with the message, the value is the old one
+await page.click(`${eipCell(eip, 'technician')} .crudit-eip__trigger`);
+await page.waitForSelector('.crudit-eip__panel:popover-open');
+await page.keyboard.type('x'.repeat(31));
+await page.keyboard.press('Enter');
+await page.waitForFunction(() => document.querySelector('.crudit-eip__error:not([hidden])')?.textContent.trim().length > 0, {timeout: 5000});
+assert.ok((await text(page, '.crudit-eip__error')).includes('30'), 'the message of the validator');
+assert.equal(await page.evaluate(() => document.activeElement.getAttribute('aria-invalid') + ':' + document.activeElement.getAttribute('aria-describedby') === 'true:' + document.querySelector('.crudit-eip__error').id), true, 'the field is invalid and described by the message');
+assert.equal(await attr(page, '.crudit-eip__panel', 'aria-busy'), null, 'no longer busy');
+assert.ok(!(await text(page, `${eip} th[scope=row] ~ td`)).includes('xxxx'), 'the value shown is the old one');
+await axeOn(page, '.crudit-eip__panel', 'edition in place, error');
+ok('edition in place: a refusal of the server is said in the panel, the value stays');
+
+// Saved: no reload, the cell is the field rendered again, a toast, the focus back on the new pencil
+await page.keyboard.down('Control');
+await page.keyboard.press('a');
+await page.keyboard.up('Control');
+await page.keyboard.type('Zoé');
+await page.keyboard.press('Enter');
+await page.waitForFunction((cell) => document.querySelector(cell)?.textContent.includes('Zoé') && !document.querySelector('.crudit-eip__panel'), {timeout: 5000}, eipCell(eip, 'technician'));
+assert.equal(await page.evaluate(() => window.notReloaded), true, 'no reload');
+await page.waitForFunction(() => document.querySelector('#crudit-ui-toasts').textContent.includes('INT-01: Technician saved.'), {timeout: 3000});
+assert.equal(await page.evaluate((sel) => document.activeElement === document.querySelector(sel), `${eipCell(eip, 'technician')} .crudit-eip__trigger`), true, 'the focus is on the new pencil');
+// The card of the line (phones) is up to date too
+assert.equal(await page.evaluate(() => [...document.querySelectorAll('.crudit-ui-table__card [data-2lenet--crudit-bundle--inline-edit-field-value="technician"]')].some((c) => c.textContent.includes('Zoé'))), true, 'the card is up to date');
+ok('edition in place: saved without a reload, the field rendered again, a toast, the focus back');
+
+// Show: a switch that saves on a change, goes back when the server refuses; the date and the amount hold their raw value
+await page.goto(base + '/intervention/', {waitUntil: 'networkidle0'});
+const show = await page.$eval('a[href*="/show/"]', (a) => a.getAttribute('href'));
+await page.goto(base + show, {waitUntil: 'networkidle0'});
+const sw = '[data-2lenet--crudit-bundle--inline-edit-field-value="urgent"] input[role=switch]';
+assert.equal(await page.$eval(sw, (e) => e.checked), false);
+await page.click(sw);
+await page.waitForFunction((sw) => document.querySelector(sw)?.checked && !document.querySelector(sw).disabled, {timeout: 5000}, sw);
+await page.waitForFunction(() => document.querySelector('#crudit-ui-toasts').textContent.includes('Urgent saved.'), {timeout: 3000});
+await page.reload({waitUntil: 'networkidle0'});
+assert.equal(await page.$eval(sw, (e) => e.checked), true, 'the switch is saved');
+await page.setRequestInterception(true);
+const refuseEip = (request) => request.method() === 'POST' && request.url().includes('/editdata/') ? request.respond({status: 400, contentType: 'application/json', body: JSON.stringify({status: 'ko', message: 'Not allowed.'})}) : request.continue();
+page.on('request', refuseEip);
+await page.click(sw);
+await page.waitForFunction(() => document.querySelector('#crudit-ui-toasts').textContent.includes('Not allowed.'), {timeout: 3000});
+assert.equal(await page.$eval(sw, (e) => e.checked && !e.disabled), true, 'the switch is back to its state');
+assert.equal(await page.evaluate((sw) => document.activeElement === document.querySelector(sw), sw), true, 'the focus is on the switch');
+page.off('request', refuseEip);
+await page.setRequestInterception(false);
+errors.splice(0, errors.length, ...errors.filter((error) => !error.includes('400')));
+ok('edition in place: a switch saves on a change and goes back when the server refuses');
+
+// A date and an amount: the raw value in the editor, the formatted one on the page
+const field = (name) => `[data-2lenet--crudit-bundle--inline-edit-field-value="${name}"]`;
+assert.equal(await page.$eval(`${field('amount')} .crudit-eip__trigger`, (e) => e.textContent.trim()), 'Edit Amount (INT-01)');
+await page.click(`${field('plannedOn')} .crudit-eip__trigger`);
+await page.waitForSelector('.crudit-eip__panel:popover-open');
+assert.equal(await page.evaluate(() => document.activeElement.type), 'date');
+await page.evaluate(() => { document.activeElement.value = '2026-12-24'; });
+await page.click('.crudit-eip__save');
+await page.waitForFunction((sel) => /12\/24\/2026/.test(document.querySelector(sel)?.textContent) && !document.querySelector('.crudit-eip__panel'), {timeout: 5000}, field('plannedOn'));
+assert.equal(await page.$eval(field('plannedOn'), (e) => JSON.parse(e.getAttribute('data-2lenet--crudit-bundle--inline-edit-raw-value'))), '2026-12-24', 'the editor holds the raw value, the page the formatted one');
+await page.click(`${field('amount')} .crudit-eip__trigger`);
+await page.waitForSelector('.crudit-eip__panel:popover-open');
+assert.deepEqual(await page.evaluate(() => [document.activeElement.type, document.activeElement.step]), ['number', '0.01']);
+await page.evaluate(() => { document.activeElement.value = ''; });
+await page.keyboard.type('250.5');
+await page.click('.crudit-eip__save');
+await page.waitForFunction((sel) => /250/.test(document.querySelector(sel)?.textContent) && !document.querySelector('.crudit-eip__panel'), {timeout: 5000}, field('amount'));
+assert.ok((await text(page, field('amount'))).includes('€'), 'the amount is formatted by the server');
+ok('edition in place: the date and the amount hold their raw value, the page shows the formatted one');
+
+// A choice and an entity: the list with search is asked to the server when the editor is opened
+assert.equal(await page.$$eval(`${field('category')} select, ${field('category')} template, ${field('client')} template`, (e) => e.length), 0, 'no list in the cell');
+let asked = 0;
+page.on('request', (request) => request.method() === 'GET' && request.url().includes('control=') && asked++);
+await page.click(`${field('category')} .crudit-eip__trigger`);
+await page.waitForSelector('.crudit-eip__panel:popover-open input[role=combobox]');
+assert.equal(asked, 1, 'the list is asked once');
+assert.equal(await page.evaluate(() => document.activeElement.getAttribute('role')), 'combobox', 'the focus is in the list with search');
+await page.keyboard.type('Main');
+await settle(page);
+await page.keyboard.press('ArrowDown');
+await page.keyboard.press('Enter');
+await settle(page);
+await page.click('.crudit-eip__save');
+await page.waitForFunction((sel) => /Maintenance/.test(document.querySelector(sel)?.textContent) && !document.querySelector('.crudit-eip__panel'), {timeout: 5000}, field('category'));
+ok('edition in place: a choice, from the list with search');
+await page.click(`${field('client')} .crudit-eip__trigger`);
+await page.waitForSelector('.crudit-eip__panel:popover-open input[role=combobox]');
+await page.keyboard.type('Client 02');
+await page.waitForFunction(() => [...document.querySelectorAll('.crudit-eip__panel [role=option]')].length === 1 && document.querySelector('.crudit-eip__panel [role=option]').textContent.includes('Client 02'), {timeout: 5000});
+await page.keyboard.press('ArrowDown');
+await page.keyboard.press('Enter');
+await settle(page);
+await page.click('.crudit-eip__save');
+await page.waitForFunction((sel) => /Client 02/.test(document.querySelector(sel)?.textContent) && !document.querySelector('.crudit-eip__panel'), {timeout: 5000}, field('client'));
+ok('edition in place: an entity, from the autocompletion');
+await axeOn(page, 'main', 'record with editable values');
+await shot(page, 'eip-show');
+await page.close();
+
+// A phone: the panel stays in the window
+page = await open(360, '/intervention/');
+eip = await eipRow(page, 'INT-01');
+await page.click(`${eipCell(eip, 'technician')} .crudit-eip__trigger`).catch(async () => {
+    await page.click(`.crudit-ui-table__card ${eipCell('', 'technician')} .crudit-eip__trigger`);
+});
+await page.waitForSelector('.crudit-eip__panel:popover-open');
+const panelBox = await box(page, '.crudit-eip__panel');
+assert.ok(panelBox.x >= 0 && panelBox.r <= 360, 'the panel stays in the window');
+await shot(page, 'eip-phone');
+await page.close();
+
 // ---------- Values of the fields (lot 3.4.a): the amounts at the end (their column), a long text on two lines in a cell and whole in
 // its card, axe on the values of a record (its grid is lot 3.3.a), in light and in dark.
 const axeValues = async (page, label) => {
