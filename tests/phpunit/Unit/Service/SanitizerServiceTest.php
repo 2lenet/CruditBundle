@@ -66,10 +66,11 @@ class SanitizerServiceTest extends TestCase
      */
     public function testStrictConfigurationIsNotChangedByCKEditor(): void
     {
-        $sanitizer = new SanitizerService();
-        new CKEditorSanitizer();
+        $html = '<a href="https://example.com" target="_blank">link</a>';
+        self::assertStringContainsString('target', (new CKEditorSanitizer())->sanitize($html));
 
-        $link = $sanitizer->sanitize('<a href="https://example.com" target="_blank">link</a>');
+        $sanitizer = new SanitizerService();
+        $link = $sanitizer->sanitize($html);
         $image = $sanitizer->sanitize('<img src="data:image/png;base64,iVBORw0KGgo=" alt="x" />');
         $iframe = $sanitizer->sanitize('<iframe src="https://www.youtube.com/embed/abc"></iframe>');
 
