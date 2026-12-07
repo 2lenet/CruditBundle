@@ -30,6 +30,11 @@ class EditdataTest extends TestCase
     /** @var array<array{0: mixed, 1: mixed}> */
     private array $grantedChecks = [];
 
+    /**
+     * A voter refuses ROLE_ORDER_EDIT on this object.
+     */
+    private ?object $refusedSubject = null;
+
     protected function setUp(): void
     {
         $this->item = new \stdClass();
@@ -145,11 +150,39 @@ class EditdataTest extends TestCase
         self::assertSame(Response::HTTP_BAD_REQUEST, $response->getStatusCode());
     }
 
+    public function testVoterCanRefuseTheResource(): void
+    {
+        $this->refusedSubject = $this->item;
+        $this->datasource->expects(self::never())->method('fillFromData');
+
+        $response = $this->editdata([Field::new('label')->setEditInPlace(true)], ['label' => 'new label']);
+
+        self::assertSame(Response::HTTP_FORBIDDEN, $response->getStatusCode());
+        self::assertContains(['ROLE_ORDER_EDIT', $this->item], $this->grantedChecks);
+    }
+
+    public function testNoCreationWithIdZero(): void
+    {
+        $this->datasource->expects(self::never())->method('newInstance');
+        $this->datasource->expects(self::never())->method('fillFromData');
+        $this->datasource->expects(self::never())->method('save');
+
+        $response = $this->editdata([Field::new('label')->setEditInPlace(true)], ['label' => 'new label'], [], true, '0');
+
+        self::assertSame(Response::HTTP_BAD_REQUEST, $response->getStatusCode());
+    }
+
     /**
      * @param Field[] $eipFields
      * @param string[] $roles granted in addition to ROLE_ORDER_EDIT
      */
-    private function editdata(array $eipFields, mixed $data, array $roles = [], bool $strict = true): Response
+    private function editdata(
+        array $eipFields,
+        mixed $data,
+        array $roles = [],
+        bool $strict = true,
+        string $id = '1',
+    ): Response
     {
         $config = $this->createMock(CrudConfigInterface::class);
         $config->method('getName')->willReturn('ORDER');
@@ -161,6 +194,9 @@ class EditdataTest extends TestCase
         $authorizationChecker->method('isGranted')->willReturnCallback(
             function (mixed $attribute, mixed $subject = null) use ($roles): bool {
                 $this->grantedChecks[] = [$attribute, $subject];
+                if ($subject !== null && $subject === $this->refusedSubject) {
+                    return false;
+                }
 
                 return in_array($attribute, $roles, true);
             }
@@ -187,9 +223,9 @@ class EditdataTest extends TestCase
         $request = new Request(
             [],
             ['data' => json_encode($data)],
-            ['id' => '1', '_route' => 'app_crudit_order_editdata']
+            ['id' => $id, '_route' => 'app_crudit_order_editdata']
         );
 
-        return $controller->editdata('1', $request, $this->createMock(TranslatorInterface::class), $validator);
+        return $controller->editdata($id, $request, $this->createMock(TranslatorInterface::class), $validator);
     }
 }

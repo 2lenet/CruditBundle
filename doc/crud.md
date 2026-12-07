@@ -641,3 +641,45 @@ public function getSortableField(): string
 > :warning: **Drag-to-sort on a sublist is only meaningful when the position field is scoped to the parent entity — i.e. each parent owns its own ordered set of children. If the position is global across all parents, reordering from one parent's sublist would corrupt the order of the others.**
 
 Example of a correct setup: a `Section` entity has a `position` field and belongs to a `Page`. Each `Page` has its own sections in its own order. Reordering sections from one page's sublist has no effect on another page's sections.
+
+The `/sort` route accepts at most 500 ids, and each entity must pass the `ROLE_<NAME>_EDIT` check with the entity (voters).
+For a longer sortable list, override `getSortMaxIds()` in your controller:
+
+```php
+protected function getSortMaxIds(): int
+{
+    return 1000;
+}
+```
+
+## Security of the crud routes
+
+Each route of `TraitCrudController` checks the role of the crud, then the same role with the resource,
+so that a voter can refuse one object (locked status, owner, perimeter...):
+
+| Route | Role | Checked with the resource |
+|---|---|---|
+| `index`, `export` | `ROLE_<NAME>_INDEX`, `ROLE_<NAME>_EXPORT` | no |
+| `new` | `ROLE_<NAME>_NEW` | no |
+| `show`, `edit`, `delete` | `ROLE_<NAME>_SHOW`, `_EDIT`, `_DELETE` | yes |
+| `editdata` (edit in place) | `ROLE_<NAME>_EDIT` | yes |
+| `sort` (drag-to-sort) | `ROLE_<NAME>_EDIT` | yes, for each entity |
+
+The role is checked before loading the resource: without the role, the answer is a 403 whether the id exists or not.
+
+### Restricting the data a user can see
+
+`DatasourceInterface::get()` and `delete()` load the entity with `find()`: they do not go through `buildQueryBuilder()`.
+Overriding `buildQueryBuilder()` to restrict the data (reseller, customer...) only restricts the list:
+show, edit, delete, editdata and sort still reach the other rows.
+
+To restrict the data everywhere, use a [Doctrine SQL filter](https://www.doctrine-project.org/projects/doctrine-orm/en/current/reference/filters.html):
+it also applies to `find()`. Or check the object in a voter on `ROLE_<NAME>_SHOW`, `_EDIT` and `_DELETE`.
+
+### Behavior change (1.x)
+
+- Without the role, `show`, `edit` and `delete` answer a 403 even for an unknown id (before: redirection to the list with "resource not found").
+- `delete` calls `canDelete()` after the access checks.
+- `/editdata/0` (or an empty id) no longer creates an entity: it answers a 400.
+- `editdata` and `sort` call the voters with the entity.
+- `sort` refuses a body that is not a list of ids, or more than 500 ids (400).
