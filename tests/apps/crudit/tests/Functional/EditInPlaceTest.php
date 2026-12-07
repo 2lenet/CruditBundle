@@ -277,6 +277,7 @@ class EditInPlaceTest extends AppTestCase
 
     public function testAFieldOfASublistIsSavedWithItsSignedScope(): void
     {
+        $this->interventions();
         $em = $this->em();
         $bob = $em->getRepository(Client::class)->findOneBy(['name' => 'Bob']);
         $alice = $em->getRepository(Client::class)->findOneBy(['name' => 'Alice']);
@@ -301,6 +302,18 @@ class EditInPlaceTest extends AppTestCase
         self::assertResponseStatusCodeSame(403);
         $post(['email' => 'forged@example.org'], '');
         self::assertResponseStatusCodeSame(403);
+
+        // the same scope, sent for another element of the sublist or to another CRUD: refused
+        $em = $this->em();
+        $em->persist((new Client())->setName('Dan')->setEmail('dan@example.org')->setActive(false)->setReferrer($em->find(Client::class, $bob->getId())));
+        $em->flush();
+        $dan = $em->getRepository(Client::class)->findOneBy(['name' => 'Dan']);
+        foreach (['/client/editdata/' . $dan->getId(), '/intervention/editdata/' . $this->idOf('INT-1')] as $other) {
+            $this->client->request('POST', $other, ['data' => json_encode(['email' => 'moved@example.org']), '_token' => $token, '_scope' => $scope], [], ['HTTP_ACCEPT' => 'application/json']);
+            self::assertResponseStatusCodeSame(403, $other);
+        }
+        $em->clear();
+        self::assertSame('dan@example.org', $em->find(Client::class, $dan->getId())->getEmail());
 
         $post(['email' => 'new@example.org'], $scope);
         self::assertResponseIsSuccessful();

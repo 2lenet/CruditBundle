@@ -30,6 +30,9 @@ class EditInPlaceExtension
     /** The id of the CSRF token of the editors: one for all (the session keeps one token per id, not one per cell). */
     public const TOKEN_ID = 'crudit_eip';
 
+    /** How long a signed scope is good for, in seconds (the page may stay open) */
+    private const SCOPE_TTL = 43200;
+
     public function __construct(
         private AuthorizationCheckerInterface $authorizationChecker,
         private RouterInterface $router,
@@ -41,31 +44,48 @@ class EditInPlaceExtension
     }
 
     /**
-     * The scope of an editor, signed: the name of the field and its `editRole`. The cell of a sublist is declared on the
-     * parent CRUD but saved by the CRUD of the element, which does not know that field: it accepts it with this scope.
+     * The scope of an editor, signed: the path of `editdata` (the CRUD and the element), the name of the field, its
+     * `editRole` and an expiry. The cell of a sublist is declared on the parent CRUD but saved by the CRUD of the
+     * element, which does not know that field: it accepts it with this scope, for this element only.
      */
-    public function scope(string $field, ?string $role): string
+    public function scope(string $path, string $field, ?string $role): string
     {
-        $payload = rtrim(strtr(base64_encode(json_encode([$field, $role], JSON_THROW_ON_ERROR)), '+/', '-_'), '=');
+        $payload = rtrim(strtr(base64_encode(json_encode([$path, $field, $role, time() + self::SCOPE_TTL], JSON_THROW_ON_ERROR)), '+/', '-_'), '=');
 
-        return $payload . '.' . hash_hmac('sha256', $payload, $this->secret);
+        return $payload . '.' . $this->sign($payload);
     }
 
     /**
-     * @return array{role: ?string}|null the scope of this field when the signature is right, else null
+     * @param string $path the path of the request (without the base URL and the query)
+     *
+     * @return array{role: ?string}|null the scope when the signature is right, for this path and this field, and not
+     *                                   expired; else null
      */
-    public function verifyScope(string $scope, string $field): ?array
+    public function verifyScope(string $scope, string $path, string $field): ?array
     {
         [$payload, $signature] = array_pad(explode('.', $scope, 2), 2, '');
-        if (!hash_equals(hash_hmac('sha256', $payload, $this->secret), $signature)) {
+        if (!hash_equals($this->sign($payload), $signature)) {
             return null;
         }
         $data = json_decode((string) base64_decode(strtr($payload, '-_', '+/')), true);
-        if (!is_array($data) || ($data[0] ?? null) !== $field || !(is_string($data[1] ?? null) || ($data[1] ?? null) === null)) {
+        if (
+            !is_array($data)
+            || ($data[0] ?? null) !== $path
+            || ($data[1] ?? null) !== $field
+            || !(is_string($data[2] ?? null) || ($data[2] ?? null) === null)
+            || !is_int($data[3] ?? null)
+            || $data[3] < time()
+        ) {
             return null;
         }
 
-        return ['role' => $data[1]];
+        return ['role' => $data[2]];
+    }
+
+    /** A key of its own for this use, not the secret of the application itself */
+    private function sign(string $payload): string
+    {
+        return hash_hmac('sha256', $payload, hash_hmac('sha256', 'crudit_eip', $this->secret));
     }
 
     /**
@@ -99,6 +119,7 @@ class EditInPlaceExtension
             return null;
         }
         try {
+            $path = substr($this->router->generate($route, $params), strlen($this->router->getContext()->getBaseUrl()));
             $url = $this->router->generate($route, $params + ($extra['query'] ?? []));
         } catch (RouteNotFoundException) {
             return null;
@@ -111,7 +132,7 @@ class EditInPlaceExtension
             'data-' . self::CONTROLLER . '-url-value' => $url,
             'data-' . self::CONTROLLER . '-token-value' => $this->csrfTokenManager->getToken(self::TOKEN_ID)->getValue(),
             'data-' . self::CONTROLLER . '-field-value' => $field->getName(),
-            'data-' . self::CONTROLLER . '-scope-value' => $this->scope($field->getName(), is_string($role) ? $role : null),
+            'data-' . self::CONTROLLER . '-scope-value' => $this->scope($path, $field->getName(), is_string($role) ? $role : null),
             'data-' . self::CONTROLLER . '-type-value' => $type,
             'data-' . self::CONTROLLER . '-raw-value' => json_encode($raw, JSON_THROW_ON_ERROR),
             'data-' . self::CONTROLLER . '-label-value' => $label,

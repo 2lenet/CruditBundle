@@ -354,8 +354,8 @@ trait TraitCrudController
      * The field that this request edits, if the user may edit it in this element: the first definition of the list or
      * of the record that is editable in place (`setEditable()`) and that `setEditableIf()` and `editRole` allow. A field
      * that no definition of this CRUD makes editable is accepted only with the scope that the cell signed
-     * (EditInPlaceExtension::scope()): the fields of a sublist are declared on the parent CRUD, and the request goes to
-     * the CRUD of the element. Then `editRole` is the one of the signature; `setEditableIf()` was checked at the
+     * (EditInPlaceExtension::scope(), bound to the address of this element and to the field, for some hours): the fields of
+     * a sublist are declared on the parent CRUD, and the request goes to the CRUD of the element. Then `editRole` is the one of the signature; `setEditableIf()` was checked at the
      * rendering only. Else, nothing is made up from the name of the request.
      *
      * @throws AccessDeniedException
@@ -379,7 +379,7 @@ trait TraitCrudController
             throw $this->createAccessDeniedException();
         }
 
-        $scope = $eip->verifyScope((string) ($request->request->get('_scope') ?? $request->query->get('scope')), $name);
+        $scope = $eip->verifyScope((string) ($request->request->get('_scope') ?? $request->query->get('scope')), $request->getPathInfo(), $name);
         if ($scope === null || ($scope['role'] && !$this->isGranted($scope['role'], $item))) {
             throw $this->createAccessDeniedException();
         }
