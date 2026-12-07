@@ -6,6 +6,7 @@ use Lle\CruditBundle\Service\CKEditorSanitizer;
 use Lle\CruditBundle\Service\SanitizerService;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
+use phpunit\Unit\Form\Type\CKEditorTypeTest;
 
 class SanitizerServiceTest extends TestCase
 {
@@ -62,21 +63,24 @@ class SanitizerServiceTest extends TestCase
     }
 
     /**
-     * The Markdown field and |sanitize keep the strict configuration.
+     * The Markdown field and |sanitize keep the strict configuration, even after the CKEditor sanitizer ran
+     * (HTMLPurifier shares its URI scheme registry across the process).
      */
     public function testStrictConfigurationIsNotChangedByCKEditor(): void
     {
-        $html = '<a href="https://example.com" target="_blank">link</a>';
-        self::assertStringContainsString('target', (new CKEditorSanitizer())->sanitize($html));
+        $link = '<a href="https://example.com" target="_blank">link</a>';
+        $image = '<img src="' . CKEditorTypeTest::PNG . '" alt="x" />';
+        $iframe = '<iframe src="https://www.youtube.com/embed/abc"></iframe>';
+
+        $ckeditorSanitizer = new CKEditorSanitizer();
+        self::assertStringContainsString('target', $ckeditorSanitizer->sanitize($link));
+        self::assertStringContainsString('data:', $ckeditorSanitizer->sanitize($image));
+        self::assertStringContainsString('<iframe', $ckeditorSanitizer->sanitize($iframe));
 
         $sanitizer = new SanitizerService();
-        $link = $sanitizer->sanitize($html);
-        $image = $sanitizer->sanitize('<img src="data:image/png;base64,iVBORw0KGgo=" alt="x" />');
-        $iframe = $sanitizer->sanitize('<iframe src="https://www.youtube.com/embed/abc"></iframe>');
-
-        self::assertStringNotContainsString('target', $link);
-        self::assertStringNotContainsString('data:', $image);
-        self::assertStringNotContainsString('iframe', $iframe);
+        self::assertStringNotContainsString('target', $sanitizer->sanitize($link));
+        self::assertStringNotContainsString('data:', $sanitizer->sanitize($image));
+        self::assertStringNotContainsString('iframe', $sanitizer->sanitize($iframe));
     }
 
     public function testDefinitionIsCached(): void

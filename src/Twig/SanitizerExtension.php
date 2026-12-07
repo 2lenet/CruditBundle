@@ -13,10 +13,10 @@ class SanitizerExtension extends AbstractExtension
 
     private CKEditorSanitizer $ckeditorSanitizer;
 
-    public function __construct(SanitizerInterface $sanitizer, CKEditorSanitizer $ckeditorSanitizer)
+    public function __construct(SanitizerInterface $sanitizer, ?CKEditorSanitizer $ckeditorSanitizer = null)
     {
         $this->sanitizer = $sanitizer;
-        $this->ckeditorSanitizer = $ckeditorSanitizer;
+        $this->ckeditorSanitizer = $ckeditorSanitizer ?? new CKEditorSanitizer();
     }
 
     public function getFilters(): array

@@ -50,6 +50,8 @@ class SanitizerService implements SanitizerInterface
                 // HTMLPurifier warns when it cannot write its cache, and the warning becomes an exception in debug
                 $config->set('Cache.DefinitionImpl', null);
             }
+            // the URI scheme registry is a process-wide singleton: check URI.AllowedSchemes for each config
+            $config->set('URI.OverrideAllowedSchemes', false);
             $this->configure($config);
             $this->purifier = new HTMLPurifier($config);
         }
