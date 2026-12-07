@@ -5,6 +5,7 @@ namespace phpunit\Unit\Form\Type;
 use Lle\CruditBundle\Form\Type\CKEditorType;
 use Lle\CruditBundle\Service\CKEditorSanitizer;
 use PHPUnit\Framework\Attributes\DataProvider;
+use phpunit\Fixtures\Images;
 use Symfony\Component\Form\Extension\Core\Type\TextareaType;
 use Symfony\Component\Form\FormInterface;
 use Symfony\Component\Form\Test\TypeTestCase;
@@ -12,9 +13,6 @@ use Symfony\Component\OptionsResolver\OptionsResolver;
 
 class CKEditorTypeTest extends TypeTestCase
 {
-    public const PNG = 'data:image/png;base64,'
-        . 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
-
     public function testSubmittedHtmlIsSanitized(): void
     {
         $form = $this->createForm();
@@ -42,7 +40,7 @@ class CKEditorTypeTest extends TypeTestCase
     {
         yield 'alignment' => ['<p style="text-align:center;">centered</p>'];
         yield 'anchor' => ['<h2 id="part-1">Part 1</h2><p><a href="#part-1">go</a></p>'];
-        yield 'pasted image' => ['<p><img src="' . self::PNG . '" alt="pixel" /></p>'];
+        yield 'pasted image' => ['<p><img src="' . Images::PNG . '" alt="pixel" /></p>'];
         yield 'youtube' => ['<iframe src="https://www.youtube.com/embed/abc123"></iframe>'];
         yield 'vimeo' => ['<iframe src="https://player.vimeo.com/video/123"></iframe>'];
     }

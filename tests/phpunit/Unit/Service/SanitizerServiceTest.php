@@ -6,7 +6,7 @@ use Lle\CruditBundle\Service\CKEditorSanitizer;
 use Lle\CruditBundle\Service\SanitizerService;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
-use phpunit\Unit\Form\Type\CKEditorTypeTest;
+use phpunit\Fixtures\Images;
 
 class SanitizerServiceTest extends TestCase
 {
@@ -69,7 +69,7 @@ class SanitizerServiceTest extends TestCase
     public function testStrictConfigurationIsNotChangedByCKEditor(): void
     {
         $link = '<a href="https://example.com" target="_blank">link</a>';
-        $image = '<img src="' . CKEditorTypeTest::PNG . '" alt="x" />';
+        $image = '<img src="' . Images::PNG . '" alt="x" />';
         $iframe = '<iframe src="https://www.youtube.com/embed/abc"></iframe>';
 
         $ckeditorSanitizer = new CKEditorSanitizer();
