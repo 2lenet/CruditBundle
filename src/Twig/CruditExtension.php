@@ -8,7 +8,6 @@ use Lle\CruditBundle\Contracts\LayoutElementInterface;
 use Lle\CruditBundle\Menu\ActiveMenuMatcher;
 use Symfony\Component\DependencyInjection\ParameterBag\ParameterBagInterface;
 use Symfony\Component\HttpFoundation\Request;
-use Symfony\Component\Routing\Exception\MissingMandatoryParametersException;
 use Symfony\Component\Routing\Exception\RouteNotFoundException;
 use Symfony\Component\Routing\RouterInterface;
 use Symfony\Component\Workflow\Registry;
@@ -99,17 +98,19 @@ class CruditExtension extends AbstractExtension
 
     /**
      * The route `<key>` of the CRUD of an entity: app_crudit_<entity>_<key> (the name given by the generated controllers),
-     * else app_<entity>_<key> (a controller with the names of Symfony). Null when neither exists.
+     * else, for the keys the editors ask (editdata, autocomplete), app_<entity>_<key> (a controller with the names of
+     * Symfony). Null when none exists.
      */
     private function routeOfCrud(string $entity, string $key, array $params = []): ?string
     {
-        foreach (['app_crudit_', 'app_'] as $prefix) {
+        $prefixes = in_array($key, ['editdata', 'autocomplete'], true) ? ['app_crudit_', 'app_'] : ['app_crudit_'];
+        foreach ($prefixes as $prefix) {
             $route = $prefix . strtolower($entity) . '_' . $key;
             try {
                 $this->router->generate($route, $params);
 
                 return $route;
-            } catch (RouteNotFoundException | MissingMandatoryParametersException) {
+            } catch (RouteNotFoundException) {
                 // the next name
             }
         }

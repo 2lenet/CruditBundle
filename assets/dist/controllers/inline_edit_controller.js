@@ -80,6 +80,10 @@ export default class extends Controller {
             this.triggerTarget.setAttribute('aria-busy', 'true');
             markup = await this.fetchControl();
             this.opening = false;
+            // A visit of Turbo took the page away while the list was coming
+            if (!this.element.isConnected) {
+                return;
+            }
             this.triggerTarget.removeAttribute('aria-busy');
             if (markup === null) {
                 this.toast(skeleton.content.firstElementChild.dataset.failed, 'danger');

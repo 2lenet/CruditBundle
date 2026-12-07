@@ -1,6 +1,9 @@
 'use strict';
 
-import {addFlash} from './editinplace';
+// The message is a toast (CruditUiBundle), as in the edition in place
+function addFlash(message, tone = 'success') {
+    document.dispatchEvent(new CustomEvent('crudit-ui:toast', {detail: {message, tone}}));
+}
 
 window.addEventListener('load', function () {
     let tagsElement = document.querySelectorAll('.crudit-tag-input');

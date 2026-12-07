@@ -243,20 +243,18 @@ trait TraitCrudController
                 return $this->eipControl($request, $fieldResolver, $translator);
             }
 
-            // The token of the address (the editor sends it, see EditInPlaceExtension), checked before the element is loaded
-            if (!$this->isCsrfTokenValid(
-                EditInPlaceExtension::TOKEN_PREFIX . $request->getPathInfo(),
-                (string) $request->request->get('_token'),
-            )) {
+            // The token of the editors (EditInPlaceExtension gives it to the cell), checked before the element is loaded
+            $token = (string) $request->request->get('_token');
+            if (!$this->isCsrfTokenValid(EditInPlaceExtension::TOKEN_ID, $token)) {
                 return new JsonResponse([
                     "status" => "ko",
                     "message" => $translator->trans("crudit.eip.expired", [], "LleCruditBundle"),
                 ], Response::HTTP_FORBIDDEN);
             }
 
-            $data = json_decode($request->request->get("data", "{}"), true);
-
-            $item = $this->getResource($request);
+            // One field at a time: {"<field>": <value>}
+            $data = json_decode((string) $request->request->get("data", "{}"), true);
+            $item = is_array($data) && count($data) === 1 ? $this->getResource($request) : null;
 
             if (!$item) {
                 return new JsonResponse([
@@ -264,6 +262,11 @@ trait TraitCrudController
                     "message" => $translator->trans("crudit.flash.error.eip.bad_request", [], "LleCruditBundle"),
                 ], Response::HTTP_BAD_REQUEST);
             }
+
+            // The same rights as the editor that was shown: a field that is not editable in place, locked by
+            // setEditableIf() or by editRole, is not written by a hand-made request either
+            $name = (string) array_key_first($data);
+            $field = $this->eipAllowedField($name, $item, $fieldResolver, $request);
 
             $dataSource->fillFromData($item, $data, $request->query->all());
             $errors = $validator->validate($item);
@@ -288,8 +291,6 @@ trait TraitCrudController
             }
 
             // The field as the page shows it now: the one of the list or of the record, else a field of the same name
-            $name = (string) array_key_first($data);
-            $field = $this->eipField($name) ?? Field::new($name)->setEditInPlace(true);
             $label = $translator->trans($field->getLabel(), [], $this->config->getTranslationDomain());
             $entity = ActionView::labelOf($item, $id);
 
@@ -334,12 +335,8 @@ trait TraitCrudController
             ], Response::HTTP_BAD_REQUEST);
         }
 
-        $field = $this->eipField($name) ?? Field::new($name)->setEditInPlace(true);
+        $field = $this->eipAllowedField($name, $item, $fieldResolver, $request);
         $view = $fieldResolver->resolveView($field, $item, $this->config->getDatasource(), $this->config);
-        $role = $field->getOptions()['editRole'] ?? null;
-        if (!$field->getEditInPlace() || !$view->isEditable($item) || ($role && !$this->isGranted($role, $item))) {
-            throw $this->createAccessDeniedException();
-        }
 
         return new JsonResponse([
             'status' => 'ok',
@@ -352,8 +349,41 @@ trait TraitCrudController
         ]);
     }
 
-    /** The field of the list or of the record that has this name (the options of its display: choices, format…) */
-    private function eipField(string $name): ?Field
+    /**
+     * The field of the list or of the record that this request edits, if the user may edit it in this element: declared
+     * in the CRUD with setEditable(), `setEditableIf()` says yes, `editRole` is granted. A field the CRUD does not
+     * declare is refused: there is no field made up from the name of the request.
+     *
+     * @throws AccessDeniedException
+     */
+    private function eipAllowedField(string $name, object $item, FieldResolver $fieldResolver, Request $request): Field
+    {
+        $field = $this->eipField($name, $this->isRecordPage($request));
+        if ($field === null || !$field->getEditInPlace()) {
+            throw $this->createAccessDeniedException();
+        }
+        $role = $field->getOptions()['editRole'] ?? null;
+        $view = $fieldResolver->resolveView($field, $item, $this->config->getDatasource(), $this->config);
+        if (!$view->isEditable($item) || ($role && !$this->isGranted($role, $item))) {
+            throw $this->createAccessDeniedException();
+        }
+
+        return $field;
+    }
+
+    /** The editor was opened on the page of the record (the Referer is its address), not in the list */
+    private function isRecordPage(Request $request): bool
+    {
+        $path = (string) parse_url((string) $request->headers->get('Referer'), PHP_URL_PATH);
+
+        return preg_match('#/show/' . preg_quote((string) $request->attributes->get('id'), '#') . '/?$#', $path) === 1;
+    }
+
+    /**
+     * The field of the list or of the record that has this name (the options of its display: choices, format…). The
+     * record first when the editor is on its page: the two definitions may differ.
+     */
+    private function eipField(string $name, bool $record = false): ?Field
     {
         $find = function (mixed $fields) use (&$find, $name): ?Field {
             if ($fields instanceof Field) {
@@ -370,8 +400,9 @@ trait TraitCrudController
             return null;
         };
 
-        return $find($this->config->getFields(CrudConfigInterface::INDEX))
-            ?? $find($this->config->getFields(CrudConfigInterface::SHOW));
+        $views = $record ? [CrudConfigInterface::SHOW, CrudConfigInterface::INDEX] : [CrudConfigInterface::INDEX, CrudConfigInterface::SHOW];
+
+        return $find($this->config->getFields($views[0])) ?? $find($this->config->getFields($views[1]));
     }
 
     #[Route('/export')]

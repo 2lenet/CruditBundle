@@ -1598,9 +1598,13 @@ new. Enable the controller `inline-edit` of `@2lenet/crudit-bundle` in your `ass
   `@LleCrudit/field/_eip_trigger.html.twig` after the value, as `field/text.html.twig` does.
 - **The route** of the edition: `edit_route` of `setEditable()`, else `app_crudit_<entity>_editdata`, else
   `app_<entity>_editdata`. The role `ROLE_<CRUD>_EDIT` is required, and `editRole` of the field, as before.
-- **CSRF token** (new): the POST of `editdata` must carry `_token`, valid for the address of the element
-  (`crudit_eip_<path>`). `crudit_eip()` puts it in the cell and the controller sends it; a request without it, or with
-  a wrong one, gets a 403 and nothing is saved. A project that posts to `editdata` by its own script must send it.
+- **CSRF token** (new): the POST of `editdata` must carry `_token`, valid for the editors
+  (id `crudit_eip`, one for all the cells). `crudit_eip()` puts it in the cell and the controller sends it; a request without it, or with
+  a wrong one, gets a 403 and nothing is saved. The POST also checks, as the GET does, that the field is declared
+  editable in the CRUD (list or record), that `setEditableIf()` says yes and that `editRole` is granted, and it takes
+  **one field** per request: a request that writes another property gets a 403 (a 400 when `data` is not an object with
+  one key). A boolean whose value is `null` is shown as « No » by its switch and becomes true on the first click.
+  A project that posts to `editdata` by its own script must send it.
 - **CSS and JS hooks**: `crudit-eip`, `crudit-eip-value`, `crudit-eip-input`, `crudit-eip-submit`, `crudit-eip-cancel`
   and `.editable-error-block` are **removed**. The root of an editable value is `crudit-value crudit-eip`; the pencil
   `crudit-eip__trigger`; the panel `crudit-eip__panel`; a value just saved `crudit-eip--updated`. Style them with the
@@ -1620,7 +1624,7 @@ new. Enable the controller `inline-edit` of `@2lenet/crudit-bundle` in your `ass
 - New controller `saved-filters` (the saved filters, lot 3.1.f): same file, same package.
 - New controller `workflow` (the transitions of a workflow, lot 3.4.c): enable it in your `assets/controllers.json`.
 - New controller `inline-edit` (edit in place, lot 3.4.b): enable it in your `assets/controllers.json`, as the other
-  controllers of `@2lenet/crudit-bundle`. `editinplace.js` is no longer loaded (it goes with `assets/sb-admin`): see [Edit in place](#edit-in-place-lot-34b).
+  controllers of `@2lenet/crudit-bundle`. `assets/sb-admin/js/editinplace.js` is deleted (`tag.js` shows its messages as toasts): see [Edit in place](#edit-in-place-lot-34b).
 - Importing `form.js`, `filters.js` or `editinplace.js` from `vendor/` (`initTomSelect`,
   `initChoiceTomSelect`…) no longer works. A field of a form rendered by Crudit (or with the theme of CruditUiBundle)
   needs no call: the controller `combobox` connects to every list with search, also those added later (a row of a

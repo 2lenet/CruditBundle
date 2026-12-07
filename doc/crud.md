@@ -204,8 +204,9 @@ entity (one element, with autocompletion) and boolean (a switch that saves on a 
 
 - The route is `edit_route`, else `app_crudit_<entity>_editdata`, else `app_<entity>_editdata`; the role is
   `ROLE_<CRUD>_EDIT` and `editRole` (checked with the element).
-- The POST carries a CSRF token (`_token`, one per address, given to the cell by `crudit_eip()`); without a valid one,
-  403 and nothing is saved.
+- The POST carries a CSRF token (`_token`, given to the cell by `crudit_eip()`); without a valid one,
+  403 and nothing is saved. The POST checks the same rights as the editor (the field is declared editable in the list or
+  the record of the CRUD, `setEditableIf()`, `editRole`) and takes one field per request.
 - The server validates (the constraints of the entity) and answers the field rendered again; on an error the editor
   stays open with the message and the page keeps the old value.
 - The controller `inline-edit` must be enabled in `assets/controllers.json`, see `UPGRADE-2.0.md`.

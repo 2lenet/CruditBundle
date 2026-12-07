@@ -233,11 +233,46 @@ class EditInPlaceTest extends AppTestCase
     public function testAnUnknownElementIsRefused(): void
     {
         $this->interventions();
-        // No token is valid for an id that does not exist: the same 403 as for an element that does, nothing to enumerate
-        $this->client->request('POST', '/intervention/editdata/999999', ['data' => json_encode(['technician' => 'X']), '_token' => 'x'], [], ['HTTP_ACCEPT' => 'application/json']);
+        $this->post(999999, json_encode(['technician' => 'X']), 'INT-1');
 
-        self::assertResponseStatusCodeSame(403);
+        self::assertResponseStatusCodeSame(400);
         self::assertSame('ko', json_decode($this->client->getResponse()->getContent(), true)['status']);
+    }
+
+    public function testAFieldThatIsLockedOrNotDeclaredIsRefused(): void
+    {
+        $this->interventions();
+        $done = $this->idOf('INT-2');
+        $open = $this->idOf('INT-1');
+
+        // setEditableIf(): INT-2 is done, its category is locked
+        $this->post($done, json_encode(['category' => 'audit']), 'INT-1');
+        self::assertResponseStatusCodeSame(403);
+        // a property that no field declares editable, and one that does not exist
+        $this->post($open, json_encode(['status' => 'done']), 'INT-1');
+        self::assertResponseStatusCodeSame(403);
+        $this->post($open, json_encode(['nothing' => 'x']), 'INT-1');
+        self::assertResponseStatusCodeSame(403);
+        // the choices of an editor are not given for them either
+        $this->client->request('GET', '/intervention/editdata/' . $open . '?control=entity&field=status', [], [], ['HTTP_ACCEPT' => 'application/json']);
+        self::assertResponseStatusCodeSame(403);
+        $this->em()->clear();
+        self::assertSame('repair', $this->em()->find(Intervention::class, $open)->getCategory());
+        self::assertSame('to_plan', $this->em()->find(Intervention::class, $open)->getStatus());
+    }
+
+    public function testOneFieldAtATimeAndAnObject(): void
+    {
+        $this->interventions();
+        $id = $this->idOf('INT-1');
+
+        foreach (['5', 'null', '{bad', '[]', json_encode(['technician' => 'A', 'category' => 'audit'])] as $data) {
+            $this->post($id, $data, 'INT-1');
+            self::assertResponseStatusCodeSame(400, 'data: ' . $data);
+        }
+        $this->em()->clear();
+        self::assertSame('Camille', $this->em()->find(Intervention::class, $id)->getTechnician());
+        self::assertSame('repair', $this->em()->find(Intervention::class, $id)->getCategory());
     }
 
     public function testTheTokenIsInTheDataOfTheCell(): void
@@ -266,10 +301,10 @@ class EditInPlaceTest extends AppTestCase
     }
 
     /** Posts a change with the token that the cell of the list gives for this element. */
-    private function post(int $id, string $data): void
+    private function post(int $id, string $data, ?string $tokenOf = null): void
     {
         $crawler = $this->client->request('GET', '/intervention/');
-        $reference = $this->em()->find(Intervention::class, $id)->getReference();
+        $reference = $tokenOf ?? $this->em()->find(Intervention::class, $id)->getReference();
         $token = $this->cell($crawler, 'technician', $reference)->attr($this->value('token'));
         $this->client->request('POST', '/intervention/editdata/' . $id, ['data' => $data, '_token' => $token], [], ['HTTP_ACCEPT' => 'application/json']);
     }

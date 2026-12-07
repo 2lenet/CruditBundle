@@ -27,8 +27,8 @@ class EditInPlaceExtension
 {
     private const CONTROLLER = '2lenet--crudit-bundle--inline-edit';
 
-    /** Prefix of the CSRF token id: followed by the path of the address (without the base URL and the query). */
-    public const TOKEN_PREFIX = 'crudit_eip_';
+    /** The id of the CSRF token of the editors: one for all (the session keeps one token per id, not one per cell). */
+    public const TOKEN_ID = 'crudit_eip';
 
     public function __construct(
         private AuthorizationCheckerInterface $authorizationChecker,
@@ -57,6 +57,9 @@ class EditInPlaceExtension
             return null;
         }
 
+        if (!method_exists($resource, 'getId')) {
+            return null;
+        }
         $id = $resource->getId();
         $params = ['id' => $id];
         $route = $field->getOptions()['edit_route'] ?? null;
@@ -67,7 +70,6 @@ class EditInPlaceExtension
             return null;
         }
         try {
-            $path = $this->router->generate($route, $params);
             $url = $this->router->generate($route, $params + ($extra['query'] ?? []));
         } catch (RouteNotFoundException) {
             return null;
@@ -78,7 +80,7 @@ class EditInPlaceExtension
         $attr = [
             'data-controller' => self::CONTROLLER,
             'data-' . self::CONTROLLER . '-url-value' => $url,
-            'data-' . self::CONTROLLER . '-token-value' => $this->csrfTokenManager->getToken(self::TOKEN_PREFIX . substr($path, strlen($this->router->getContext()->getBaseUrl())))->getValue(),
+            'data-' . self::CONTROLLER . '-token-value' => $this->csrfTokenManager->getToken(self::TOKEN_ID)->getValue(),
             'data-' . self::CONTROLLER . '-field-value' => $field->getName(),
             'data-' . self::CONTROLLER . '-type-value' => $type,
             'data-' . self::CONTROLLER . '-raw-value' => json_encode($raw, JSON_THROW_ON_ERROR),

@@ -104,7 +104,7 @@ class FieldFormatsTest extends TestCase
         $html = $twig->render('@LleCrudit/field/' . self::TEMPLATES[$class] . '.html.twig', [
             'value' => $value,
             'options' => $resolver->resolve($options),
-            'view' => ['field' => ['editInPlace' => false, 'options' => []]],
+            'view' => ['field' => ['id' => 'amount', 'editInPlace' => false, 'options' => []]],
             'resource' => null,
         ]);
 
@@ -169,7 +169,8 @@ class FieldFormatsTest extends TestCase
         $twig->addExtension(new AttributeExtension(FormatExtension::class));
         $twig->addExtension(new AttributeExtension(FieldExtension::class));
         $twig->addRuntimeLoader(new FactoryRuntimeLoader([FormatExtension::class => static fn () => $formatExtension]));
-        // Functions of the edit in place branch, not rendered here
+        // The edit in place is not rendered here: no editor (crudit_eip() answers null), as for a value that is not editable
+        $twig->addFunction(new TwigFunction('crudit_eip', static fn (): ?array => null));
         $twig->addFunction(new TwigFunction('path', static fn (): string => ''));
         $twig->addFunction(new TwigFunction('is_granted', static fn (): bool => false));
 
