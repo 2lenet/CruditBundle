@@ -54,7 +54,7 @@ try {
     });
     // WebKit reports a fetch that a navigation cancels (the prefetch of a link that Turbo makes on hover, the page left
     // meanwhile) as an unhandled rejection of Turbo's own code: not an error of the page.
-    const cancelledFetch = (error) => /^(Load failed|.*due to access control checks)/.test(error.message) && /turbo/i.test(String(error.stack ?? ''));
+    const cancelledFetch = (error) => /^(TypeError: )?(Load failed|.*due to access control checks)/.test(error.message) && /turbo/i.test(String(error.stack ?? ''));
     page.on('pageerror', (error) => !cancelledFetch(error) && errors.push(`page error: ${error.message} (${page.url()})${error.stack ? `\n${String(error.stack).split('\n').slice(0, 4).join('\n')}` : ''}`));
     // 422: a form sent back with its errors, on purpose.
     page.on('console', (message) => message.type() === 'error' && !message.location().url?.endsWith('/favicon.ico') && !message.text().includes('status of 422') && !message.text().includes('Form responses must redirect') && errors.push(`console: ${message.text()}`));
