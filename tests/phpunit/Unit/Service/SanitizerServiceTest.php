@@ -2,6 +2,7 @@
 
 namespace phpunit\Unit\Service;
 
+use Lle\CruditBundle\Service\CKEditorSanitizer;
 use Lle\CruditBundle\Service\SanitizerService;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
@@ -14,13 +15,15 @@ class SanitizerServiceTest extends TestCase
     #[DataProvider('xssProvider')]
     public function testScriptIsRemoved(string $dirtyHtml): void
     {
-        $html = (new SanitizerService())->sanitize($dirtyHtml);
+        foreach ([new SanitizerService(), new CKEditorSanitizer()] as $sanitizer) {
+            $html = $sanitizer->sanitize($dirtyHtml);
 
-        self::assertStringNotContainsStringIgnoringCase('<script', $html);
-        self::assertStringNotContainsStringIgnoringCase('onerror', $html);
-        self::assertStringNotContainsStringIgnoringCase('onload', $html);
-        self::assertStringNotContainsStringIgnoringCase('javascript:', $html);
-        self::assertStringNotContainsStringIgnoringCase('<svg', $html);
+            self::assertStringNotContainsStringIgnoringCase('<script', $html);
+            self::assertStringNotContainsStringIgnoringCase('onerror', $html);
+            self::assertStringNotContainsStringIgnoringCase('onload', $html);
+            self::assertStringNotContainsStringIgnoringCase('javascript:', $html);
+            self::assertStringNotContainsStringIgnoringCase('<svg', $html);
+        }
     }
 
     public static function xssProvider(): iterable
@@ -30,6 +33,10 @@ class SanitizerServiceTest extends TestCase
         yield 'svg onload' => ['<svg onload="alert(1)"></svg>'];
         yield 'script with src' => ['<script src="//evil.example/x.js"></script>'];
         yield 'rebuilt script' => ['<scr<script>ipt>alert(1)</scr</script>ipt>'];
+        yield 'svg data image' => [
+            '<img src="data:image/svg+xml;base64,' . base64_encode('<svg onload="alert(1)"></svg>') . '" />',
+        ];
+        yield 'javascript iframe' => ['<iframe src="javascript:alert(1)"></iframe>'];
     }
 
     #[DataProvider('formattingProvider')]
@@ -52,5 +59,49 @@ class SanitizerServiceTest extends TestCase
         self::assertSame('0', $sanitizer->sanitize('0'));
         self::assertSame('', $sanitizer->sanitize(''));
         self::assertSame('', $sanitizer->sanitize(null));
+    }
+
+    /**
+     * The Markdown field and |sanitize keep the strict configuration.
+     */
+    public function testStrictConfigurationIsNotChangedByCKEditor(): void
+    {
+        $sanitizer = new SanitizerService();
+        new CKEditorSanitizer();
+
+        $link = $sanitizer->sanitize('<a href="https://example.com" target="_blank">link</a>');
+        $image = $sanitizer->sanitize('<img src="data:image/png;base64,iVBORw0KGgo=" alt="x" />');
+        $iframe = $sanitizer->sanitize('<iframe src="https://www.youtube.com/embed/abc"></iframe>');
+
+        self::assertStringNotContainsString('target', $link);
+        self::assertStringNotContainsString('data:', $image);
+        self::assertStringNotContainsString('iframe', $iframe);
+    }
+
+    public function testDefinitionIsCached(): void
+    {
+        $cacheDir = sys_get_temp_dir() . '/crudit-htmlpurifier-' . uniqid();
+
+        (new CKEditorSanitizer($cacheDir))->sanitize('<p>text</p>');
+
+        self::assertDirectoryExists($cacheDir);
+        self::assertNotEmpty(glob($cacheDir . '/*/*.ser'));
+        self::assertSame('<p>text</p>', (new CKEditorSanitizer($cacheDir))->sanitize('<p>text</p>'));
+
+        foreach (glob($cacheDir . '/*/*') ?: [] as $file) {
+            unlink($file);
+        }
+        array_map('rmdir', glob($cacheDir . '/*') ?: []);
+        rmdir($cacheDir);
+    }
+
+    public function testNotWritableCacheDirIsIgnored(): void
+    {
+        $file = tempnam(sys_get_temp_dir(), 'crudit');
+
+        // a file instead of a directory: the cache cannot be written
+        self::assertSame('<p>text</p>', (new SanitizerService($file . '/cache'))->sanitize('<p>text</p>'));
+
+        unlink($file);
     }
 }
