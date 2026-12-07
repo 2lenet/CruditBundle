@@ -3,7 +3,7 @@
 {% block input %}
     {% if data.items is not defined and data.value is defined and data.value != '' %}
         {% set data = data|merge({
-            items: data.value|split(',')|map((v) => entity_id_to_tomselect(v, filter.entityClass))|json_encode
+            items: entity_ids_to_tomselect(data.value, filter.entityClass)|json_encode
         }) %}
     {% endif %}
 

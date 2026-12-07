@@ -374,6 +374,14 @@ The fields are matched on the key sent by the edit in place (the field id, i.e. 
 While migrating an application, you can set `eip_strict: false` (see [Config](config.md)):
 undeclared fields are then still saved, and a warning is logged for each of them.
 
+For an association field, the submitted id is loaded with the entity manager `find()`:
+an unknown id, or an entity hidden by a Doctrine SQL filter, is refused with a 400 response.
+The entity is not checked against `buildQueryBuilder()` of its crud nor against your voters:
+restrict the entities a user can link with Doctrine SQL filters, or with a validation constraint on the field.
+
+The history brick displays the label of the entities linked in the past.
+They are read with `findOneBy()`: the Doctrine SQL filters apply, `buildQueryBuilder()` and the voters do not.
+
 ## How to auto refresh the page:
 
 It is possible to auto refresh the page for the list and/or the show using the `getListAutoRefresh`/`getShowAutoRefresh` methods.
