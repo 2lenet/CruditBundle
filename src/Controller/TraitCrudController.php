@@ -45,10 +45,9 @@ trait TraitCrudController
     #[Route('/show/{id}')]
     public function show(Request $request, $id): Response
     {
-        $this->denyAccessUnlessGranted('ROLE_' . $this->config->getName() . '_SHOW');
-
         $resource = $this->getResource($request, false);
         if (!$resource) {
+            $this->denyAccessUnlessGranted('ROLE_' . $this->config->getName() . '_SHOW');
             $this->addFlash('danger', 'crudit.flash.error.resource_not_found');
 
             return $this->redirectToRoute($this->config->getRootRoute() . "_index");
@@ -65,10 +64,9 @@ trait TraitCrudController
     #[Route('/edit/{id}')]
     public function edit(Request $request, $id): Response
     {
-        $this->denyAccessUnlessGranted('ROLE_' . $this->config->getName() . '_EDIT');
-
         $resource = $this->getResource($request, false);
         if (!$resource) {
+            $this->denyAccessUnlessGranted('ROLE_' . $this->config->getName() . '_EDIT');
             $this->addFlash('danger', 'crudit.flash.error.resource_not_found');
 
             return $this->redirectToRoute($this->config->getRootRoute() . "_index");
@@ -96,10 +94,9 @@ trait TraitCrudController
     #[Route('/delete/{id}')]
     public function delete(Request $request): Response
     {
-        $this->denyAccessUnlessGranted('ROLE_' . $this->config->getName() . '_DELETE');
-
         $resource = $this->getResource($request, false);
         if (!$resource) {
+            $this->denyAccessUnlessGranted('ROLE_' . $this->config->getName() . '_DELETE');
             $this->addFlash('danger', 'crudit.flash.error.resource_not_found');
 
             return $this->redirectToRoute($this->config->getRootRoute() . "_index");
@@ -148,7 +145,11 @@ trait TraitCrudController
     #[Route('/sort', methods: ['POST'])]
     public function sort(Request $request): JsonResponse
     {
-        $this->denyAccessUnlessGranted('ROLE_' . $this->config->getName() . '_EDIT');
+        try {
+            $this->denyAccessUnlessGranted('ROLE_' . $this->config->getName() . '_EDIT');
+        } catch (AccessDeniedException) {
+            return new JsonResponse(['status' => 'ko'], Response::HTTP_FORBIDDEN);
+        }
 
         $sortField = $this->config->getSortableField();
         if ($sortField === null) {
@@ -162,11 +163,15 @@ trait TraitCrudController
 
         // a voter can refuse to edit some of the entities: nothing is saved then
         $dataSource = $this->config->getDatasource();
-        foreach ($ids as $id) {
-            $entity = $dataSource->get($id);
-            if ($entity !== null) {
-                $this->denyAccessUnlessGranted('ROLE_' . $this->config->getName() . '_EDIT', $entity);
+        try {
+            foreach ($ids as $id) {
+                $entity = $dataSource->get($id);
+                if ($entity !== null) {
+                    $this->denyAccessUnlessGranted('ROLE_' . $this->config->getName() . '_EDIT', $entity);
+                }
             }
+        } catch (AccessDeniedException) {
+            return new JsonResponse(['status' => 'ko'], Response::HTTP_FORBIDDEN);
         }
 
         $dataSource->applySort($ids, $sortField);
@@ -407,7 +412,7 @@ trait TraitCrudController
     }
 
     /**
-     * A list of ids, at most getSortMaxIds(), each one an int or a non empty string.
+     * A list of distinct ids, at most getSortMaxIds(), each one an int or a non empty string.
      */
     private function isValidSortIds(mixed $ids): bool
     {
@@ -415,7 +420,8 @@ trait TraitCrudController
             return false;
         }
 
-        return array_all($ids, fn(mixed $id) => is_int($id) || (is_string($id) && $id !== ''));
+        return array_all($ids, fn(mixed $id) => is_int($id) || (is_string($id) && $id !== ''))
+            && count(array_unique($ids)) === count($ids);
     }
 
     private function getResource(Request $request, $allowCreate = true): ?object

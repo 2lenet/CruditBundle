@@ -13,7 +13,6 @@ use Symfony\Component\DependencyInjection\Container;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\Security\Core\Authorization\AuthorizationCheckerInterface;
-use Symfony\Component\Security\Core\Exception\AccessDeniedException;
 
 class SortTest extends TestCase
 {
@@ -67,6 +66,7 @@ class SortTest extends TestCase
         yield 'nested array' => ['[["1"], "2"]'];
         yield 'empty id' => ['["1", ""]'];
         yield 'null id' => ['["1", null]'];
+        yield 'duplicate ids' => ['["1", "1"]'];
         yield 'too many ids' => [json_encode(array_map('strval', range(1, 501)))];
     }
 
@@ -75,8 +75,10 @@ class SortTest extends TestCase
         $this->refusedSubject = $this->entities['2'];
         $this->datasource->expects(self::never())->method('applySort');
 
-        $this->expectException(AccessDeniedException::class);
-        $this->sort(json_encode(['1', '2', '3']));
+        $response = $this->sort(json_encode(['1', '2', '3']));
+
+        self::assertSame(Response::HTTP_FORBIDDEN, $response->getStatusCode());
+        self::assertSame('{"status":"ko"}', $response->getContent());
     }
 
     public function testRoleIsRequired(): void
@@ -84,8 +86,10 @@ class SortTest extends TestCase
         $this->datasource->expects(self::never())->method('get');
         $this->datasource->expects(self::never())->method('applySort');
 
-        $this->expectException(AccessDeniedException::class);
-        $this->sort(json_encode(['1']), []);
+        $response = $this->sort(json_encode(['1']), []);
+
+        self::assertSame(Response::HTTP_FORBIDDEN, $response->getStatusCode());
+        self::assertSame('{"status":"ko"}', $response->getContent());
     }
 
     /**

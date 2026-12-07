@@ -10,13 +10,19 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\DependencyInjection\Container;
+use Symfony\Component\HttpFoundation\RedirectResponse;
 use Symfony\Component\HttpFoundation\Request;
+use Symfony\Component\HttpFoundation\RequestStack;
+use Symfony\Component\HttpFoundation\Response;
+use Symfony\Component\HttpFoundation\Session\Session;
+use Symfony\Component\HttpFoundation\Session\Storage\MockArraySessionStorage;
+use Symfony\Component\Routing\Generator\UrlGeneratorInterface;
 use Symfony\Component\Security\Core\Authorization\AuthorizationCheckerInterface;
 use Symfony\Component\Security\Core\Exception\AccessDeniedException;
 
 /**
- * show, edit and delete check the role before loading the resource (the response does not tell whether the id exists),
- * then the voter on the resource.
+ * show, edit and delete check the role with the resource (a voter can grant one resource without the bare role).
+ * For an unknown id, the bare role is checked: without it, the answer is the same 403 as for a refused resource.
  */
 class ResourceAccessTest extends TestCase
 {
@@ -25,9 +31,12 @@ class ResourceAccessTest extends TestCase
     /** @var array<array{0: mixed, 1: mixed}> */
     private array $grantedChecks = [];
 
+    private Session $session;
+
     protected function setUp(): void
     {
         $this->datasource = $this->createMock(AbstractDoctrineDatasource::class);
+        $this->session = new Session(new MockArraySessionStorage());
     }
 
     public static function actionProvider(): iterable
@@ -38,23 +47,60 @@ class ResourceAccessTest extends TestCase
     }
 
     #[DataProvider('actionProvider')]
-    public function testRoleIsCheckedBeforeLoading(string $action): void
+    public function testUnknownIdWithoutRoleIsDenied(string $action, string $role): void
     {
-        $this->datasource->expects(self::never())->method('get');
+        try {
+            $this->call($action, [], null);
+            self::fail('An unknown id without the role should be denied');
+        } catch (AccessDeniedException) {
+        }
 
-        $this->expectException(AccessDeniedException::class);
-        $this->call($action, [], new \stdClass());
+        self::assertSame([[$role, null]], $this->grantedChecks);
+        self::assertSame([], $this->session->getFlashBag()->peekAll());
     }
 
     #[DataProvider('actionProvider')]
-    public function testUnknownIdWithoutRoleIsDeniedToo(string $action): void
+    public function testUnknownIdWithRoleRedirectsToTheList(string $action, string $role): void
     {
-        $this->expectException(AccessDeniedException::class);
-        $this->call($action, [], null);
+        $response = $this->call($action, [$role], null);
+
+        self::assertInstanceOf(RedirectResponse::class, $response);
+        self::assertSame('/app_crudit_order_index', $response->getTargetUrl());
+        self::assertSame(['danger' => ['crudit.flash.error.resource_not_found']], $this->session->getFlashBag()->peekAll());
+    }
+
+    /**
+     * Like the OwnUserVoter of an application: the voter grants this resource, the user has not the bare role.
+     */
+    #[DataProvider('actionProvider')]
+    public function testVoterCanGrantTheResourceWithoutTheBareRole(string $action, string $role): void
+    {
+        $item = new \stdClass();
+
+        try {
+            $this->call($action, [], $item, grantResource: true);
+        } catch (AccessDeniedException) {
+            self::fail('The voter grants the resource');
+        } catch (\Throwable) {
+            // show and edit then build the bricks, which are not available in this test
+        }
+
+        self::assertSame([[$role, $item]], $this->grantedChecks);
+    }
+
+    public function testDeleteWithTheVoterOnly(): void
+    {
+        $item = new \stdClass();
+        $this->datasource->method('getIdentifier')->willReturn('1');
+        $this->datasource->expects(self::once())->method('delete')->with('1');
+
+        $response = $this->call('delete', [], $item, grantResource: true);
+
+        self::assertInstanceOf(RedirectResponse::class, $response);
     }
 
     #[DataProvider('actionProvider')]
-    public function testVoterIsCalledOnTheResource(string $action, string $role): void
+    public function testVoterCanRefuseTheResource(string $action, string $role): void
     {
         $item = new \stdClass();
 
@@ -64,7 +110,7 @@ class ResourceAccessTest extends TestCase
         } catch (AccessDeniedException) {
         }
 
-        self::assertSame([[$role, null], [$role, $item]], $this->grantedChecks);
+        self::assertSame([[$role, $item]], $this->grantedChecks);
     }
 
     public function testCanDeleteIsNotCalledWithoutTheRight(): void
@@ -83,6 +129,7 @@ class ResourceAccessTest extends TestCase
 
         try {
             $this->call('delete', ['ROLE_ORDER_DELETE'], $item, refuseResource: true);
+            self::fail('The voter should refuse the resource');
         } catch (AccessDeniedException) {
         }
 
@@ -90,30 +137,49 @@ class ResourceAccessTest extends TestCase
     }
 
     /**
-     * @param string[] $roles
+     * @param string[] $roles bare roles of the user
      */
-    private function call(string $action, array $roles, ?object $resource, bool $refuseResource = false): void
-    {
+    private function call(
+        string $action,
+        array $roles,
+        ?object $resource,
+        bool $refuseResource = false,
+        bool $grantResource = false,
+    ): Response {
         $this->datasource->method('get')->willReturn($resource);
 
         $config = $this->createMock(CrudConfigInterface::class);
         $config->method('getName')->willReturn('ORDER');
+        $config->method('getRootRoute')->willReturn('app_crudit_order');
         $config->method('getDatasource')->willReturn($this->datasource);
 
         $authorizationChecker = $this->createMock(AuthorizationCheckerInterface::class);
         $authorizationChecker->method('isGranted')->willReturnCallback(
-            function (mixed $attribute, mixed $subject = null) use ($roles, $refuseResource): bool {
+            function (mixed $attribute, mixed $subject = null) use ($roles, $refuseResource, $grantResource): bool {
                 $this->grantedChecks[] = [$attribute, $subject];
                 if ($subject !== null && $refuseResource) {
                     return false;
+                }
+                if ($subject !== null && $grantResource) {
+                    return true;
                 }
 
                 return in_array($attribute, $roles, true);
             }
         );
 
+        $router = $this->createMock(UrlGeneratorInterface::class);
+        $router->method('generate')->willReturnCallback(fn(string $route) => '/' . $route);
+
+        $request = new Request([], [], ['id' => '1', '_route' => 'app_crudit_order_' . $action]);
+        $request->setSession($this->session);
+        $requestStack = new RequestStack();
+        $requestStack->push($request);
+
         $container = new Container();
         $container->set('security.authorization_checker', $authorizationChecker);
+        $container->set('router', $router);
+        $container->set('request_stack', $requestStack);
 
         $controller = new class ($config) extends AbstractCrudController {
             use TraitCrudController;
@@ -125,8 +191,7 @@ class ResourceAccessTest extends TestCase
         };
         $controller->setContainer($container);
 
-        $request = new Request([], [], ['id' => '1']);
-        match ($action) {
+        return match ($action) {
             'show' => $controller->show($request, '1'),
             'edit' => $controller->edit($request, '1'),
             'delete' => $controller->delete($request),
