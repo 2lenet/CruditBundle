@@ -21,12 +21,22 @@ class BrickBuilder
 
     /**
      * @param AuthorizationCheckerInterface|null $authorizationChecker without it (BrickBuilder created by hand),
-     *                                                                 no role is checked, as before 1.23
+     *                                                                 no role is checked, as before 1.23;
+     *                                                                 deprecated, required in 2.0
      */
     public function __construct(
         private readonly BrickProvider $brickProvider,
         ?AuthorizationCheckerInterface $authorizationChecker = null,
     ) {
+        if ($authorizationChecker === null) {
+            trigger_deprecation(
+                '2lenet/crudit-bundle',
+                '1.23',
+                'Creating "%s" without an authorization checker is deprecated: no brick role is checked.'
+                . ' The argument will be required in 2.0.',
+                static::class,
+            );
+        }
         $this->authorizationChecker = $authorizationChecker;
     }
 

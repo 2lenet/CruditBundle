@@ -27,6 +27,11 @@ class FormFactory extends AbstractBasicBrickFactory
 {
     use RoleGrantedTrait;
 
+    /**
+     * @param AuthorizationCheckerInterface|null $authorizationChecker without it (FormFactory created by hand),
+     *                                                                 the form role is not checked, as before 1.23;
+     *                                                                 deprecated, required in 2.0
+     */
     public function __construct(
         ResourceResolver $resourceResolver,
         RequestStack $requestStack,
@@ -37,6 +42,15 @@ class FormFactory extends AbstractBasicBrickFactory
         protected NavigationStack $navigationStack,
         ?AuthorizationCheckerInterface $authorizationChecker = null,
     ) {
+        if ($authorizationChecker === null) {
+            trigger_deprecation(
+                '2lenet/crudit-bundle',
+                '1.23',
+                'Creating "%s" without an authorization checker is deprecated: no brick role is checked.'
+                . ' The argument will be required in 2.0.',
+                static::class,
+            );
+        }
         $this->authorizationChecker = $authorizationChecker;
         parent::__construct($resourceResolver, $requestStack);
     }

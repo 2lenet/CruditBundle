@@ -8,6 +8,7 @@ use Lle\CruditBundle\Brick\TabBrick\TabConfig;
 use Lle\CruditBundle\Contracts\BrickConfigInterface;
 use Lle\CruditBundle\Contracts\CrudConfigInterface;
 use Lle\CruditBundle\Contracts\DatasourceInterface;
+use phpunit\Unit\DeprecationCaptureTrait;
 use PHPUnit\Framework\TestCase;
 
 /**
@@ -16,6 +17,7 @@ use PHPUnit\Framework\TestCase;
 class BrickBuilderTest extends TestCase
 {
     use BrickTestHelperTrait;
+    use DeprecationCaptureTrait;
 
     public function testBricksAreBuiltOnlyWhenTheirRoleIsGranted(): void
     {
@@ -88,10 +90,24 @@ class BrickBuilderTest extends TestCase
             [CrudConfigInterface::SHOW => [$refused]],
         );
 
-        self::createBrickBuilder(self::createBrickFactory($built), false)->build($crudConfig, CrudConfigInterface::SHOW);
+        $deprecations = self::captureDeprecations(function () use ($built, $crudConfig): void {
+            $builder = self::createBrickBuilder(self::createBrickFactory($built), false);
+            $builder->build($crudConfig, CrudConfigInterface::SHOW);
+            self::assertTrue($builder->isRoleGranted('ROLE_REFUSED'));
+        });
 
         self::assertSame([$refused], $built->getArrayCopy());
-        self::assertTrue(self::createBrickBuilder(self::createBrickFactory($built), false)->isRoleGranted('ROLE_REFUSED'));
+        self::assertCount(1, $deprecations);
+        self::assertStringContainsString('BrickBuilder" without an authorization checker is deprecated', $deprecations[0]);
+    }
+
+    public function testWithAuthorizationCheckerNothingIsDeprecated(): void
+    {
+        $deprecations = self::captureDeprecations(
+            fn() => self::createBrickBuilder(self::createBrickFactory(new \ArrayObject())),
+        );
+
+        self::assertSame([], $deprecations);
     }
 
     /**

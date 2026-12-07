@@ -9,6 +9,7 @@ use Lle\CruditBundle\Contracts\CrudConfigInterface;
 use Lle\CruditBundle\Contracts\DatasourceInterface;
 use Lle\CruditBundle\Resolver\ResourceResolver;
 use Lle\CruditBundle\Service\NavigationStack;
+use phpunit\Unit\DeprecationCaptureTrait;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\Form\Extension\HttpFoundation\HttpFoundationExtension;
@@ -26,6 +27,8 @@ use Symfony\Component\Validator\Validation;
  */
 class FormFactoryTest extends TestCase
 {
+    use DeprecationCaptureTrait;
+
     private \stdClass $resource;
 
     private DatasourceInterface&MockObject $datasource;
@@ -44,9 +47,12 @@ class FormFactoryTest extends TestCase
     {
         $this->datasource->expects(self::once())->method('save')->with($this->resource)->willReturn(true);
 
-        $this->buildView('ROLE_ORDER_EDIT', $this->checker(fn($subject) => $subject === $this->resource));
+        $deprecations = self::captureDeprecations(
+            fn() => $this->buildView('ROLE_ORDER_EDIT', $this->checker(fn($subject) => $subject === $this->resource)),
+        );
 
         self::assertSame([['ROLE_ORDER_EDIT', $this->resource]], $this->grantedChecks);
+        self::assertSame([], $deprecations);
     }
 
     public function testRefusedFormIsNotSaved(): void
@@ -69,7 +75,10 @@ class FormFactoryTest extends TestCase
     {
         $this->datasource->expects(self::once())->method('save')->willReturn(true);
 
-        $this->buildView('ROLE_ORDER_EDIT', null);
+        $deprecations = self::captureDeprecations(fn() => $this->buildView('ROLE_ORDER_EDIT', null));
+
+        self::assertCount(1, $deprecations);
+        self::assertStringContainsString('FormFactory" without an authorization checker is deprecated', $deprecations[0]);
     }
 
     /**

@@ -88,6 +88,11 @@ is now checked for every type of brick. Before, only the form, sublist, history 
 a show, list, links, tag or controller brick was displayed to every user who could see the tab.
 Grant these roles to the users who must keep seeing these bricks.
 
+A form brick inside a tab is checked with the resource only (`isGranted($role, $resource)`):
+a voter can grant it to a user who does not have the bare role (e.g. editing their own record).
+A form brick placed directly in the page (outside a `TabConfig`) also requires the bare role, without subject,
+like every top-level brick: a voter granting only on the resource is not enough.
+
 ## How to display the tab under certain conditions
 
 You can add conditions to the tab, using the resource or not, in order to decide whether to display the tab based on the data or the request.
