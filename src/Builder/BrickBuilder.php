@@ -4,30 +4,39 @@ declare(strict_types=1);
 
 namespace Lle\CruditBundle\Builder;
 
+use Lle\CruditBundle\Brick\FormBrick\FormConfig;
 use Lle\CruditBundle\Brick\TabBrick\TabConfig;
 use Lle\CruditBundle\Contracts\BrickConfigInterface;
 use Lle\CruditBundle\Contracts\CrudConfigInterface;
 use Lle\CruditBundle\Dto\BrickView;
 use Lle\CruditBundle\Exception\UnsupportedBrickConfigurationException;
 use Lle\CruditBundle\Provider\BrickProvider;
+use Lle\CruditBundle\Security\RoleGrantedTrait;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\Security\Core\Authorization\AuthorizationCheckerInterface;
 
 class BrickBuilder
 {
-    private BrickProvider $brickProvider;
+    use RoleGrantedTrait;
 
+    /**
+     * @param AuthorizationCheckerInterface|null $authorizationChecker without it (BrickBuilder created by hand),
+     *                                                                 no role is checked, as before 1.23
+     */
     public function __construct(
-        BrickProvider $brickProvider,
-        private readonly AuthorizationCheckerInterface $authorizationChecker,
+        private readonly BrickProvider $brickProvider,
+        ?AuthorizationCheckerInterface $authorizationChecker = null,
     ) {
-        $this->brickProvider = $brickProvider;
+        $this->authorizationChecker = $authorizationChecker;
     }
 
-
-    public function isRoleGranted(?string $role): bool
+    /**
+     * Role of a brick inside another one (tab...). The role of a form brick is checked by FormFactory
+     * with the resource, like its template: a voter may only grant it for this resource.
+     */
+    public function isChildRoleGranted(BrickConfigInterface $brickConfig): bool
     {
-        return $role === null || $role === '' || $this->authorizationChecker->isGranted($role);
+        return get_class($brickConfig) === FormConfig::class || $this->isRoleGranted($brickConfig->getRole());
     }
 
     private function init(
@@ -114,7 +123,7 @@ class BrickBuilder
 
         $children = [];
         foreach ($bricks as $brick) {
-            if ($this->isRoleGranted($brick->getRole())) {
+            if ($this->isChildRoleGranted($brick)) {
                 $children = array_merge($children, [$brick], $this->getGrantedChildren($brick));
             }
         }

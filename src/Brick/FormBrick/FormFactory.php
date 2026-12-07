@@ -12,6 +12,7 @@ use Lle\CruditBundle\Contracts\BrickConfigInterface;
 use Lle\CruditBundle\Dto\BrickView;
 use Lle\CruditBundle\Exception\CruditException;
 use Lle\CruditBundle\Resolver\ResourceResolver;
+use Lle\CruditBundle\Security\RoleGrantedTrait;
 use Lle\CruditBundle\Service\NavigationStack;
 use Symfony\Component\Form\Extension\Core\Type\FormType;
 use Symfony\Component\Form\FormFactoryInterface;
@@ -20,9 +21,12 @@ use Symfony\Component\Form\FormTypeInterface;
 use Symfony\Component\HttpFoundation\RequestStack;
 use Symfony\Component\PropertyAccess\PropertyAccessorInterface;
 use Symfony\Component\Routing\Generator\UrlGeneratorInterface;
+use Symfony\Component\Security\Core\Authorization\AuthorizationCheckerInterface;
 
 class FormFactory extends AbstractBasicBrickFactory
 {
+    use RoleGrantedTrait;
+
     public function __construct(
         ResourceResolver $resourceResolver,
         RequestStack $requestStack,
@@ -31,7 +35,9 @@ class FormFactory extends AbstractBasicBrickFactory
         protected UrlGeneratorInterface $urlGenerator,
         protected PropertyAccessorInterface $propertyAccessor,
         protected NavigationStack $navigationStack,
+        ?AuthorizationCheckerInterface $authorizationChecker = null,
     ) {
+        $this->authorizationChecker = $authorizationChecker;
         parent::__construct($resourceResolver, $requestStack);
     }
 
@@ -46,7 +52,11 @@ class FormFactory extends AbstractBasicBrickFactory
         $resource = $this->getResource($brickConfigurator);
 
         $form = $this->generateForm($brickConfigurator, $resource);
-        $this->bindRequest($form, $brickConfigurator, $resource);
+        // checked with the resource, like the template of the form brick: a voter may only grant it for this resource;
+        // a refused form is not handled nor saved (its template does not display it either)
+        if ($this->isRoleGranted($brickConfigurator->getRole(), $resource)) {
+            $this->bindRequest($form, $brickConfigurator, $resource);
+        }
         /** @var FormConfig $brickConfigurator */
         $view = new BrickView($brickConfigurator);
         $view

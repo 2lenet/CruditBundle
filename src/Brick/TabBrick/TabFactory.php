@@ -42,7 +42,7 @@ class TabFactory extends AbstractBasicBrickFactory
                     $tabs[$k] = new TabView($tab->getLabel());
                     $tabs[$k]->setRole($tab->getRole());
                     foreach ($tab->getBricks() as $brickConfig) {
-                        if (!$this->brickBuilder->isRoleGranted($brickConfig->getRole())) {
+                        if (!$this->brickBuilder->isChildRoleGranted($brickConfig)) {
                             continue;
                         }
                         $tabs[$k]->add(
