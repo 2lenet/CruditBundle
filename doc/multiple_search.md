@@ -10,11 +10,26 @@ You need to create a template `_search.html.twig` for example, in `templates/lay
 
 - In this array you can add all of the urls you want to have in your multiple search.
 - For each url you need to define an entity, a title and a destUrl.
-- You can too add a limit to determine how many results you want to see (default: 10).
+- You can too add a limit to determine how many results you want to see (default: 20, at most 100).
 
 > :warning: if you don't want to use the default url for entity you can define yours with th url option
 
-![img_1.png](img/multiple_search_array.png)
+**Access:** each result leads to the show page of the entity, so the multiple search only keeps the entities whose show page the user can open:
+
+- by default, the user must have `ROLE_<ENTITY>_SHOW` (`entity` in upper case, e.g. `ROLE_CLIENT_SHOW`);
+- when the name of the CRUD is not the entity, set the role with the `role` option: `{ entity: "invoice", role: "ROLE_FACTURE_SHOW", ... }`;
+- the other entities are removed server side, and the search bar is not displayed when none is left.
+
+Without `url`, the multiple search calls the `autocomplete` route of the entity (see [access to the autocomplete route](crud.md#access-to-the-autocomplete-route)).
+If you define your own route with `url`, check the access in its action (for example `$this->denyAccessUnlessGranted('ROLE_<NAME>_SHOW')`) and cap its `limit`:
+hiding the entity in the bar does not protect the route.
+
+> :warning: The filtering is done by the template of the bundle. If your project copies its HTML instead of including it, include it as shown below.
+
+#### Behavior change
+
+- A user who has `ROLE_<ENTITY>_INDEX` but not `ROLE_<ENTITY>_SHOW` no longer sees this entity in the multiple search.
+- The search bar is hidden for the users who cannot open the show page of any of its entities.
 
 **3. Add an include**
 

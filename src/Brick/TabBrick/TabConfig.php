@@ -70,6 +70,10 @@ class TabConfig extends AbstractBrickConfig
         return $this;
     }
 
+    /**
+     * Every brick of every tab, whatever the role of the tab: used to compute the brick ids.
+     * Do not use it to decide what to build or display, BrickBuilder checks the roles of the tabs and bricks.
+     */
     public function getChildren(): array
     {
         $brickConfigs = [];

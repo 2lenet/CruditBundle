@@ -6,6 +6,7 @@ use Lle\CruditBundle\Contracts\CrudConfigInterface;
 use Lle\CruditBundle\Controller\AbstractCrudController;
 use Lle\CruditBundle\Controller\TraitCrudController;
 use Lle\CruditBundle\Datasource\AbstractDoctrineDatasource;
+use Lle\CruditBundle\Service\NavigationStack;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\DependencyInjection\Container;
@@ -18,6 +19,8 @@ use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 use Symfony\Component\Routing\Generator\UrlGeneratorInterface;
 use Symfony\Component\Security\Core\Authorization\AuthorizationCheckerInterface;
 use Symfony\Component\Security\Core\Exception\AccessDeniedException;
+use Symfony\Component\Security\Csrf\CsrfToken;
+use Symfony\Component\Security\Csrf\CsrfTokenManagerInterface;
 use Symfony\Component\Workflow\Definition;
 use Symfony\Component\Workflow\Registry;
 use Symfony\Component\Workflow\SupportStrategy\InstanceOfSupportStrategy;
@@ -41,6 +44,9 @@ class WorkflowTransitionTest extends TestCase
 
     /** A voter refuses the transitions on $this->item */
     private bool $refusedOnItem = false;
+
+    /** CSRF token sent with the request, "valid" is the only valid one */
+    private ?string $csrfToken = 'valid';
 
     protected function setUp(): void
     {
@@ -89,6 +95,44 @@ class WorkflowTransitionTest extends TestCase
         $this->expectException(AccessDeniedException::class);
 
         $this->transition(['name' => 'order', 'transition' => 'to-validate'], ['ROLE_ORDER_WF_TO_VALIDATE']);
+    }
+
+    public function testWrongCsrfTokenRedirectsWithAMessage(): void
+    {
+        $this->csrfToken = 'wrong';
+        $this->orderWorkflow->method('can')->willReturn(true);
+        $this->orderWorkflow->expects(self::never())->method('apply');
+        $this->datasource->expects(self::never())->method('get');
+        $this->datasource->expects(self::never())->method('save');
+
+        $response = $this->transition(['name' => 'order', 'transition' => 'to-validate'], ['ROLE_ORDER_WF_TO_VALIDATE']);
+
+        self::assertSame('/order', $response->getTargetUrl());
+        self::assertSame(['crudit.flash.error.csrf'], $this->session->getFlashBag()->get('danger'));
+    }
+
+    public function testWrongCsrfTokenRedirectsToThePreviousPage(): void
+    {
+        $this->csrfToken = 'wrong';
+        $this->session->set(NavigationStack::SESSION_KEY, json_encode(['/order', '/order/show/1']));
+        $this->orderWorkflow->expects(self::never())->method('apply');
+
+        $response = $this->transition(['name' => 'order', 'transition' => 'to-validate'], ['ROLE_ORDER_WF_TO_VALIDATE']);
+
+        self::assertSame('/order/show/1', $response->getTargetUrl());
+        self::assertSame(['crudit.flash.error.csrf'], $this->session->getFlashBag()->get('danger'));
+    }
+
+    public function testMissingCsrfTokenRedirectsWithAMessage(): void
+    {
+        $this->csrfToken = null;
+        $this->orderWorkflow->expects(self::never())->method('apply');
+        $this->datasource->expects(self::never())->method('save');
+
+        $response = $this->transition(['name' => 'order', 'transition' => 'to-validate'], ['ROLE_ORDER_WF_TO_VALIDATE']);
+
+        self::assertSame('/order', $response->getTargetUrl());
+        self::assertSame(['crudit.flash.error.csrf'], $this->session->getFlashBag()->get('danger'));
     }
 
     public function testRoleOfAnotherWorkflowIsRefused(): void
@@ -195,7 +239,8 @@ class WorkflowTransitionTest extends TestCase
         $router = $this->createMock(UrlGeneratorInterface::class);
         $router->method('generate')->willReturnMap([['app_crudit_order_index', [], UrlGeneratorInterface::ABSOLUTE_PATH, '/order']]);
 
-        $request = new Request($query, [], ['id' => $id]);
+        $request = new Request($query, $this->csrfToken === null ? [] : ['_token' => $this->csrfToken], ['id' => $id]);
+        $request->setMethod('POST');
         $request->setSession($this->session);
         $requestStack = new RequestStack();
         $requestStack->push($request);
@@ -204,6 +249,7 @@ class WorkflowTransitionTest extends TestCase
         $container->set('security.authorization_checker', $authorizationChecker);
         $container->set('router', $router);
         $container->set('request_stack', $requestStack);
+        $container->set('security.csrf.token_manager', $this->csrfTokenManager());
 
         $registry = new Registry();
         $registry->addWorkflow($this->orderWorkflow, new InstanceOfSupportStrategy(\stdClass::class));
@@ -223,5 +269,15 @@ class WorkflowTransitionTest extends TestCase
         self::assertInstanceOf(RedirectResponse::class, $response);
 
         return $response;
+    }
+
+    private function csrfTokenManager(): CsrfTokenManagerInterface
+    {
+        $manager = $this->createMock(CsrfTokenManagerInterface::class);
+        $manager->method('isTokenValid')->willReturnCallback(
+            fn(CsrfToken $token): bool => $token->getId() === 'crudit' && $token->getValue() === 'valid'
+        );
+
+        return $manager;
     }
 }

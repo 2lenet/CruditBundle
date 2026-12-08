@@ -109,6 +109,7 @@ crudit:
             delete: "Impossible de supprimer cet objet."
             resource_not_found: "La ressource n'a pas été trouvée."
             workflow_transition: "Cette transition n'est pas possible."
+            csrf: "La page a expiré, l'action n'a pas été faite. Réessayez."
 
     error:
         generic:

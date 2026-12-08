@@ -19,6 +19,8 @@ use Symfony\Component\HttpFoundation\Session\Storage\MockArraySessionStorage;
 use Symfony\Component\Routing\Generator\UrlGeneratorInterface;
 use Symfony\Component\Security\Core\Authorization\AuthorizationCheckerInterface;
 use Symfony\Component\Security\Core\Exception\AccessDeniedException;
+use Symfony\Component\Security\Csrf\CsrfToken;
+use Symfony\Component\Security\Csrf\CsrfTokenManagerInterface;
 
 /**
  * show, edit and delete check the role with the resource (a voter can grant one resource without the bare role).
@@ -171,15 +173,22 @@ class ResourceAccessTest extends TestCase
         $router = $this->createMock(UrlGeneratorInterface::class);
         $router->method('generate')->willReturnCallback(fn(string $route) => '/' . $route);
 
-        $request = new Request([], [], ['id' => '1', '_route' => 'app_crudit_order_' . $action]);
+        // delete needs the CSRF token (POST)
+        $request = new Request([], ['_token' => 'valid'], ['id' => '1', '_route' => 'app_crudit_order_' . $action]);
         $request->setSession($this->session);
         $requestStack = new RequestStack();
         $requestStack->push($request);
+
+        $csrfTokenManager = $this->createMock(CsrfTokenManagerInterface::class);
+        $csrfTokenManager->method('isTokenValid')->willReturnCallback(
+            fn(CsrfToken $token): bool => $token->getId() === 'crudit' && $token->getValue() === 'valid'
+        );
 
         $container = new Container();
         $container->set('security.authorization_checker', $authorizationChecker);
         $container->set('router', $router);
         $container->set('request_stack', $requestStack);
+        $container->set('security.csrf.token_manager', $csrfTokenManager);
 
         $controller = new class ($config) extends AbstractCrudController {
             use TraitCrudController;

@@ -13,6 +13,8 @@ use Symfony\Component\DependencyInjection\Container;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\Security\Core\Authorization\AuthorizationCheckerInterface;
+use Symfony\Component\Security\Csrf\CsrfToken;
+use Symfony\Component\Security\Csrf\CsrfTokenManagerInterface;
 
 class SortTest extends TestCase
 {
@@ -92,10 +94,21 @@ class SortTest extends TestCase
         self::assertSame('{"status":"ko"}', $response->getContent());
     }
 
+    public function testWrongCsrfTokenIsRefused(): void
+    {
+        $this->datasource->expects(self::never())->method('get');
+        $this->datasource->expects(self::never())->method('applySort');
+
+        $response = $this->sort(json_encode(['1', '2']), csrfToken: 'wrong');
+
+        self::assertSame(Response::HTTP_FORBIDDEN, $response->getStatusCode());
+        self::assertSame('{"status":"ko"}', $response->getContent());
+    }
+
     /**
      * @param string[] $roles
      */
-    private function sort(string $body, array $roles = ['ROLE_ORDER_EDIT']): Response
+    private function sort(string $body, array $roles = ['ROLE_ORDER_EDIT'], string $csrfToken = 'valid'): Response
     {
         $config = $this->createMock(CrudConfigInterface::class);
         $config->method('getName')->willReturn('ORDER');
@@ -113,8 +126,14 @@ class SortTest extends TestCase
             }
         );
 
+        $csrfTokenManager = $this->createMock(CsrfTokenManagerInterface::class);
+        $csrfTokenManager->method('isTokenValid')->willReturnCallback(
+            fn(CsrfToken $token): bool => $token->getId() === 'crudit' && $token->getValue() === 'valid'
+        );
+
         $container = new Container();
         $container->set('security.authorization_checker', $authorizationChecker);
+        $container->set('security.csrf.token_manager', $csrfTokenManager);
 
         $controller = new class ($config) extends AbstractCrudController {
             use TraitCrudController;
@@ -126,6 +145,9 @@ class SortTest extends TestCase
         };
         $controller->setContainer($container);
 
-        return $controller->sort(new Request([], [], [], [], [], [], $body));
+        $request = new Request([], [], [], [], [], ['HTTP_X_CSRF_TOKEN' => $csrfToken], $body);
+        $request->setMethod('POST');
+
+        return $controller->sort($request);
     }
 }
