@@ -62,6 +62,7 @@ crudit:
         reset: "Reset"
         operator:
             contains: "Contains"
+            doesnotcontain: "Does not contain"
             startswith: "Starts with"
             endswith: "Ends with"
             isnull: "Is empty"
@@ -104,6 +105,8 @@ crudit:
                 bad_request: "You are trying to edit a non-existing value."
             delete: "Impossible to delete this object."
             resource_not_found: "The resource has not been found."
+            workflow_transition: "This transition is not allowed."
+            csrf: "The page has expired, the action was not done. Please try again."
 
     error:
         generic:

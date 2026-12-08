@@ -4,21 +4,49 @@ declare(strict_types=1);
 
 namespace Lle\CruditBundle\Builder;
 
+use Lle\CruditBundle\Brick\FormBrick\FormConfig;
+use Lle\CruditBundle\Brick\TabBrick\TabConfig;
 use Lle\CruditBundle\Contracts\BrickConfigInterface;
 use Lle\CruditBundle\Contracts\CrudConfigInterface;
 use Lle\CruditBundle\Dto\BrickView;
 use Lle\CruditBundle\Exception\UnsupportedBrickConfigurationException;
 use Lle\CruditBundle\Provider\BrickProvider;
+use Lle\CruditBundle\Security\RoleGrantedTrait;
 use Symfony\Component\HttpFoundation\Request;
+use Symfony\Component\Security\Core\Authorization\AuthorizationCheckerInterface;
 
 class BrickBuilder
 {
-    private BrickProvider $brickProvider;
+    use RoleGrantedTrait;
 
+    /**
+     * @param AuthorizationCheckerInterface|null $authorizationChecker without it (BrickBuilder created by hand),
+     *                                                                 no role is checked, as before 1.23;
+     *                                                                 deprecated, required in 2.0
+     */
     public function __construct(
-        BrickProvider $brickProvider,
+        private readonly BrickProvider $brickProvider,
+        ?AuthorizationCheckerInterface $authorizationChecker = null,
     ) {
-        $this->brickProvider = $brickProvider;
+        if ($authorizationChecker === null) {
+            trigger_deprecation(
+                '2lenet/crudit-bundle',
+                '1.23',
+                'Creating "%s" without an authorization checker is deprecated: no brick role is checked.'
+                . ' The argument will be required in 2.0.',
+                static::class,
+            );
+        }
+        $this->authorizationChecker = $authorizationChecker;
+    }
+
+    /**
+     * Role of a brick inside another one (tab...). The role of a form brick is checked by FormFactory
+     * with the resource, like its template: a voter may only grant it for this resource.
+     */
+    public function isChildRoleGranted(BrickConfigInterface $brickConfig): bool
+    {
+        return get_class($brickConfig) === FormConfig::class || $this->isRoleGranted($brickConfig->getRole());
     }
 
     private function init(
@@ -40,7 +68,9 @@ class BrickBuilder
         $bricks = [];
         foreach ($crudConfig->getBrickConfigs()[$pageKey] as $k => $brickConfig) {
             $this->init($crudConfig, $pageKey, $k, $brickConfig);
-            $bricks[] = $this->buildBrick($crudConfig, $pageKey, $brickConfig);
+            if ($this->isRoleGranted($brickConfig->getRole())) {
+                $bricks[] = $this->buildBrick($crudConfig, $pageKey, $brickConfig);
+            }
         }
 
         return $bricks;
@@ -65,17 +95,50 @@ class BrickBuilder
             foreach ($page as $k => $brickConfig) {
                 $this->init($crudConfig, $pageKey, $k, $brickConfig);
                 if ($brickConfig->getId() === $id) {
-                    return $this->buildBrick($crudConfig, $pageKey, $brickConfig);
+                    return $this->isRoleGranted($brickConfig->getRole())
+                        ? $this->buildBrick($crudConfig, $pageKey, $brickConfig)
+                        : null;
                 }
                 foreach ($brickConfig->getChildren() as $brickChild) {
                     if ($brickChild->getId() === $id) {
-                        return $this->buildBrick($crudConfig, $pageKey, $brickChild);
+                        $granted = $this->isRoleGranted($brickConfig->getRole())
+                            && in_array($brickChild, $this->getGrantedChildren($brickConfig), true);
+
+                        return $granted ? $this->buildBrick($crudConfig, $pageKey, $brickChild) : null;
                     }
                 }
             }
         }
 
         return null;
+    }
+
+    /**
+     * Children of a brick the user may see: the role of each tab and of each brick on the way is checked.
+     *
+     * @return BrickConfigInterface[]
+     */
+    private function getGrantedChildren(BrickConfigInterface $brickConfig): array
+    {
+        if ($brickConfig instanceof TabConfig) {
+            $bricks = [];
+            foreach ($brickConfig->getTabs() as $tab) {
+                if ($this->isRoleGranted($tab->getRole())) {
+                    $bricks = array_merge($bricks, $tab->getBricks());
+                }
+            }
+        } else {
+            $bricks = $brickConfig->getChildren();
+        }
+
+        $children = [];
+        foreach ($bricks as $brick) {
+            if ($this->isChildRoleGranted($brick)) {
+                $children = array_merge($children, [$brick], $this->getGrantedChildren($brick));
+            }
+        }
+
+        return $children;
     }
 
     public function bindRequest(Request $request): void

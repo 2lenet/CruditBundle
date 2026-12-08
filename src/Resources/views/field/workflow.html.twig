@@ -6,7 +6,7 @@
 
 {# Filter by user role #}
 {% if view.config %}
-    {% set transitions = transitions | filter(t => is_granted('ROLE_' ~ (workflow_name|upper) ~ '_WF_' ~ (t.name | upper | replace({'-': '_'})))) %}
+    {% set transitions = transitions | filter(t => is_granted('ROLE_' ~ (workflow_name|upper) ~ '_WF_' ~ (t.name | upper | replace({'-': '_'})), resource)) %}
 {% endif %}
 
 {% if transitions is not empty %}
@@ -45,16 +45,22 @@
                         <button class="btn btn-secondary" data-bs-dismiss="modal">
                             {{ 'crudit.modal.cancel' | trans({}, 'LleCruditBundle') }}
                         </button>
-                        <a
-                            href="{{ view.config ? path(view.config.rootRoute ~ '_workflowtransition', {
+                        {% if view.config %}
+                            <form method="post" class="d-inline" action="{{ path(view.config.rootRoute ~ '_workflowtransition', {
                                 id : resource.id,
                                 transition: transition.name,
-                                field: view.field.name,
                                 name: workflow_name,
-                            }) : '#' }}"
-                            class="btn btn-primary">
-                            {{ 'crudit.modal.transition.action'|trans({}, 'LleCruditBundle') }}
-                        </a>
+                            }) }}">
+                                <input type="hidden" name="_token" value="{{ csrf_token('crudit') }}">
+                                <button type="submit" class="btn btn-primary">
+                                    {{ 'crudit.modal.transition.action'|trans({}, 'LleCruditBundle') }}
+                                </button>
+                            </form>
+                        {% else %}
+                            <a href="#" class="btn btn-primary">
+                                {{ 'crudit.modal.transition.action'|trans({}, 'LleCruditBundle') }}
+                            </a>
+                        {% endif %}
                     </div>
                 </div>
             </div>

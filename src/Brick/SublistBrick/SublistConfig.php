@@ -8,6 +8,7 @@ use Lle\CruditBundle\Brick\AbstractBrickConfig;
 use Lle\CruditBundle\Contracts\CrudConfigInterface;
 use Lle\CruditBundle\Contracts\DatasourceInterface;
 use Lle\CruditBundle\Datasource\DatasourceParams;
+use Lle\CruditBundle\Datasource\SortProperty;
 use Lle\CruditBundle\Dto\Action\ItemAction;
 use Lle\CruditBundle\Dto\Field\Field;
 use Symfony\Component\HttpFoundation\Request;
@@ -62,7 +63,11 @@ class SublistConfig extends AbstractBrickConfig
         $sessionKey = $this->crudConfig->getDatasourceParamsKey()
             . "_sublist_" . $this->subCrudConfig->getName() . $request->attributes->get("id");
 
-        $subDatasourceParams = $this->subCrudConfig->getDatasourceParams($request, $sessionKey);
+        $subDatasourceParams = $this->subCrudConfig->getDatasourceParams(
+            $request,
+            $sessionKey,
+            SortProperty::sortablePropertiesOf($this->getFields(), $this->subCrudConfig->getSortableField()),
+        );
 
         if ($this->getDatasourceParams()) {
             $subDatasourceParams->setNonDefaultValuesOnSubDatasourceParams($this->getDatasourceParams());

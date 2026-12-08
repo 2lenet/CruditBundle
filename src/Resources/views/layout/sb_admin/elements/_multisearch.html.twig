@@ -1,3 +1,7 @@
+{# Only the entities whose show page the user can open: role option, or ROLE_<ENTITY>_SHOW.
+   filter keeps the keys: merging into [] renumbers them, so that json_encode gives a list and not an object. #}
+{% set urls = []|merge(urls|filter(url => is_granted(url.role ?? ('ROLE_' ~ url.entity|upper ~ '_SHOW')))) %}
+{% if urls is not empty %}
 <li class="nav-item dropdown no-arrow topbar-multiseach">
     <div class="form-floating multisearch">
         <input
@@ -11,3 +15,4 @@
         />
     </div>
 </li>
+{% endif %}
