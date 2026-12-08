@@ -90,9 +90,13 @@ trait TraitCrudController
         return $this->getBrickResponseCollector()->handle($request, $response);
     }
 
-    #[Route('/delete/{id}')]
+    #[Route('/delete/{id}', methods: ['POST'])]
     public function delete(Request $request): Response
     {
+        if (!$this->isCsrfValid($request)) {
+            return $this->redirectInvalidCsrf($request);
+        }
+
         $resource = $this->getResource($request, false);
         if (!$resource) {
             $this->addFlash('danger', 'crudit.flash.error.resource_not_found');
@@ -142,6 +146,7 @@ trait TraitCrudController
     #[Route('/sort', methods: ['POST'])]
     public function sort(Request $request): JsonResponse
     {
+        $this->denyAccessUnlessCsrfValid($request);
         $this->denyAccessUnlessGranted('ROLE_' . $this->config->getName() . '_EDIT');
 
         $sortField = $this->config->getSortableField();
@@ -201,10 +206,11 @@ trait TraitCrudController
         );
     }
 
-    #[Route('/editdata/{id}')]
+    #[Route('/editdata/{id}', methods: ['POST'])]
     public function editdata(string $id, Request $request, TranslatorInterface $translator, ValidatorInterface $validator): Response
     {
         try {
+            $this->denyAccessUnlessCsrfValid($request);
             $this->denyAccessUnlessGranted('ROLE_' . $this->config->getName() . '_EDIT');
 
             $dataSource = $this->config->getDatasource();
@@ -339,9 +345,13 @@ trait TraitCrudController
         return $response;
     }
 
-    #[Route('/workflow/{id}')]
+    #[Route('/workflow/{id}', methods: ['POST'])]
     public function workflowTransition(Request $request, Registry $wfRegistry, $id): Response
     {
+        if (!$this->isCsrfValid($request)) {
+            return $this->redirectInvalidCsrf($request);
+        }
+
         $transition = $request->query->getString("transition");
         $workflowName = $request->query->getString("name");
         if ($transition === '' || $workflowName === '') {
@@ -385,6 +395,37 @@ trait TraitCrudController
         }
 
         return $this->redirectToReferrer($request);
+    }
+
+    /**
+     * Checks the "crudit" CSRF token, sent in the "_token" field of a form or in the "X-CSRF-Token" header.
+     * Protected so that a project which overrides a route (delete...) can call it.
+     */
+    protected function denyAccessUnlessCsrfValid(Request $request): void
+    {
+        if (!$this->isCsrfValid($request)) {
+            // AccessDeniedException (403), not InvalidCsrfTokenException: that one is an AuthenticationException,
+            // which the firewall turns into a redirection to the login page
+            throw new AccessDeniedException('Invalid CSRF token.');
+        }
+    }
+
+    private function isCsrfValid(Request $request): bool
+    {
+        $token = $request->request->get('_token') ?? $request->headers->get('X-CSRF-Token');
+
+        return is_string($token) && $this->isCsrfTokenValid('crudit', $token);
+    }
+
+    /**
+     * Page routes (delete, workflow): an expired token (tab opened before a new login...) gives a message
+     * rather than a bare 403 page, on the previous page (show, sublist...), or else on the list.
+     */
+    private function redirectInvalidCsrf(Request $request): RedirectResponse
+    {
+        $this->addFlash('danger', 'crudit.flash.error.csrf');
+
+        return $this->redirectToReferrer($request, $this->generateUrl($this->config->getRootRoute() . '_index'));
     }
 
     /**

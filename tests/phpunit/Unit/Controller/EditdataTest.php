@@ -15,6 +15,8 @@ use Symfony\Component\DependencyInjection\ParameterBag\ParameterBag;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\Security\Core\Authorization\AuthorizationCheckerInterface;
+use Symfony\Component\Security\Csrf\CsrfToken;
+use Symfony\Component\Security\Csrf\CsrfTokenManagerInterface;
 use Symfony\Component\Validator\ConstraintViolationList;
 use Symfony\Component\Validator\Validator\ValidatorInterface;
 use Symfony\Contracts\Translation\TranslatorInterface;
@@ -29,6 +31,9 @@ class EditdataTest extends TestCase
 
     /** @var array<array{0: mixed, 1: mixed}> */
     private array $grantedChecks = [];
+
+    /** CSRF token sent in the X-CSRF-Token header, "valid" is the only valid one */
+    private string $csrfToken = 'valid';
 
     protected function setUp(): void
     {
@@ -136,6 +141,17 @@ class EditdataTest extends TestCase
         self::assertSame(Response::HTTP_OK, $response->getStatusCode());
     }
 
+    public function testWrongCsrfTokenIsRefused(): void
+    {
+        $this->csrfToken = 'wrong';
+        $this->datasource->expects(self::never())->method('fillFromData');
+        $this->datasource->expects(self::never())->method('save');
+
+        $response = $this->editdata([Field::new('label')->setEditInPlace(true)], ['label' => 'new']);
+
+        self::assertSame(Response::HTTP_FORBIDDEN, $response->getStatusCode());
+    }
+
     public function testInvalidDataIsRefused(): void
     {
         $this->datasource->expects(self::never())->method('fillFromData');
@@ -170,6 +186,11 @@ class EditdataTest extends TestCase
         $container->set('security.authorization_checker', $authorizationChecker);
         $container->set('parameter_bag', new ParameterBag(['lle_crudit.eip_strict' => $strict]));
         $container->set('logger', $this->logger);
+        $csrfTokenManager = $this->createMock(CsrfTokenManagerInterface::class);
+        $csrfTokenManager->method('isTokenValid')->willReturnCallback(
+            fn(CsrfToken $token): bool => $token->getId() === 'crudit' && $token->getValue() === 'valid'
+        );
+        $container->set('security.csrf.token_manager', $csrfTokenManager);
 
         $controller = new class ($config) extends AbstractCrudController {
             use TraitCrudController;
@@ -187,8 +208,12 @@ class EditdataTest extends TestCase
         $request = new Request(
             [],
             ['data' => json_encode($data)],
-            ['id' => '1', '_route' => 'app_crudit_order_editdata']
+            ['id' => '1', '_route' => 'app_crudit_order_editdata'],
+            [],
+            [],
+            ['HTTP_X_CSRF_TOKEN' => $this->csrfToken]
         );
+        $request->setMethod('POST');
 
         return $controller->editdata('1', $request, $this->createMock(TranslatorInterface::class), $validator);
     }

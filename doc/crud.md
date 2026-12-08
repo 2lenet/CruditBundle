@@ -125,6 +125,9 @@ Field::new('myField')->setCardCssClass('col-md-6');
 It is possible to add actions to lists, list items and shows.
 It is already possible to add action in a dropdown, adding `->setDropdown(true)` to the action object.
 
+The delete action, and the actions with `->setMethod('POST')`, are sent in POST with a CSRF token:
+see [CSRF protection](csrf.md) and its [behavior change (1.23.0)](csrf.md#behavior-change-1230).
+
 ```php
   public function getListActions(): array
   {

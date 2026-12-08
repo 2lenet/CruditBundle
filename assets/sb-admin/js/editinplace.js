@@ -1,5 +1,7 @@
 'use strict';
 
+import { getCsrfToken } from './csrf';
+
 //called when the DOM tree is built (before load)
 //avoid checkbox to be checked/unchecked before the click event is set
 window.addEventListener('DOMContentLoaded', function () {
@@ -87,6 +89,7 @@ function submitEIP(eip_elem, eip_input, eip_val) {
         {
             body: formData,
             method: 'post',
+            headers: { 'X-CSRF-Token': getCsrfToken() },
         },
     ).then((response) => {
         if (response.status === 200) {
