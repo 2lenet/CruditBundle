@@ -15,13 +15,15 @@ function initConfirmModals() {
             const href = event.relatedTarget.getAttribute('data-confirm-link');
             confirmModalLink.setAttribute('href', href);
             confirmModalLink.dataset.method = event.relatedTarget.getAttribute('data-confirm-method') || 'GET';
+            // the modal is shared by all the actions of the page
+            delete confirmModalLink.dataset.posting;
         });
 
         // a POST action (delete) is sent as a form with the CSRF token, the others follow the link
         confirmModalLink.addEventListener('click', function (event) {
             if (confirmModalLink.dataset.method === 'POST') {
                 event.preventDefault();
-                postWithCsrf(confirmModalLink.getAttribute('href'));
+                postWithCsrf(confirmModalLink.getAttribute('href'), confirmModalLink);
             }
         });
     }
@@ -38,7 +40,7 @@ function initPostLinks() {
         }
 
         event.preventDefault();
-        postWithCsrf(link.getAttribute('data-crudit-post'));
+        postWithCsrf(link.getAttribute('data-crudit-post'), link);
     });
 }
 

@@ -11,7 +11,10 @@ use PHPUnit\Framework\TestCase;
 use Symfony\Component\DependencyInjection\Container;
 use Symfony\Component\HttpFoundation\RedirectResponse;
 use Symfony\Component\HttpFoundation\Request;
+use Symfony\Component\HttpFoundation\RequestStack;
 use Symfony\Component\HttpFoundation\Response;
+use Symfony\Component\HttpFoundation\Session\Session;
+use Symfony\Component\HttpFoundation\Session\Storage\MockArraySessionStorage;
 use Symfony\Component\Routing\Generator\UrlGeneratorInterface;
 use Symfony\Component\Security\Core\Authorization\AuthorizationCheckerInterface;
 use Symfony\Component\Security\Core\Exception\AccessDeniedException;
@@ -24,8 +27,11 @@ class DeleteTest extends TestCase
 
     private AbstractDoctrineDatasource&MockObject $datasource;
 
+    private Session $session;
+
     protected function setUp(): void
     {
+        $this->session = new Session(new MockArraySessionStorage());
         $this->item = new \stdClass();
 
         $this->datasource = $this->createMock(AbstractDoctrineDatasource::class);
@@ -43,26 +49,46 @@ class DeleteTest extends TestCase
         self::assertSame('/order', $response->getTargetUrl());
     }
 
-    public function testWrongCsrfTokenIsRefused(): void
+    public function testWrongCsrfTokenRedirectsWithAMessage(): void
     {
         $this->datasource->expects(self::never())->method('get');
         $this->datasource->expects(self::never())->method('delete');
 
-        $this->expectException(AccessDeniedException::class);
+        $response = $this->delete('wrong');
 
-        $this->delete('wrong');
+        self::assertInstanceOf(RedirectResponse::class, $response);
+        self::assertSame('/order', $response->getTargetUrl());
+        self::assertSame(['crudit.flash.error.csrf'], $this->session->getFlashBag()->get('danger'));
     }
 
-    public function testMissingCsrfTokenIsRefused(): void
+    public function testMissingCsrfTokenRedirectsWithAMessage(): void
     {
         $this->datasource->expects(self::never())->method('delete');
 
-        $this->expectException(AccessDeniedException::class);
+        $response = $this->delete(null);
 
-        $this->delete(null);
+        self::assertInstanceOf(RedirectResponse::class, $response);
+        self::assertSame(['crudit.flash.error.csrf'], $this->session->getFlashBag()->get('danger'));
     }
 
-    private function delete(?string $csrfToken): Response
+    /**
+     * For the projects which override a route: denyAccessUnlessCsrfValid() still answers 403.
+     */
+    public function testDenyAccessUnlessCsrfValidThrows(): void
+    {
+        $this->expectException(AccessDeniedException::class);
+
+        $this->delete('wrong', checkOnly: true);
+    }
+
+    public function testDenyAccessUnlessCsrfValidAcceptsTheHeader(): void
+    {
+        $this->delete(null, checkOnly: true, header: 'valid');
+
+        $this->addToAssertionCount(1);
+    }
+
+    private function delete(?string $csrfToken, bool $checkOnly = false, ?string $header = null): ?Response
     {
         $config = $this->createMock(CrudConfigInterface::class);
         $config->method('getName')->willReturn('ORDER');
@@ -87,6 +113,16 @@ class DeleteTest extends TestCase
         $container->set('security.csrf.token_manager', $csrfTokenManager);
         $container->set('router', $router);
 
+        $request = new Request([], $csrfToken === null ? [] : ['_token' => $csrfToken], ['id' => '1']);
+        $request->setMethod('POST');
+        $request->setSession($this->session);
+        if ($header !== null) {
+            $request->headers->set('X-CSRF-Token', $header);
+        }
+        $requestStack = new RequestStack();
+        $requestStack->push($request);
+        $container->set('request_stack', $requestStack);
+
         $controller = new class ($config) extends AbstractCrudController {
             use TraitCrudController;
 
@@ -94,11 +130,19 @@ class DeleteTest extends TestCase
             {
                 $this->config = $config;
             }
+
+            public function checkCsrf(Request $request): void
+            {
+                $this->denyAccessUnlessCsrfValid($request);
+            }
         };
         $controller->setContainer($container);
 
-        $request = new Request([], $csrfToken === null ? [] : ['_token' => $csrfToken], ['id' => '1']);
-        $request->setMethod('POST');
+        if ($checkOnly) {
+            $controller->checkCsrf($request);
+
+            return null;
+        }
 
         return $controller->delete($request);
     }

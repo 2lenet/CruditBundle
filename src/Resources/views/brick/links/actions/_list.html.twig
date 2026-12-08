@@ -23,8 +23,8 @@
                 data-bs-target="#modal-confirm"
                 data-confirm-link="{{ path(action.path.route, params) }}"
                 data-confirm-text="{{ ('modal.confirm.' ~ action.label)|trans(domain=view.config.translation_domain) }}"
-                data-confirm-method="{{ action.method }}"
-            {% elseif not disabled and (action.method) == 'POST' %}
+                data-confirm-method="{{ action.method ?? 'GET' }}"
+            {% elseif not disabled and (action.method ?? 'GET') == 'POST' %}
                 href="#" data-crudit-post="{{ action.url ?? path(action.path.route, params) }}"
             {% elseif not disabled %}
                 href="{{ action.url ?? path(action.path.route, params) }}"

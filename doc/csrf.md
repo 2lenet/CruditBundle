@@ -2,6 +2,17 @@
 
 The routes of Crudit that change data are protected against CSRF: they need a POST request and the CSRF token `crudit`.
 
+### Behavior change (1.23.0)
+
+- A GET on `delete` or `workflow` answers 405: a link written by hand to these routes does not work anymore
+  (see [your own links](#your-own-links)).
+- `framework.csrf_protection` must be enabled, also in the `test` environment (`when@test`).
+  It is enabled by default with `symfony/security-csrf`, which Crudit requires.
+  If it is disabled, `csrf_token()` in the layout throws a `LogicException`: every page of Crudit fails.
+- The JavaScript of the [tags](brick/tags.md) calls your tag route in POST: a route declared with `methods: ['GET']` answers 405.
+- Only `AbstractAction` has `getMethod()` and `setMethod()`, not `ActionInterface`:
+  An action of your own that implements `ActionInterface` without `AbstractAction` is sent in GET.
+
 | Route              | Method | Token sent in               |
 |--------------------|--------|-----------------------------|
 | `delete/{id}`      | POST   | `_token` field of the form  |
@@ -9,11 +20,20 @@ The routes of Crudit that change data are protected against CSRF: they need a PO
 | `editdata/{id}`    | POST   | `X-CSRF-Token` header       |
 | `sort`             | POST   | `X-CSRF-Token` header       |
 
-Without the token, or with a wrong one, the route answers 403. A GET on `delete` or `workflow` answers 405.
+Without the token, or with a wrong one (expired session...), `delete` and `workflow` redirect to the list with an error message,
+the other routes answer 403. A GET on `delete` or `workflow` answers 405.
 
 `framework.csrf_protection` must be enabled. The token `crudit` is a session token: do not add it to `stateless_token_ids`.
 
 The layout writes the token in `<meta name="crudit-csrf-token">`. The JavaScript of Crudit reads it there.
+
+If you write your own layout instead of extending `@LleCrudit/layout/sb_admin/layout.html.twig`, add this tag in its `<head>`:
+
+```twig
+<meta name="crudit-csrf-token" content="{{ csrf_token('crudit') }}">
+```
+
+Without it, the requests of Crudit answer 403 and the browser console shows a warning.
 
 ### Your own links
 
@@ -41,6 +61,9 @@ ItemAction::new('action.archive', $this->getPath('archive'))->setMethod('POST');
 ```
 
 Your route must then accept POST and check the token (see below).
+
+A POST action is sent as a form in the current tab: its `target` (`_blank`...) has no effect.
+`setMethod('POST')` has no effect on a batch action either: batch actions are sent in GET.
 
 ### Override of a route
 

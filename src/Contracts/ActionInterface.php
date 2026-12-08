@@ -41,10 +41,6 @@ interface ActionInterface
 
     public function setConfirmModal(bool $confirmModal): static;
 
-    public function getMethod(): string;
-
-    public function setMethod(string $method): static;
-
     public function getConfig(): array;
 
     public function setConfig(array $config): static;

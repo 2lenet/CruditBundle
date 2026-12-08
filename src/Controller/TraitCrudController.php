@@ -93,7 +93,9 @@ trait TraitCrudController
     #[Route('/delete/{id}', methods: ['POST'])]
     public function delete(Request $request): Response
     {
-        $this->denyAccessUnlessCsrfValid($request);
+        if (!$this->isCsrfValid($request)) {
+            return $this->redirectInvalidCsrf();
+        }
 
         $resource = $this->getResource($request, false);
         if (!$resource) {
@@ -346,7 +348,9 @@ trait TraitCrudController
     #[Route('/workflow/{id}', methods: ['POST'])]
     public function workflowTransition(Request $request, Registry $wfRegistry, $id): Response
     {
-        $this->denyAccessUnlessCsrfValid($request);
+        if (!$this->isCsrfValid($request)) {
+            return $this->redirectInvalidCsrf();
+        }
 
         $transition = $request->query->getString("transition");
         $workflowName = $request->query->getString("name");
@@ -399,13 +403,29 @@ trait TraitCrudController
      */
     protected function denyAccessUnlessCsrfValid(Request $request): void
     {
-        $token = $request->request->get('_token') ?? $request->headers->get('X-CSRF-Token');
-
-        if (!is_string($token) || !$this->isCsrfTokenValid('crudit', $token)) {
+        if (!$this->isCsrfValid($request)) {
             // AccessDeniedException (403), not InvalidCsrfTokenException: that one is an AuthenticationException,
             // which the firewall turns into a redirection to the login page
             throw new AccessDeniedException('Invalid CSRF token.');
         }
+    }
+
+    private function isCsrfValid(Request $request): bool
+    {
+        $token = $request->request->get('_token') ?? $request->headers->get('X-CSRF-Token');
+
+        return is_string($token) && $this->isCsrfTokenValid('crudit', $token);
+    }
+
+    /**
+     * Page routes (delete, workflow): an expired token (tab opened before a new login...) gives a message
+     * rather than a bare 403 page.
+     */
+    private function redirectInvalidCsrf(): RedirectResponse
+    {
+        $this->addFlash('danger', 'crudit.flash.error.csrf');
+
+        return $this->redirectToRoute($this->config->getRootRoute() . '_index');
     }
 
     /**

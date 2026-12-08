@@ -96,7 +96,7 @@ class WorkflowTransitionTest extends TestCase
         $this->transition(['name' => 'order', 'transition' => 'to-validate'], ['ROLE_ORDER_WF_TO_VALIDATE']);
     }
 
-    public function testWrongCsrfTokenIsRefused(): void
+    public function testWrongCsrfTokenRedirectsWithAMessage(): void
     {
         $this->csrfToken = 'wrong';
         $this->orderWorkflow->method('can')->willReturn(true);
@@ -104,20 +104,22 @@ class WorkflowTransitionTest extends TestCase
         $this->datasource->expects(self::never())->method('get');
         $this->datasource->expects(self::never())->method('save');
 
-        $this->expectException(AccessDeniedException::class);
+        $response = $this->transition(['name' => 'order', 'transition' => 'to-validate'], ['ROLE_ORDER_WF_TO_VALIDATE']);
 
-        $this->transition(['name' => 'order', 'transition' => 'to-validate'], ['ROLE_ORDER_WF_TO_VALIDATE']);
+        self::assertSame('/order', $response->getTargetUrl());
+        self::assertSame(['crudit.flash.error.csrf'], $this->session->getFlashBag()->get('danger'));
     }
 
-    public function testMissingCsrfTokenIsRefused(): void
+    public function testMissingCsrfTokenRedirectsWithAMessage(): void
     {
         $this->csrfToken = null;
         $this->orderWorkflow->expects(self::never())->method('apply');
         $this->datasource->expects(self::never())->method('save');
 
-        $this->expectException(AccessDeniedException::class);
+        $response = $this->transition(['name' => 'order', 'transition' => 'to-validate'], ['ROLE_ORDER_WF_TO_VALIDATE']);
 
-        $this->transition(['name' => 'order', 'transition' => 'to-validate'], ['ROLE_ORDER_WF_TO_VALIDATE']);
+        self::assertSame('/order', $response->getTargetUrl());
+        self::assertSame(['crudit.flash.error.csrf'], $this->session->getFlashBag()->get('danger'));
     }
 
     public function testRoleOfAnotherWorkflowIsRefused(): void
