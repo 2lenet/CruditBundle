@@ -4,6 +4,7 @@
         id="heading-{{ element.id }}"
         class="nav-link"
         target="{{ element.target }}"
+        {% if element.target == '_blank' %}rel="noopener noreferrer"{% endif %}
     >
         {% if element.icon and element.icon.img %}
             <img class="img-thumbnail" src="{{ element.icon.icon }}" alt="{{ element.libelle|trans }}"/>

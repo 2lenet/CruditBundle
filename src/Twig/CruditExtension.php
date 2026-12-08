@@ -48,7 +48,28 @@ class CruditExtension extends AbstractExtension
             new TwigFilter("get_crudit_routename", [$this, "getCruditRoutename"]),
             new TwigFilter('get_crudit_routename_key_object', [$this, 'getCruditRouteNameForKeyByObject']),
             new TwigFilter('get_crudit_routename_key_field', [$this, 'getCruditRouteNameForKeyByField']),
+            new TwigFilter('crudit_safe_url', self::safeUrl(...)),
         ];
+    }
+
+    /**
+     * The URL if it can be a link: http or https with a host, trimmed. Null otherwise ("javascript:", "data:",
+     * "//host", "www.example.com"...), so that a saved value cannot run a script when clicked.
+     */
+    public static function safeUrl(mixed $value): ?string
+    {
+        if (!is_string($value)) {
+            return null;
+        }
+
+        $url = trim($value);
+        if (preg_match('#^https?://#i', $url) !== 1) {
+            return null;
+        }
+
+        $host = parse_url($url, PHP_URL_HOST);
+
+        return is_string($host) && $host !== '' ? $url : null;
     }
 
     public function menuItems(string $navid): array

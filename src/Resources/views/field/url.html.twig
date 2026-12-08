@@ -1,3 +1,12 @@
+{# a link only for http(s) URLs: a saved "javascript:" (or another scheme) is displayed as text #}
+{% set url = value|crudit_safe_url %}
+{% set url_link %}
+    {%- if url -%}
+        <a href="{{ url }}" target="_blank" rel="noopener noreferrer">{{ value }}</a>
+    {%- else -%}
+        {{ value }}
+    {%- endif -%}
+{% endset %}
 {% if
     (view.field.editInPlace and (view.isEditable is not defined or view.isEditable(resource)) and view.field.options['editRole'] is not defined)
     or (view.field.editInPlace and (view.isEditable is not defined or view.isEditable(resource)) and view.field.options['editRole'] is defined and is_granted(view.field.options['editRole'], resource))
@@ -20,9 +29,9 @@
             <div class="editable-error-block help-block" style="display: none;"></div>
         </form>
         <div class="crudit-eip-value">
-            <a href="{{ value }}" target="_blank">{{ value }}</a>
+            {{ url_link }}
         </div>
     </div>
 {% else %}
-    <a href="{{ value }}" target="_blank">{{ value }}</a>
+    {{ url_link }}
 {% endif %}
