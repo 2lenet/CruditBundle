@@ -287,6 +287,15 @@ trait TraitCrudController
                 "message" => $translator->trans("crudit.flash.error.eip.access_denied", [], "LleCruditBundle"),
             ], Response::HTTP_FORBIDDEN);
         } catch (\Exception $e) {
+            $this->getLogger()?->warning(
+                'Edit in place failed on route "{route}": {message}',
+                [
+                    'route' => $request->attributes->get('_route'),
+                    'message' => $e->getMessage(),
+                    'exception' => $e,
+                ],
+            );
+
             return new JsonResponse([
                 "status" => "ko",
                 "message" => $translator->trans("crudit.flash.error.eip.generic", [], "LleCruditBundle"),

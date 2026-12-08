@@ -15,6 +15,7 @@ use Lle\CruditBundle\Contracts\FilterSetInterface;
 use Lle\CruditBundle\Contracts\GroupedTotalsInterface;
 use Lle\CruditBundle\Contracts\QueryAdapterInterface;
 use Lle\CruditBundle\Exception\BadConfigException;
+use Lle\CruditBundle\Exception\CruditException;
 use Lle\CruditBundle\Field\DoctrineEntityField;
 use Lle\CruditBundle\Field\EmailField;
 use Lle\CruditBundle\Field\TelephoneField;
@@ -421,7 +422,19 @@ abstract class AbstractDoctrineDatasource implements DatasourceInterface, Groupe
                     /** @var class-string $entityName */
                     $entityName = $associations[$field]["targetEntity"];
 
-                    $value = $this->entityManager->getReference($entityName, $value);
+                    // find() and not getReference(): an unknown id is refused, and the entity is read
+                    // from the database with the Doctrine SQL filters, unless it is already managed
+                    // (loaded earlier in the request): find() then returns it without a query
+                    $id = $value;
+                    $value = $this->entityManager->find($entityName, $id);
+
+                    if ($value === null) {
+                        throw new CruditException(sprintf(
+                            'Entity %s with id "%s" not found.',
+                            $entityName,
+                            is_scalar($id) ? $id : get_debug_type($id),
+                        ));
+                    }
                 } else {
                     $fields = $this->entityManager->getClassMetadata($className);
                     $type = $fields->fieldMappings[$field]['type'];

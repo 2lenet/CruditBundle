@@ -3,7 +3,7 @@
 {% block input %}
     {% if data.items is not defined and data.value is defined and data.value != '' %}
         {% set data = data|merge({
-            items: data.value|split(',')|map((v) => entity_id_to_tomselect(v, filter.entityClass))|json_encode
+            items: entity_ids_to_tomselect(data.value, filter.entityClass)|json_encode
         }) %}
     {% endif %}
 
@@ -17,6 +17,7 @@
                placeholder=""
                autocomplete="new-password"
                data-url="{{ path(filter.dataRoute) }}"
+               data-maxitems="{{ constant('Lle\\CruditBundle\\Filter\\FilterType\\EntityFilterType::MAX_IDS') }}"
                data-options="{{ data["items"]|default("[]")|escape('html_attr') }}"
         />
         <label>{{ filter.label|trans(domain=view.config.translation_domain) }}</label>
