@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Lle\CruditBundle\Service;
 
+use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\RequestStack;
 
 class NavigationStack
@@ -18,6 +19,11 @@ class NavigationStack
 
     public function push(string $url): void
     {
+        $request = $this->requestStack->getMainRequest();
+        if ($request === null || !self::isSameHost($url, $request)) {
+            return;
+        }
+
         $stack = $this->all();
 
         if (!empty($stack) && end($stack) === $url) {
@@ -58,16 +64,68 @@ class NavigationStack
         return !empty($stack) ? end($stack) : null;
     }
 
+    /**
+     * @return list<string>
+     */
     public function all(): array
     {
         $request = $this->requestStack->getMainRequest();
-        if ($request === null || !$request->hasSession()) {
+
+        return $request === null ? [] : self::read($request);
+    }
+
+    /**
+     * The last page of the stack, read from the session of $request (for a controller without the service).
+     */
+    public static function peekFrom(Request $request): ?string
+    {
+        $stack = self::read($request);
+
+        return !empty($stack) ? end($stack) : null;
+    }
+
+    /**
+     * The stack in session, without the entries of another host (sessions filled before this check)
+     * nor a value that is not a list of strings.
+     *
+     * @return list<string>
+     */
+    private static function read(Request $request): array
+    {
+        if (!$request->hasSession()) {
             return [];
         }
 
-        return json_decode($request->getSession()->get(self::SESSION_KEY, '[]'), true) ?? [];
+        $value = $request->getSession()->get(self::SESSION_KEY, '[]');
+        $stack = is_string($value) ? json_decode($value, true) : null;
+        if (!is_array($stack) || !array_is_list($stack)) {
+            return [];
+        }
+
+        return array_values(array_filter(
+            $stack,
+            fn(mixed $url) => is_string($url) && self::isSameHost($url, $request)
+        ));
     }
 
+    /**
+     * An absolute URL of the host of $request (same scheme and port), or a path of this host ("/order",
+     * but not "//evil.example" nor "/\evil.example", which browsers read as another host).
+     */
+    private static function isSameHost(string $url, Request $request): bool
+    {
+        if (str_starts_with($url, '/')) {
+            return !str_starts_with($url, '//') && !str_starts_with($url, '/\\');
+        }
+
+        $origin = $request->getSchemeAndHttpHost();
+
+        return $url === $origin || str_starts_with($url, $origin . '/') || str_starts_with($url, $origin . '?');
+    }
+
+    /**
+     * @param list<string> $stack
+     */
     private function save(array $stack): void
     {
         $request = $this->requestStack->getMainRequest();

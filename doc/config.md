@@ -81,3 +81,14 @@ ignore_referer_routes:
     - /\/admin\/[0-9]+/
     - /\/login
 ```
+
+Only the pages of the application's own host (same scheme, host and port) are kept in the navigation session:
+they are the targets of the redirections (after a form, a delete, a workflow transition) and of the "Cancel"
+and "Back" buttons.
+
+#### Behavior change (1.23.0)
+
+- A link from another site (a subdomain included) is no longer kept as the page to go back to:
+  after a form, "Cancel" and "Back", the user goes to the list. The entries of another host already in session are ignored.
+- The navigation session and the filters are no longer updated on sub-requests, nor on a request without session
+  (a visitor of a public page): Crudit no longer starts a session there.
