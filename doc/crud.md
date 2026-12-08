@@ -654,7 +654,7 @@ public function getSortableUrl(): Path
 
 > :warning: **The sort action checks the `ROLE_{NAME}_EDIT` permission. Make sure this role is granted to users who should be allowed to reorder items.**
 
-> :warning: **Drag-to-sort is not compatible with active filters or multi-page pagination: the saved position reflects the visual order of the current page only. It is recommended to disable filters and set a high enough page size when using this feature.**
+> :information_source: **Drag-to-sort works on a filtered or paginated list: the displayed rows only swap the positions they already held, so hidden rows keep theirs. Empty positions are listed last whatever the database (MySQL would list them first, PostgreSQL last) and are numbered after the others (after the hidden rows when no displayed row has a position); duplicated ones take the next value; when a hidden row holds that value, the hidden rows from there on are pushed down by one, so the reordered rows stay on their page and keep their order relative to the hidden ones. Positions that were already duplicated with hidden rows are not repaired: reorder once on the unfiltered list (on a single page) to renumber them. Positions are expected to be integers: a decimal position is truncated. The hidden rows are pushed down by a bulk update, in the same transaction as the reordered rows: it does not go through the UnitOfWork, so Doctrine listeners (Timestampable, versioning…) are not triggered on them.**
 
 ### Using drag-to-sort on a sublist
 
@@ -684,6 +684,8 @@ public function getSortableField(): string
 > :warning: **Drag-to-sort on a sublist is only meaningful when the position field is scoped to the parent entity — i.e. each parent owns its own ordered set of children. If the position is global across all parents, reordering from one parent's sublist would corrupt the order of the others.**
 
 Example of a correct setup: a `Section` entity has a `position` field and belongs to a `Page`. Each `Page` has its own sections in its own order. Reordering sections from one page's sublist has no effect on another page's sections.
+
+> :information_source: **The rows pushed down when an empty or duplicated position is fixed are taken from the whole table, not only from the parent's children: children of other parents may be pushed down too. Their order is kept, but their numbering may get gaps.**
 
 The `/sort` route accepts at most 500 ids, and each entity must pass the `ROLE_<NAME>_EDIT` check with the entity (voters).
 For a longer sortable list, override `getSortMaxIds()` in your controller:
