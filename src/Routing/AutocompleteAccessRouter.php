@@ -12,10 +12,14 @@ use Symfony\Component\Routing\RequestContext;
 use Symfony\Component\Routing\RouteCollection;
 use Symfony\Component\Routing\RouterInterface;
 use Symfony\Component\Security\Core\Authentication\Token\Storage\TokenStorageInterface;
+use Symfony\Component\Security\Core\Authentication\Token\TokenInterface;
 
 /**
  * Notes in session the autocomplete routes whose URL was generated for the logged-in user,
  * so that the autocomplete action can be called from the pages that display it.
+ *
+ * The notes are tied to a fingerprint of the token (user identifier and roles):
+ * they no longer count after an impersonation (_switch_user) or a change of roles.
  */
 class AutocompleteAccessRouter implements RouterInterface, RequestMatcherInterface, WarmableInterface
 {
@@ -30,13 +34,13 @@ class AutocompleteAccessRouter implements RouterInterface, RequestMatcherInterfa
     ) {
     }
 
-    public static function isNoted(Request $request, string $route): bool
+    public static function isNoted(Request $request, string $route, ?TokenInterface $token): bool
     {
-        if (!$request->hasSession()) {
+        if ($token?->getUser() === null || !$request->hasSession()) {
             return false;
         }
 
-        return in_array($route, (array)$request->getSession()->get(self::SESSION_KEY, []), true);
+        return in_array($route, self::notedRoutes($request, $token), true);
     }
 
     public function generate(string $name, array $parameters = [], int $referenceType = self::ABSOLUTE_PATH): string
@@ -91,16 +95,48 @@ class AutocompleteAccessRouter implements RouterInterface, RequestMatcherInterfa
     private function note(string $route): void
     {
         // Only during an HTTP request of a logged-in user: not in commands, messages or e-mails.
+        // Not on stateless routes either, which must not write in the session.
         $request = $this->requestStack->getMainRequest();
-        if ($request === null || !$request->hasSession() || $this->tokenStorage->getToken()?->getUser() === null) {
+        $token = $this->tokenStorage->getToken();
+        if (
+            $request === null
+            || $request->attributes->get('_stateless') === true
+            || !$request->hasSession()
+            || $token?->getUser() === null
+        ) {
             return;
         }
 
-        $session = $request->getSession();
-        $routes = (array)$session->get(self::SESSION_KEY, []);
+        $routes = self::notedRoutes($request, $token);
         if (!in_array($route, $routes, true)) {
             $routes[] = $route;
-            $session->set(self::SESSION_KEY, $routes);
+            $request->getSession()->set(self::SESSION_KEY, [
+                'fingerprint' => self::fingerprint($token),
+                'routes' => $routes,
+            ]);
         }
+    }
+
+    /**
+     * Routes noted for this token: none if they were noted for another user or other roles.
+     *
+     * @return string[]
+     */
+    private static function notedRoutes(Request $request, TokenInterface $token): array
+    {
+        $notes = $request->getSession()->get(self::SESSION_KEY);
+        if (!is_array($notes) || ($notes['fingerprint'] ?? null) !== self::fingerprint($token)) {
+            return [];
+        }
+
+        return array_values(array_filter((array)($notes['routes'] ?? []), is_string(...)));
+    }
+
+    private static function fingerprint(TokenInterface $token): string
+    {
+        $roles = $token->getRoleNames();
+        sort($roles);
+
+        return hash('xxh128', $token->getUserIdentifier() . "\0" . implode(',', $roles));
     }
 }

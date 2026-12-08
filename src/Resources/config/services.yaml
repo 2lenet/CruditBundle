@@ -44,7 +44,7 @@ services:
             - !tagged_iterator crudit.brick
 
     Lle\CruditBundle\Builder\BrickBuilder:
-        arguments: ['@Lle\CruditBundle\Provider\BrickProvider', '@Lle\CruditBundle\Provider\ConfigProvider']
+        arguments: ['@Lle\CruditBundle\Provider\BrickProvider', '@security.authorization_checker']
 
     Lle\CruditBundle\Registry\MenuRegistry:
         arguments:
@@ -119,7 +119,12 @@ services:
             - '@request_stack'
             - '@security.token_storage'
 
-    Lle\CruditBundle\Service\SanitizerService: ~
+    Lle\CruditBundle\Service\SanitizerService:
+        arguments:
+            $cacheDir: '%kernel.cache_dir%/htmlpurifier'
+    Lle\CruditBundle\Service\CKEditorSanitizer:
+        arguments:
+            $cacheDir: '%kernel.cache_dir%/htmlpurifier'
     Lle\CruditBundle\Contracts\SanitizerInterface: '@Lle\CruditBundle\Service\SanitizerService'
 
     Lle\CruditBundle\Twig\CruditActionExtension:

@@ -6,7 +6,7 @@
 
 {# Filter by user role #}
 {% if view.config %}
-    {% set transitions = transitions | filter(t => is_granted('ROLE_' ~ (workflow_name|upper) ~ '_WF_' ~ (t.name | upper | replace({'-': '_'})))) %}
+    {% set transitions = transitions | filter(t => is_granted('ROLE_' ~ (workflow_name|upper) ~ '_WF_' ~ (t.name | upper | replace({'-': '_'})), resource)) %}
 {% endif %}
 
 {% if transitions is not empty %}
@@ -49,7 +49,6 @@
                             href="{{ view.config ? path(view.config.rootRoute ~ '_workflowtransition', {
                                 id : resource.id,
                                 transition: transition.name,
-                                field: view.field.name,
                                 name: workflow_name,
                             }) : '#' }}"
                             class="btn btn-primary">
