@@ -32,8 +32,18 @@ class EditdataTest extends TestCase
     /** @var array<array{0: mixed, 1: mixed}> */
     private array $grantedChecks = [];
 
+    /**
+     * A voter refuses ROLE_ORDER_EDIT on this object.
+     */
+    private ?object $refusedSubject = null;
+
     /** CSRF token sent in the X-CSRF-Token header, "valid" is the only valid one */
     private string $csrfToken = 'valid';
+
+    /**
+     * A voter grants ROLE_ORDER_EDIT on this object, even without the role (like an OwnUserVoter).
+     */
+    private ?object $grantedSubject = null;
 
     protected function setUp(): void
     {
@@ -41,7 +51,7 @@ class EditdataTest extends TestCase
         $this->item->locked = false;
 
         $this->datasource = $this->createMock(AbstractDoctrineDatasource::class);
-        $this->datasource->method('get')->willReturn($this->item);
+        $this->datasource->method('get')->willReturnCallback(fn($id) => (string)$id === '1' ? $this->item : null);
         $this->datasource->method('save')->willReturn(true);
 
         $this->logger = $this->createMock(LoggerInterface::class);
@@ -161,22 +171,88 @@ class EditdataTest extends TestCase
         self::assertSame(Response::HTTP_BAD_REQUEST, $response->getStatusCode());
     }
 
+    public function testVoterCanRefuseTheResource(): void
+    {
+        $this->refusedSubject = $this->item;
+        $this->datasource->expects(self::never())->method('fillFromData');
+
+        $response = $this->editdata([Field::new('label')->setEditInPlace(true)], ['label' => 'new label']);
+
+        self::assertSame(Response::HTTP_FORBIDDEN, $response->getStatusCode());
+        self::assertContains(['ROLE_ORDER_EDIT', $this->item], $this->grantedChecks);
+    }
+
+    public function testVoterCanGrantTheResourceWithoutTheBareRole(): void
+    {
+        $this->grantedSubject = $this->item;
+        $this->datasource->expects(self::once())->method('fillFromData');
+
+        $response = $this->editdata([Field::new('label')->setEditInPlace(true)], ['label' => 'new label'], editRole: false);
+
+        self::assertSame(Response::HTTP_OK, $response->getStatusCode());
+        self::assertNotContains(['ROLE_ORDER_EDIT', null], $this->grantedChecks);
+    }
+
+    public function testUnknownIdWithoutRoleIsDenied(): void
+    {
+        $response = $this->editdata([Field::new('label')->setEditInPlace(true)], ['label' => 'new label'], [], true, '2', false);
+
+        // the same answer as for a refused resource: it does not tell whether the id exists
+        self::assertSame(Response::HTTP_FORBIDDEN, $response->getStatusCode());
+        self::assertSame([['ROLE_ORDER_EDIT', null]], $this->grantedChecks);
+    }
+
+    public function testUnknownIdWithRoleIsABadRequest(): void
+    {
+        $this->datasource->expects(self::never())->method('fillFromData');
+
+        $response = $this->editdata([Field::new('label')->setEditInPlace(true)], ['label' => 'new label'], [], true, '2');
+
+        self::assertSame(Response::HTTP_BAD_REQUEST, $response->getStatusCode());
+    }
+
+    public function testNoCreationWithIdZero(): void
+    {
+        $this->datasource->expects(self::never())->method('newInstance');
+        $this->datasource->expects(self::never())->method('fillFromData');
+        $this->datasource->expects(self::never())->method('save');
+
+        $response = $this->editdata([Field::new('label')->setEditInPlace(true)], ['label' => 'new label'], [], true, '0');
+
+        self::assertSame(Response::HTTP_BAD_REQUEST, $response->getStatusCode());
+    }
+
     /**
      * @param Field[] $eipFields
      * @param string[] $roles granted in addition to ROLE_ORDER_EDIT
      */
-    private function editdata(array $eipFields, mixed $data, array $roles = [], bool $strict = true): Response
+    private function editdata(
+        array $eipFields,
+        mixed $data,
+        array $roles = [],
+        bool $strict = true,
+        string $id = '1',
+        bool $editRole = true,
+    ): Response
     {
         $config = $this->createMock(CrudConfigInterface::class);
         $config->method('getName')->willReturn('ORDER');
         $config->method('getDatasource')->willReturn($this->datasource);
         $config->method('getEipFields')->willReturn($eipFields);
 
-        $roles[] = 'ROLE_ORDER_EDIT';
+        if ($editRole) {
+            $roles[] = 'ROLE_ORDER_EDIT';
+        }
         $authorizationChecker = $this->createMock(AuthorizationCheckerInterface::class);
         $authorizationChecker->method('isGranted')->willReturnCallback(
             function (mixed $attribute, mixed $subject = null) use ($roles): bool {
                 $this->grantedChecks[] = [$attribute, $subject];
+                if ($subject !== null && $subject === $this->refusedSubject) {
+                    return false;
+                }
+                if ($subject !== null && $subject === $this->grantedSubject && $attribute === 'ROLE_ORDER_EDIT') {
+                    return true;
+                }
 
                 return in_array($attribute, $roles, true);
             }
@@ -208,13 +284,13 @@ class EditdataTest extends TestCase
         $request = new Request(
             [],
             ['data' => json_encode($data)],
-            ['id' => '1', '_route' => 'app_crudit_order_editdata'],
+            ['id' => $id, '_route' => 'app_crudit_order_editdata'],
             [],
             [],
             ['HTTP_X_CSRF_TOKEN' => $this->csrfToken]
         );
         $request->setMethod('POST');
 
-        return $controller->editdata('1', $request, $this->createMock(TranslatorInterface::class), $validator);
+        return $controller->editdata($id, $request, $this->createMock(TranslatorInterface::class), $validator);
     }
 }

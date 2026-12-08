@@ -684,3 +684,56 @@ public function getSortableField(): string
 > :warning: **Drag-to-sort on a sublist is only meaningful when the position field is scoped to the parent entity — i.e. each parent owns its own ordered set of children. If the position is global across all parents, reordering from one parent's sublist would corrupt the order of the others.**
 
 Example of a correct setup: a `Section` entity has a `position` field and belongs to a `Page`. Each `Page` has its own sections in its own order. Reordering sections from one page's sublist has no effect on another page's sections.
+
+The `/sort` route accepts at most 500 ids, and each entity must pass the `ROLE_<NAME>_EDIT` check with the entity (voters).
+For a longer sortable list, override `getSortMaxIds()` in your controller:
+
+```php
+protected function getSortMaxIds(): int
+{
+    return 1000;
+}
+```
+
+## Security of the crud routes
+
+Each route of `TraitCrudController` checks its role with the resource when there is one,
+so that a voter can refuse one object (locked status, owner, perimeter...), or grant one object to a user
+who does not have the role itself (for example: a user can see and edit their own account).
+
+To **refuse** an object, Symfony's default access decision strategy (`affirmative`) is not enough: the RoleVoter
+grants access as soon as the user has the role, and the refusal of your voter is ignored.
+Use `unanimous`, or `priority` with your voter registered with a higher priority than the RoleVoter (245)
+(see [workflow](workflow.md)). To **grant** an object to a user without the role, `affirmative` works.
+
+| Route | Role | Checked with the resource |
+|---|---|---|
+| `index`, `export` | `ROLE_<NAME>_INDEX`, `ROLE_<NAME>_EXPORT` | no |
+| `new` | `ROLE_<NAME>_NEW` | no |
+| `show`, `edit`, `delete` | `ROLE_<NAME>_SHOW`, `_EDIT`, `_DELETE` | yes; the role alone (without resource) only for an unknown id |
+| `editdata` (edit in place) | `ROLE_<NAME>_EDIT` | yes; the role alone (without resource) only for an unknown id |
+| `sort` (drag-to-sort) | `ROLE_<NAME>_EDIT` | the role alone first, then with each entity |
+
+For an unknown id, `show`, `edit`, `delete` and `editdata` check the role without resource: without the role, the answer is
+the same 403 as for a refused resource, so that the response does not tell whether the id exists.
+A voter on these roles must therefore accept a `null` subject (abstain when there is no resource).
+
+### Restricting the data a user can see
+
+`DatasourceInterface::get()` and `delete()` load the entity with `find()`: they do not go through `buildQueryBuilder()`.
+Overriding `buildQueryBuilder()` to restrict the data (reseller, customer...) only restricts the list:
+show, edit, delete, editdata and sort still reach the other rows.
+
+To restrict the data everywhere, use a [Doctrine SQL filter](https://www.doctrine-project.org/projects/doctrine-orm/en/current/reference/filters.html):
+it also applies to `find()`. Or check the object in a voter on `ROLE_<NAME>_SHOW`, `_EDIT` and `_DELETE`
+(with a strategy that lets a voter refuse, see above).
+
+### Behavior change (1.23.0)
+
+- Without the role, `show`, `edit` and `delete` answer a 403 for an unknown id (before: redirection to the list with "resource not found").
+  The voters on these roles are then called with a `null` subject.
+- `delete` calls `canDelete()` after the access checks.
+- `/editdata/0` (or an empty id) no longer creates an entity: it answers a 400.
+- `editdata` and `sort` call the voters with the entity. Like `edit`, `editdata` no longer requires the role alone
+  for a known id: a voter can grant the entity to a user without the role.
+- `sort` refuses a body that is not a list of distinct ids, or more than 500 ids (400), and answers a JSON 403 when access is denied.
