@@ -6,6 +6,7 @@ use Lle\CruditBundle\Contracts\CrudConfigInterface;
 use Lle\CruditBundle\Controller\AbstractCrudController;
 use Lle\CruditBundle\Controller\TraitCrudController;
 use Lle\CruditBundle\Datasource\AbstractDoctrineDatasource;
+use Lle\CruditBundle\Service\NavigationStack;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\DependencyInjection\Container;
@@ -107,6 +108,18 @@ class WorkflowTransitionTest extends TestCase
         $response = $this->transition(['name' => 'order', 'transition' => 'to-validate'], ['ROLE_ORDER_WF_TO_VALIDATE']);
 
         self::assertSame('/order', $response->getTargetUrl());
+        self::assertSame(['crudit.flash.error.csrf'], $this->session->getFlashBag()->get('danger'));
+    }
+
+    public function testWrongCsrfTokenRedirectsToThePreviousPage(): void
+    {
+        $this->csrfToken = 'wrong';
+        $this->session->set(NavigationStack::SESSION_KEY, json_encode(['/order', '/order/show/1']));
+        $this->orderWorkflow->expects(self::never())->method('apply');
+
+        $response = $this->transition(['name' => 'order', 'transition' => 'to-validate'], ['ROLE_ORDER_WF_TO_VALIDATE']);
+
+        self::assertSame('/order/show/1', $response->getTargetUrl());
         self::assertSame(['crudit.flash.error.csrf'], $this->session->getFlashBag()->get('danger'));
     }
 

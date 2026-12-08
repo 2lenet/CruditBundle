@@ -27,6 +27,7 @@ export function postWithCsrf(url, element = null) {
             return;
         }
         element.dataset.posting = '1';
+        setTimeout(() => delete element.dataset.posting, 5000);
     }
 
     const form = document.createElement('form');

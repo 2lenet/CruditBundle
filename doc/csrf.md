@@ -20,7 +20,7 @@ The routes of Crudit that change data are protected against CSRF: they need a PO
 | `editdata/{id}`    | POST   | `X-CSRF-Token` header       |
 | `sort`             | POST   | `X-CSRF-Token` header       |
 
-Without the token, or with a wrong one (expired session...), `delete` and `workflow` redirect to the list with an error message,
+Without the token, or with a wrong one (expired session...), `delete` and `workflow` redirect to the previous page (the list by default) with an error message,
 the other routes answer 403. A GET on `delete` or `workflow` answers 405.
 
 `framework.csrf_protection` must be enabled. The token `crudit` is a session token: do not add it to `stateless_token_ids`.

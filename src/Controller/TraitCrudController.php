@@ -94,7 +94,7 @@ trait TraitCrudController
     public function delete(Request $request): Response
     {
         if (!$this->isCsrfValid($request)) {
-            return $this->redirectInvalidCsrf();
+            return $this->redirectInvalidCsrf($request);
         }
 
         $resource = $this->getResource($request, false);
@@ -349,7 +349,7 @@ trait TraitCrudController
     public function workflowTransition(Request $request, Registry $wfRegistry, $id): Response
     {
         if (!$this->isCsrfValid($request)) {
-            return $this->redirectInvalidCsrf();
+            return $this->redirectInvalidCsrf($request);
         }
 
         $transition = $request->query->getString("transition");
@@ -419,13 +419,13 @@ trait TraitCrudController
 
     /**
      * Page routes (delete, workflow): an expired token (tab opened before a new login...) gives a message
-     * rather than a bare 403 page.
+     * rather than a bare 403 page, on the previous page (show, sublist...), or else on the list.
      */
-    private function redirectInvalidCsrf(): RedirectResponse
+    private function redirectInvalidCsrf(Request $request): RedirectResponse
     {
         $this->addFlash('danger', 'crudit.flash.error.csrf');
 
-        return $this->redirectToRoute($this->config->getRootRoute() . '_index');
+        return $this->redirectToReferrer($request, $this->generateUrl($this->config->getRootRoute() . '_index'));
     }
 
     /**

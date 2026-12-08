@@ -6,6 +6,7 @@ use Lle\CruditBundle\Contracts\CrudConfigInterface;
 use Lle\CruditBundle\Controller\AbstractCrudController;
 use Lle\CruditBundle\Controller\TraitCrudController;
 use Lle\CruditBundle\Datasource\AbstractDoctrineDatasource;
+use Lle\CruditBundle\Service\NavigationStack;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\DependencyInjection\Container;
@@ -68,6 +69,18 @@ class DeleteTest extends TestCase
         $response = $this->delete(null);
 
         self::assertInstanceOf(RedirectResponse::class, $response);
+        self::assertSame(['crudit.flash.error.csrf'], $this->session->getFlashBag()->get('danger'));
+    }
+
+    public function testWrongCsrfTokenRedirectsToThePreviousPage(): void
+    {
+        $this->session->set(NavigationStack::SESSION_KEY, json_encode(['/order', '/order/show/1']));
+        $this->datasource->expects(self::never())->method('delete');
+
+        $response = $this->delete('wrong');
+
+        self::assertInstanceOf(RedirectResponse::class, $response);
+        self::assertSame('/order/show/1', $response->getTargetUrl());
         self::assertSame(['crudit.flash.error.csrf'], $this->session->getFlashBag()->get('danger'));
     }
 
