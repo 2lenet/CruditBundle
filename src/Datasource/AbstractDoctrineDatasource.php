@@ -420,8 +420,9 @@ abstract class AbstractDoctrineDatasource implements DatasourceInterface, Groupe
                     /** @var class-string $entityName */
                     $entityName = $associations[$field]["targetEntity"];
 
-                    // find() and not getReference(): the entity is read from the database,
-                    // so the Doctrine SQL filters apply and an unknown id is refused
+                    // find() and not getReference(): an unknown id is refused, and the entity is read
+                    // from the database with the Doctrine SQL filters, unless it is already managed
+                    // (loaded earlier in the request): find() then returns it without a query
                     $id = $value;
                     $value = $this->entityManager->find($entityName, $id);
 

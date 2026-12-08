@@ -4,7 +4,6 @@ namespace phpunit\Unit\Datasource;
 
 use Doctrine\ORM\EntityManagerInterface;
 use Doctrine\ORM\Mapping\ClassMetadata;
-use Doctrine\ORM\Mapping\ManyToOneAssociationMapping;
 use Lle\CruditBundle\Datasource\AbstractDoctrineDatasource;
 use Lle\CruditBundle\Exception\CruditException;
 use Lle\CruditBundle\Filter\FilterState;
@@ -18,8 +17,10 @@ class AbstractDoctrineDatasourceFillFromDataTest extends TestCase
     protected function setUp(): void
     {
         $metadata = $this->createMock(ClassMetadata::class);
+        // an array and not ManyToOneAssociationMapping (ORM 3 only): fillFromData() only reads "targetEntity"
+        // @phpstan-ignore assign.propertyType
         $metadata->associationMappings = [
-            'customer' => new ManyToOneAssociationMapping('customer', \stdClass::class, \stdClass::class),
+            'customer' => ['targetEntity' => \stdClass::class],
         ];
 
         $this->entityManager = $this->createMock(EntityManagerInterface::class);

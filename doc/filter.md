@@ -199,10 +199,15 @@ class YourCustomFilterType extends EntityFilterType
 - StringFilterType : simple string search. Use `->setSearchInTranslations(true)` to also search in the Gedmo translations of the field (disabled by default): `StringFilterType::new('label')->setSearchInTranslations(true)`. The field must be `#[Gedmo\Translatable]` in an entity with its own translation table (`#[Gedmo\TranslationEntity]` on a personal translation, e.g. `produit_translation`); other fields are only searched in the column. Positive operators match the field OR a translation, negative operators (not equal, does not contain) require the field AND every translation not to match. Translations of all locales are searched. Each translated field adds a subquery on the translation table: an index on `(object_id, field)` of this table is recommended.
 - BooleanFilterType : true/false/both values
 - ChoiceFilterType : a select
-- EntityFilterType : autocomplete select for entities. The selected ids come from the URL or the session. To display their labels, only the numeric ids are read, at most 100 (`RouteFilteredLinkExtension::MAX_FILTER_IDS`), in one query, and the unknown ones are ignored. The filter itself still applies to all the selected ids.
+- EntityFilterType : autocomplete select for entities. At most 100 entities can be selected (`EntityFilterType::MAX_IDS`): the widget refuses more, and the filter only applies to the first 100 ids of the URL or the session. The labels of the selected entities are read in one query on the primary key, for numeric ids only (an entity with a UUID or a string identifier gets no label); the unknown ids are ignored.
 - DateFilterType : simple dates
 - DateTimeFilterType : simple datetimes
 - PeriodeFilterType : date ranges
 - NumberFilterType : simple number search
 - NumberRangeFilterType : number ranges
 - WorkflowFilterType : for Symfony workflows (see Workflow doc)
+
+### Behavior change (1.23.0)
+
+- EntityFilterType is limited to 100 selected ids: with more ids in the URL, only the first 100 filter the list.
+- The labels of the selected entities are only displayed for numeric ids; unknown ids are no longer displayed with an empty label.

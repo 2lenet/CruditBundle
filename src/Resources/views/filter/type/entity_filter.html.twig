@@ -17,6 +17,7 @@
                placeholder=""
                autocomplete="new-password"
                data-url="{{ path(filter.dataRoute) }}"
+               data-maxitems="{{ constant('Lle\\CruditBundle\\Filter\\FilterType\\EntityFilterType::MAX_IDS') }}"
                data-options="{{ data["items"]|default("[]")|escape('html_attr') }}"
         />
         <label>{{ filter.label|trans(domain=view.config.translation_domain) }}</label>

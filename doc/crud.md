@@ -419,6 +419,8 @@ undeclared fields are then still saved, and a warning is logged for each of them
 
 For an association field, the submitted id is loaded with the entity manager `find()`:
 an unknown id, or an entity hidden by a Doctrine SQL filter, is refused with a 400 response.
+The SQL filters apply when the entity is read from the database: an entity already loaded earlier
+in the request is returned by `find()` without a query, so without the filters.
 The entity is not checked against `buildQueryBuilder()` of its crud nor against your voters:
 restrict the entities a user can link with Doctrine SQL filters, or with a validation constraint on the field.
 
