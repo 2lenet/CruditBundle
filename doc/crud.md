@@ -699,17 +699,22 @@ protected function getSortMaxIds(): int
 
 Each route of `TraitCrudController` checks its role with the resource when there is one,
 so that a voter can refuse one object (locked status, owner, perimeter...), or grant one object to a user
-who does not have the role itself (for example: a user can see and edit their own account):
+who does not have the role itself (for example: a user can see and edit their own account).
+
+To **refuse** an object, Symfony's default access decision strategy (`affirmative`) is not enough: the RoleVoter
+grants access as soon as the user has the role, and the refusal of your voter is ignored.
+Use `unanimous`, or `priority` with your voter registered with a higher priority than the RoleVoter (245)
+(see [workflow](workflow.md)). To **grant** an object to a user without the role, `affirmative` works.
 
 | Route | Role | Checked with the resource |
 |---|---|---|
 | `index`, `export` | `ROLE_<NAME>_INDEX`, `ROLE_<NAME>_EXPORT` | no |
 | `new` | `ROLE_<NAME>_NEW` | no |
 | `show`, `edit`, `delete` | `ROLE_<NAME>_SHOW`, `_EDIT`, `_DELETE` | yes; the role alone (without resource) only for an unknown id |
-| `editdata` (edit in place) | `ROLE_<NAME>_EDIT` | the role alone first, then with the resource |
+| `editdata` (edit in place) | `ROLE_<NAME>_EDIT` | yes; the role alone (without resource) only for an unknown id |
 | `sort` (drag-to-sort) | `ROLE_<NAME>_EDIT` | the role alone first, then with each entity |
 
-For an unknown id, `show`, `edit` and `delete` check the role without resource: without the role, the answer is
+For an unknown id, `show`, `edit`, `delete` and `editdata` check the role without resource: without the role, the answer is
 the same 403 as for a refused resource, so that the response does not tell whether the id exists.
 A voter on these roles must therefore accept a `null` subject (abstain when there is no resource).
 
@@ -720,7 +725,8 @@ Overriding `buildQueryBuilder()` to restrict the data (reseller, customer...) on
 show, edit, delete, editdata and sort still reach the other rows.
 
 To restrict the data everywhere, use a [Doctrine SQL filter](https://www.doctrine-project.org/projects/doctrine-orm/en/current/reference/filters.html):
-it also applies to `find()`. Or check the object in a voter on `ROLE_<NAME>_SHOW`, `_EDIT` and `_DELETE`.
+it also applies to `find()`. Or check the object in a voter on `ROLE_<NAME>_SHOW`, `_EDIT` and `_DELETE`
+(with a strategy that lets a voter refuse, see above).
 
 ### Behavior change (1.23.0)
 
@@ -728,5 +734,6 @@ it also applies to `find()`. Or check the object in a voter on `ROLE_<NAME>_SHOW
   The voters on these roles are then called with a `null` subject.
 - `delete` calls `canDelete()` after the access checks.
 - `/editdata/0` (or an empty id) no longer creates an entity: it answers a 400.
-- `editdata` and `sort` call the voters with the entity.
+- `editdata` and `sort` call the voters with the entity. Like `edit`, `editdata` no longer requires the role alone
+  for a known id: a voter can grant the entity to a user without the role.
 - `sort` refuses a body that is not a list of distinct ids, or more than 500 ids (400), and answers a JSON 403 when access is denied.

@@ -232,7 +232,6 @@ trait TraitCrudController
     {
         try {
             $this->denyAccessUnlessCsrfValid($request);
-            $this->denyAccessUnlessGranted('ROLE_' . $this->config->getName() . '_EDIT');
 
             $dataSource = $this->config->getDatasource();
 
@@ -240,15 +239,18 @@ trait TraitCrudController
 
             $item = $this->getResource($request, false);
 
+            if ($item) {
+                $this->denyAccessUnlessGranted('ROLE_' . $this->config->getName() . '_EDIT', $item);
+            } else {
+                $this->denyAccessUnlessGranted('ROLE_' . $this->config->getName() . '_EDIT');
+            }
+
             if (!$item || !is_array($data)) {
                 return new JsonResponse([
                     "status" => "ko",
                     "message" => $translator->trans("crudit.flash.error.eip.bad_request", [], "LleCruditBundle"),
                 ], Response::HTTP_BAD_REQUEST);
             }
-
-            // checked again with the resource, so that a voter can refuse to edit this object
-            $this->denyAccessUnlessGranted('ROLE_' . $this->config->getName() . '_EDIT', $item);
 
             $this->denyAccessUnlessEipGranted($request, $item, $data);
 

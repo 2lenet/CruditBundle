@@ -2,6 +2,8 @@
 
 namespace phpunit\Unit\Controller;
 
+use Lle\CruditBundle\Brick\BrickResponseCollector;
+use Lle\CruditBundle\Builder\BrickBuilder;
 use Lle\CruditBundle\Contracts\CrudConfigInterface;
 use Lle\CruditBundle\Controller\AbstractCrudController;
 use Lle\CruditBundle\Controller\TraitCrudController;
@@ -21,6 +23,7 @@ use Symfony\Component\Security\Core\Authorization\AuthorizationCheckerInterface;
 use Symfony\Component\Security\Core\Exception\AccessDeniedException;
 use Symfony\Component\Security\Csrf\CsrfToken;
 use Symfony\Component\Security\Csrf\CsrfTokenManagerInterface;
+use Twig\Environment;
 
 /**
  * show, edit and delete check the role with the resource (a voter can grant one resource without the bare role).
@@ -79,14 +82,10 @@ class ResourceAccessTest extends TestCase
     {
         $item = new \stdClass();
 
-        try {
-            $this->call($action, [], $item, grantResource: true);
-        } catch (AccessDeniedException) {
-            self::fail('The voter grants the resource');
-        } catch (\Throwable) {
-            // show and edit then build the bricks, which are not available in this test
-        }
+        $response = $this->call($action, [], $item, grantResource: true);
 
+        // show and edit render the page (bricks and Twig are mocked), delete redirects to the list
+        self::assertSame($action === 'delete' ? Response::HTTP_FOUND : Response::HTTP_OK, $response->getStatusCode());
         self::assertSame([[$role, $item]], $this->grantedChecks);
     }
 
@@ -189,6 +188,17 @@ class ResourceAccessTest extends TestCase
         $container->set('router', $router);
         $container->set('request_stack', $requestStack);
         $container->set('security.csrf.token_manager', $csrfTokenManager);
+
+        // show and edit build the bricks and render the page
+        $brickBuilder = $this->createMock(BrickBuilder::class);
+        $brickBuilder->method('build')->willReturn([]);
+        $container->set(BrickBuilder::class, $brickBuilder);
+        $twig = $this->createMock(Environment::class);
+        $twig->method('render')->willReturn('');
+        $container->set('twig', $twig);
+        $brickResponseCollector = $this->createMock(BrickResponseCollector::class);
+        $brickResponseCollector->method('handle')->willReturnArgument(1);
+        $container->set(BrickResponseCollector::class, $brickResponseCollector);
 
         $controller = new class ($config) extends AbstractCrudController {
             use TraitCrudController;
