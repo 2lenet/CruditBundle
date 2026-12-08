@@ -646,8 +646,9 @@ abstract class AbstractDoctrineDatasource implements DatasourceInterface, Groupe
 
     /**
      * The list may be filtered or paginated: only the displayed rows are received. They swap the positions
-     * they already held among themselves, so the hidden rows keep theirs. Empty or duplicated positions are
-     * shifted onto values that no hidden row holds.
+     * they already held among themselves, so the hidden rows keep theirs. When a position is empty or
+     * duplicated, the displayed row takes the next value and the hidden rows from that value on are pushed
+     * down by one, so their order relative to the displayed rows is kept.
      */
     public function applySort(array $ids, string $sortField): void
     {
@@ -666,16 +667,13 @@ abstract class AbstractDoctrineDatasource implements DatasourceInterface, Groupe
             static function (object $entity) use ($accessor, $sortField): ?int {
                 $position = $accessor->getValue($entity, $sortField);
 
+                // Integer positions are expected: a decimal one is truncated and may then be shifted.
                 return $position === null ? null : (int)$position;
             },
             $entities
         );
 
-        $hiddenPositions = self::hasEmptyOrDuplicatedPositions($currentPositions)
-            ? $this->findHiddenPositions($ids, $sortField)
-            : [];
-
-        foreach (self::distributePositions($currentPositions, $hiddenPositions) as $index => $position) {
+        foreach ($this->distributePositions($currentPositions, $ids, $sortField) as $index => $position) {
             $accessor->setValue($entities[$index], $sortField, $position);
         }
 
@@ -683,49 +681,64 @@ abstract class AbstractDoctrineDatasource implements DatasourceInterface, Groupe
     }
 
     /**
-     * Positions held by the rows that are not displayed, i.e. not in $ids.
+     * Whether a row that is not displayed, i.e. not in $ids, holds this position.
      *
      * @param array<int, int|string> $ids
-     *
-     * @return int[]
      */
-    protected function findHiddenPositions(array $ids, string $sortField): array
+    protected function isPositionHeldByHiddenRow(array $ids, string $sortField, int $position): bool
+    {
+        $field = 'root.' . $sortField;
+
+        $count = $this->createHiddenRowsQueryBuilder($ids)
+            ->select('COUNT(root.id)')
+            ->andWhere($field . ' = :position')
+            ->setParameter('position', $position)
+            ->getQuery()
+            ->getSingleScalarResult();
+
+        return (int)$count > 0;
+    }
+
+    /**
+     * Pushes down by one the rows that are not displayed, i.e. not in $ids, from this position on.
+     *
+     * @param array<int, int|string> $ids
+     */
+    protected function shiftHiddenPositionsFrom(array $ids, string $sortField, int $position): void
+    {
+        $field = 'root.' . $sortField;
+
+        $this->createHiddenRowsQueryBuilder($ids)
+            ->update()
+            ->set($field, $field . ' + 1')
+            ->andWhere($field . ' >= :position')
+            ->setParameter('position', $position)
+            ->getQuery()
+            ->execute();
+    }
+
+    /** @param array<int, int|string> $ids */
+    private function createHiddenRowsQueryBuilder(array $ids): QueryBuilder
     {
         /** @var EntityRepository $repository */
         $repository = $this->getRepository();
-        $field = 'root.' . $sortField;
 
-        $rows = $repository->createQueryBuilder('root')
-            ->select('DISTINCT ' . $field . ' AS position')
+        return $repository->createQueryBuilder('root')
             ->where('root.id NOT IN (:ids)')
-            ->andWhere($field . ' IS NOT NULL')
-            ->setParameter('ids', $ids)
-            ->getQuery()
-            ->getScalarResult();
-
-        return array_map('intval', array_column($rows, 'position'));
-    }
-
-    /** @param array<int, int|null> $currentPositions */
-    private static function hasEmptyOrDuplicatedPositions(array $currentPositions): bool
-    {
-        $knownPositions = array_filter($currentPositions, static fn (?int $position): bool => $position !== null);
-
-        return count($knownPositions) < count($currentPositions)
-            || count(array_unique($knownPositions)) < count($knownPositions);
+            ->setParameter('ids', $ids);
     }
 
     /**
      * Sorted, strictly increasing positions taken from the current ones. Empty positions come last and
-     * duplicates are shifted onto the next value that no hidden row holds, so that every row ends up with
-     * a distinct value.
+     * duplicates take the next value; if a hidden row holds that value, the hidden rows from there on are
+     * pushed down by one, along with the current positions not used yet.
      *
      * @param array<int, int|null> $currentPositions
-     * @param int[] $hiddenPositions
+     * @param array<int, int|string> $ids
      *
      * @return int[]
      */
-    private static function distributePositions(array $currentPositions, array $hiddenPositions): array
+    private function distributePositions(array $currentPositions, array $ids, string $sortField): array
     {
         $knownPositions = array_values(array_filter(
             $currentPositions,
@@ -733,19 +746,35 @@ abstract class AbstractDoctrineDatasource implements DatasourceInterface, Groupe
         ));
         sort($knownPositions);
 
-        $occupiedPositions = array_flip($hiddenPositions);
         $positions = [];
         $previousPosition = null;
         foreach (array_keys($currentPositions) as $index) {
             $position = $knownPositions[$index] ?? null;
             if ($position === null || ($previousPosition !== null && $position <= $previousPosition)) {
                 $position = $previousPosition === null ? 0 : $previousPosition + 1;
-                while (isset($occupiedPositions[$position])) {
-                    ++$position;
+                if ($this->isPositionHeldByHiddenRow($ids, $sortField, $position)) {
+                    $this->shiftHiddenPositionsFrom($ids, $sortField, $position);
+                    $knownPositions = self::shiftPositionsFrom($knownPositions, $index + 1, $position);
                 }
             }
             $positions[] = $position;
             $previousPosition = $position;
+        }
+
+        return $positions;
+    }
+
+    /**
+     * @param int[] $positions
+     *
+     * @return int[]
+     */
+    private static function shiftPositionsFrom(array $positions, int $fromIndex, int $fromPosition): array
+    {
+        foreach ($positions as $index => $position) {
+            if ($index >= $fromIndex && $position >= $fromPosition) {
+                $positions[$index] = $position + 1;
+            }
         }
 
         return $positions;

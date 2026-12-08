@@ -91,42 +91,89 @@ class ApplySortTest extends TestCase
         self::assertSame(['a' => 1, 'b' => 3], $this->positions(['a', 'b']));
     }
 
-    public function testShiftedDuplicateSkipsHiddenPositions(): void
+    public function testShiftedDuplicatePushesHiddenRowsDown(): void
     {
         $this->givenItems(['a' => 2, 'b' => 2, 'c' => 3]);
 
         $this->datasource()->applySort(['b', 'a'], self::SORT_FIELD);
 
-        self::assertSame(['b' => 2, 'a' => 4, 'c' => 3], $this->positions(['b', 'a', 'c']));
+        self::assertSame(['b' => 2, 'a' => 3, 'c' => 4], $this->positions(['b', 'a', 'c']));
     }
 
-    public function testShiftedNullPositionSkipsHiddenPositions(): void
+    public function testShiftedNullPositionPushesHiddenRowsDown(): void
     {
         $this->givenItems(['a' => 3, 'b' => null, 'c' => 7, 'd' => 8]);
 
         $this->datasource()->applySort(['b', 'c', 'a'], self::SORT_FIELD);
 
-        self::assertSame(['b' => 3, 'c' => 7, 'a' => 9, 'd' => 8], $this->positions(['b', 'c', 'a', 'd']));
+        self::assertSame(['b' => 3, 'c' => 7, 'a' => 8, 'd' => 9], $this->positions(['b', 'c', 'a', 'd']));
     }
 
-    public function testNullPositionsSkipHiddenPositions(): void
+    public function testNullPositionsWithoutNumberedRowsStartFromZero(): void
     {
         // Freshly created rows without a position, reordered in a filtered list.
         $this->givenItems(['x' => 0, 'y' => 1, 'a' => null, 'b' => null]);
 
         $this->datasource()->applySort(['b', 'a'], self::SORT_FIELD);
 
-        self::assertSame(['b' => 2, 'a' => 3, 'x' => 0, 'y' => 1], $this->positions(['b', 'a', 'x', 'y']));
+        self::assertSame(['b' => 0, 'a' => 1, 'x' => 2, 'y' => 3], $this->positions(['b', 'a', 'x', 'y']));
     }
 
-    public function testHiddenPositionsAreNotLoadedWhenNoShiftIsNeeded(): void
+    public function testNullPositionsOnFirstPageStayBeforeNextPage(): void
+    {
+        // MySQL sorts NULL first: page 1 = x, y, a, b and page 2 = c, d.
+        $this->givenItems(['x' => null, 'y' => null, 'a' => 0, 'b' => 1, 'c' => 2, 'd' => 3]);
+
+        $this->datasource()->applySort(['a', 'x', 'y', 'b'], self::SORT_FIELD);
+
+        self::assertSame(
+            ['a' => 0, 'x' => 1, 'y' => 2, 'b' => 3, 'c' => 4, 'd' => 5],
+            $this->positions(['a', 'x', 'y', 'b', 'c', 'd'])
+        );
+    }
+
+    public function testDuplicateOnFirstPageStaysBeforeNextPage(): void
+    {
+        // Page 1 = a, b, c, d and page 2 = e, f, g.
+        $this->givenItems(['a' => 0, 'b' => 1, 'c' => 1, 'd' => 2, 'e' => 3, 'f' => 4, 'g' => 5]);
+
+        $this->datasource()->applySort(['a', 'c', 'b', 'd'], self::SORT_FIELD);
+
+        self::assertSame(
+            ['a' => 0, 'c' => 1, 'b' => 2, 'd' => 3, 'e' => 4, 'f' => 5, 'g' => 6],
+            $this->positions(['a', 'c', 'b', 'd', 'e', 'f', 'g'])
+        );
+    }
+
+    public function testShiftedDuplicateKeepsOrderWithInterleavedHiddenRow(): void
+    {
+        // h is hidden by a filter, between the displayed rows.
+        $this->givenItems(['a' => 2, 'b' => 2, 'h' => 3, 'c' => 4]);
+
+        $this->datasource()->applySort(['a', 'b', 'c'], self::SORT_FIELD);
+
+        self::assertSame(['a' => 2, 'b' => 3, 'h' => 4, 'c' => 5], $this->positions(['a', 'b', 'h', 'c']));
+    }
+
+    public function testFreePositionIsUsedWithoutShiftingHiddenRows(): void
+    {
+        $this->givenItems(['a' => 2, 'b' => 2, 'c' => 5]);
+        $datasource = $this->datasource();
+
+        $datasource->applySort(['b', 'a'], self::SORT_FIELD);
+
+        self::assertSame(['b' => 2, 'a' => 3, 'c' => 5], $this->positions(['b', 'a', 'c']));
+        self::assertSame(0, $datasource->hiddenRowsShifts);
+    }
+
+    public function testHiddenRowsAreNotQueriedWhenNoShiftIsNeeded(): void
     {
         $this->givenItems(['a' => 0, 'b' => 1, 'c' => 2]);
         $datasource = $this->datasource();
 
         $datasource->applySort(['b', 'a'], self::SORT_FIELD);
 
-        self::assertSame(0, $datasource->hiddenPositionsLoads);
+        self::assertSame(0, $datasource->hiddenRowsQueries);
     }
 
     public function testDuplicatedIdIsSortedOnce(): void
@@ -163,18 +210,18 @@ class ApplySortTest extends TestCase
         return $positions;
     }
 
-    /** @return AbstractDoctrineDatasource&object{hiddenPositionsLoads: int} */
+    /** @return AbstractDoctrineDatasource&object{hiddenRowsQueries: int, hiddenRowsShifts: int} */
     private function datasource(): AbstractDoctrineDatasource
     {
         $entityManager = $this->createMock(EntityManagerInterface::class);
         $entityManager->expects(self::once())->method('flush');
 
-        $items = $this->items;
-
         $filterState = $this->createMock(FilterState::class);
 
-        return new class ($entityManager, $filterState, $items) extends AbstractDoctrineDatasource {
-            public int $hiddenPositionsLoads = 0;
+        return new class ($entityManager, $filterState, $this->items) extends AbstractDoctrineDatasource {
+            public int $hiddenRowsQueries = 0;
+
+            public int $hiddenRowsShifts = 0;
 
             /** @param array<string, \stdClass> $items */
             public function __construct(
@@ -195,18 +242,42 @@ class ApplySortTest extends TestCase
                 return $this->items[$id] ?? null;
             }
 
-            protected function findHiddenPositions(array $ids, string $sortField): array
+            protected function isPositionHeldByHiddenRow(array $ids, string $sortField, int $position): bool
             {
-                ++$this->hiddenPositionsLoads;
+                ++$this->hiddenRowsQueries;
 
-                $hiddenPositions = [];
-                foreach ($this->items as $id => $item) {
-                    if (!in_array($id, $ids, true) && $item->$sortField !== null) {
-                        $hiddenPositions[] = (int) $item->$sortField;
+                foreach ($this->hiddenItems($ids) as $item) {
+                    if ($item->$sortField !== null && (int) $item->$sortField === $position) {
+                        return true;
                     }
                 }
 
-                return $hiddenPositions;
+                return false;
+            }
+
+            protected function shiftHiddenPositionsFrom(array $ids, string $sortField, int $position): void
+            {
+                ++$this->hiddenRowsShifts;
+
+                foreach ($this->hiddenItems($ids) as $item) {
+                    if ($item->$sortField !== null && (int) $item->$sortField >= $position) {
+                        $item->$sortField = (int) $item->$sortField + 1;
+                    }
+                }
+            }
+
+            /**
+             * @param array<int, int|string> $ids
+             *
+             * @return \stdClass[]
+             */
+            private function hiddenItems(array $ids): array
+            {
+                return array_filter(
+                    $this->items,
+                    static fn (string $id): bool => !in_array($id, $ids, true),
+                    ARRAY_FILTER_USE_KEY
+                );
             }
         };
     }
