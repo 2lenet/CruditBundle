@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace App\Form;
 
-use Lle\CruditBundle\Form\Type\CKEditorType;
 use Lle\CruditBundle\Form\Type\GroupType;
+use Lle\CruditBundle\Form\Type\RichTextType;
 use Symfony\Component\Form\Extension\Core\Type\FormType;
 use Symfony\Component\Form\Extension\Core\Type\TextType;
 use Symfony\Component\Form\FormBuilderInterface;
@@ -14,9 +14,8 @@ use Symfony\Component\Validator\Context\ExecutionContextInterface;
 
 /**
  * The form to edit a client: the one of ClientType, under a title (ClientCrudConfig), plus a section in the
- * translation domain "client_form" with the widgets of other bundles in the bricks (the global themes of the project: the
- * editor of FOSCKEditorBundle) and a sub-form laid out field by field whose own error (a
- * constraint on the object, error_bubbling: false) is shown. On the edit page only: the editor would load its script in the smoke test.
+ * translation domain "client_form" with a rich text (lot 3.2.e) and a sub-form laid out field by field whose own error (a
+ * constraint on the object, error_bubbling: false) is shown. On the edit page only.
  */
 class ClientEditType extends ClientType
 {
@@ -31,7 +30,7 @@ class ClientEditType extends ClientType
                 'mapped' => false,
                 'translation_domain' => 'client_form',
             ])
-            ->add('presentation', CKEditorType::class, [
+            ->add('presentation', RichTextType::class, [
                 'mapped' => false,
                 'required' => false,
                 'label' => 'presentation.label',

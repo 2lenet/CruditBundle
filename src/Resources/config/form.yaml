@@ -36,10 +36,10 @@ services:
         autowire: true
         tags:
             - { name: form.type, alias: crudit_cron_expression }
-    Lle\CruditBundle\Form\Type\CKEditorType:
+    Lle\CruditBundle\Form\Type\RichTextType:
         autowire: true
         tags:
-            - { name: form.type, alias: crudit_ckeditor }
+            - { name: form.type, alias: crudit_rich_text }
     Lle\CruditBundle\Form\Type\TelephoneType:
         tags:
             - { name: form.type, alias: crudit_telephone }

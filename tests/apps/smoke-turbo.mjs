@@ -551,6 +551,31 @@ try {
     await page.keyboard.press('Escape');
     ok('saved filters: saved, recalled, removed and deleted by Turbo, no full load');
 
+    // ---------- The rich text editor (lot 3.2.e) under Turbo: the controller connects on a visit, the snapshot kept by the
+    // cache is the page without JavaScript (the textarea shown), Back connects it again: one toolbar, the area, the
+    // textarea hidden, the editor works; the unsaved typing is kept by the guard of the form.
+    const editor = () => page.evaluate(() => ({
+        toolbars: document.querySelectorAll('.crudit-ui-rich-text [role="toolbar"]:not([hidden])').length,
+        areas: document.querySelectorAll('.crudit-ui-rich-text [role="textbox"]:not([hidden])').length,
+        field: document.getElementById('client_presentation')?.hidden,
+        label: document.getElementById('client_presentation_editor')?.getAttribute('aria-labelledby') === document.querySelector('label[for="client_presentation"]')?.id,
+    }));
+    await go('/client/edit/1');
+    await page.waitForSelector('#client_presentation_editor:not([hidden])', {timeout: 8000});
+    assert.deepEqual(await editor(), {toolbars: 1, areas: 1, field: true, label: true}, 'rich text: a visit connects the editor');
+    await visit(menu('/page/interventions'));
+    await back();
+    await page.waitForSelector('#client_presentation_editor:not([hidden])', {timeout: 8000});
+    assert.deepEqual(await editor(), {toolbars: 1, areas: 1, field: true, label: true}, 'rich text: Back connects the editor again, once');
+    await page.click('#client_presentation_editor');
+    await page.keyboard.type('Hello');
+    await page.keyboard.press('Shift+Home');
+    await page.keyboard.press('Control+b');
+    assert.equal(await page.$eval('#client_presentation', (field) => field.value), '<p><strong>Hello</strong></p>', 'rich text: the editor works after Back');
+    await page.waitForFunction(() => document.querySelector('main .crudit-ui-form-actions').dataset.dirty === 'true', {timeout: 3000});
+    await sameWindow('rich text');
+    ok('rich text: connected by a visit, connected again by Back, one toolbar, works');
+
     known.forEach((defect) => console.warn('KNOWN DEFECT', defect));
     assert.deepEqual(errors, [], 'errors in the page');
     console.log(`OK ${url} (Turbo), ${passed} checks passed${known.length ? `, ${known.length} known defect(s)` : ''}`);

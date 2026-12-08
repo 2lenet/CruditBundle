@@ -170,6 +170,10 @@
             "form-validate": {
                 "enabled": true,
                 "fetch": "eager"
+            },
+            "rich-text": {
+                "enabled": true,
+                "fetch": "lazy"
             }
         },
         "@symfony/ux-turbo": {

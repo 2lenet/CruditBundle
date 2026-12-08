@@ -35,6 +35,7 @@ Bootstrap classes that Crudit 1.x used to provide: upgrade both, or load Bootstr
    - [The record: `number_cards_per_row` removed, `span` instead of the classes of Bootstrap (removed options seen only when the page is shown), the status and the dates in the header, `getShowAlert()`, `getShowNumberFieldGroupsOpened()` counts the groups only](#the-record-lot-33a) *(lot 3.3.a)*
    - [The tabs of a record: the component Tabs, the tab in the address (`?tab=`, no more `#id`), roles checked by the server, a counter, a form back to its tab](#the-tabs-of-a-record-lot-33b) *(lot 3.3.b)*
    - [Edit in place: a button and a panel, the controller `inline-edit` to enable, `crudit-eip-*` renamed, `eipToUpdate()` no longer needed](#edit-in-place-lot-34b) *(lot 3.4.b)*
+   - [The rich text editor: `RichTextType` replaces `CKEditorType`, FOSCKEditorBundle removed, the sanitizer is HtmlSanitizer, the controller `rich-text` to enable](#the-rich-text-editor-lot-32e) *(lot 3.2.e)*
    - [Forms: the theme of Crudit is imposed, widths by `span`, columns by `form_columns`, a form with errors is answered by a 422](#forms-lot-32a) *(lot 3.2.a)*; lists with search instead of Tom Select, `disable_tom_select` removed, collections (`sortable`, `entry_label`) and files of Vich, the translated field in tabs and the cron expression checked by the server, the controllers `combobox`, `collection`, `file-drop`, `translatable` and `cron` to enable *(lot 3.2.c)*
 8. [Review your JavaScript](#8-javascript) *(lots 1.1, 3.2)*
 9. [Check the other 2LE bundles you use](#9-other-bundles) *(lot 5.8)*
@@ -850,7 +851,7 @@ The forms of the bricks (`brick/form/index.html.twig`, the forms of the batch ac
 `@LleCrudit/form/theme.html.twig`, built on the one of CruditUiBundle (`@LleCruditUi/form/theme.html.twig`, on
 `form_div_layout`, see its `docs/forms.md`), **whatever the layout of `twig.form_themes`** (`bootstrap_5_layout`…): `{% form_theme form with crudit_form_themes() only %}`.
 The layouts of Symfony in your `twig.form_themes` (`form_div_layout`, `form_table_layout`, `bootstrap_3|4|5[_horizontal]_layout`, `foundation_5|6_layout`, `tailwind_2_layout`, by name) are left out; your other global themes are kept, so the
-widgets of FOSCKEditor and Vich, and the blocks of your own types, still work. The theme of Crudit comes last (its blocks win).
+widgets of Vich and of other bundles, and the blocks of your own types, still work. The theme of Crudit comes last (its blocks win).
 
 - **Your own forms**, outside the bricks, keep your global theme for the Symfony types (the theme of Crudit is still
   added to `twig.form.resources`, before yours). **The Crudit types are rendered with the markup of CruditUiBundle in
@@ -1618,6 +1619,52 @@ new. Enable the controller `inline-edit` of `@2lenet/crudit-bundle` in your `ass
   tokens (`--c-surface`, `--c-border`…), not with Bootstrap.
 - `addFlash()` of `editinplace.js` is gone: the message is a toast (`crudit-ui:toast` on `document`).
 
+### The rich text editor *(lot 3.2.e)*
+
+`CKEditorType` and **FOSCKEditorBundle are gone**: the in-house editor of CruditUiBundle (a toolbar and an editing area,
+without a dependency, see `docs/forms.md` of that bundle) replaces them, in a new type, **`RichTextType`**.
+
+- **Replace `CKEditorType` by `RichTextType`**. The options of FOSCKEditor (`config`, `config_name`, `plugins`, `styles`…)
+  are no longer there: the form refuses them (`UndefinedOptionsException`). The tools are chosen by `tools`
+  (`['bold', 'italic', '|', 'link']`; `'|'` separates two groups; by default all of them: `undo`, `redo`, `heading-1`,
+  `heading-2`, `heading-3`, `bold`, `italic`, `link`, `quote`, `bulleted-list`, `numbered-list`, `outdent`, `indent`).
+  The height is `attr: {rows: 20}` (8 lines by default). The type is a `TextareaType`: the field is still a textarea
+  that the form sends, **it is the whole editor without JavaScript**.
+- **Remove FOSCKEditorBundle**: `friendsofsymfony/ckeditor-bundle` from your `composer.json`, `FOS\CKEditorBundle\FOSCKEditorBundle`
+  from `config/bundles.php`, `config/packages/fos_ckeditor.yaml`, its entries of `twig.form_themes`
+  (`@FOSCKEditor/Form/ckeditor_widget.html.twig`), its route and its assets (`assets:install`, `bundles/fosckeditor`).
+  The bundle removes `@ckeditor/ckeditor5-build-classic` from its `package.json`: remove it from yours if you load it.
+- **The controller `rich-text`** (`fetch: lazy`) must be enabled in your `assets/controllers.json`
+  (`@2lenet/crudit-ui-bundle`): without it the field stays a textarea of HTML.
+- **The HTML saved**: HTML already saved by CKEditor is read as it is and **kept as it is** until the user changes the
+  field. What the editor shows and writes is a short list of elements (`p`, `h2` to `h4`, `strong`, `em`, `a[href]`,
+  `blockquote`, `ul`, `ol`, `li`, `br`): a table, an image, a style or a class of old HTML is not shown in the editor and
+  is lost when the field is saved from it. *Heading 1, 2, 3* are `h2`, `h3`, `h4`.
+- **The sanitizer is `HtmlSanitizer`** (`symfony/html-sanitizer`, required by the bundle), not HTMLPurifier any more
+  (`ezyang/htmlpurifier` is no longer required). It cleans what a `RichTextType` and a `MarkdownType` send, and what the
+  `sanitize` filter and the fields `CKEditorField` and `MarkdownField` show. **It allows less than HTMLPurifier**: `p`, `br`,
+  `strong`, `em`, `b`, `i`, `u`, `s`, `blockquote`, `ul`, `ol`, `li`, `h1` to `h6`, `code`, `pre`, `hr`, and `a` with `href`
+  only (`http`, `https`, `mailto`, `tel` or a relative address; `rel="noopener noreferrer"` is added). Tables and images, that
+  HTMLPurifier let through, are dropped. A project that needs more adds elements in its configuration, or gives its own
+  `SanitizerInterface`:
+
+  ```yaml
+  lle_crudit:
+      sanitizer:
+          extra_elements:
+              table: []          # element: the attributes it may keep
+              tr: []
+              td: [colspan]
+              img: [src, alt]
+  ```
+
+  The same list should be given to the editor if the users must write these elements: the editor of the browser only
+  writes the short list above, and drops the rest on a paste.
+- **HermesBundle** (the mail templates of type `ckeditor`) uses `CKEditorType` in `MailType`, `TemplateType` and
+  `PersonalizedTemplateType`: only its version made for Crudit 2.0 (lot 5.8 of the plan) uses `RichTextType`. The value of
+  `Template::TYPE_CKEDITOR` stays `'ckeditor'` in the database.
+- **The field `CKEditorField`** (the display) keeps its name for now.
+
 ## 8. JavaScript
 
 *Draft, completed by lots 1.1 and 3.2.*
@@ -1643,7 +1690,8 @@ new. Enable the controller `inline-edit` of `@2lenet/crudit-bundle` in your `ass
   `sb-admin/js/form_collection.js` is removed: a collection needs no call, also in a modal or a Turbo frame.
 - `tom-select` is no longer a dependency of Crudit's `package.json`: declare it in yours if you still use it.
 - Tom Select, CKEditor and EasyMDE are replaced by in-house components. HTML already saved by
-  CKEditor is read as is. FOSCKEditorBundle is no longer needed.
+  CKEditor is read as is. FOSCKEditorBundle is no longer needed: see [the rich text editor](#the-rich-text-editor-lot-32e)
+  (the Markdown editor follows).
 - If your project imported `bootstrap`, `jquery` or `@popperjs/core` thanks to Crudit's
   `package.json`, declare them in yours.
 

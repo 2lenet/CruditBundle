@@ -5,7 +5,6 @@ import './form';
 import './scroll-to-top';
 import './sidebar';
 import './tag';
-import './ckeditor';
 import './sortable';
 import * as bootstrap from 'bootstrap';
 

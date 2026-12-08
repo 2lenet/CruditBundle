@@ -232,7 +232,8 @@ services:
         arguments:
             - '@request_stack'
 
-    Lle\CruditBundle\Service\SanitizerService: ~
+    Lle\CruditBundle\Service\SanitizerService:
+        arguments: ['%lle_crudit.sanitizer.extra_elements%']
     Lle\CruditBundle\Contracts\SanitizerInterface: '@Lle\CruditBundle\Service\SanitizerService'
 
     Lle\CruditBundle\Twig\CruditActionExtension:

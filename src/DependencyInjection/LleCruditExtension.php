@@ -145,6 +145,7 @@ class LleCruditExtension extends Extension implements ExtensionInterface, Prepen
         $container->setParameter('lle_crudit.ignore_referer_routes', $processedConfig['ignore_referer_routes']);
         $container->setParameter('lle_crudit.form_columns', $processedConfig['form_columns']);
         $container->setParameter('lle_crudit.show_columns', $processedConfig['show_columns']);
+        $container->setParameter('lle_crudit.sanitizer.extra_elements', $processedConfig['sanitizer']['extra_elements']);
         $container->setParameter('lle_crudit.layout', $processedConfig['layout']);
         $search = $processedConfig['search'];
         $search['entities'] = array_map(
