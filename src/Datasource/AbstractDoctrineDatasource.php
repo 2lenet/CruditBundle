@@ -23,6 +23,8 @@ use Symfony\Component\PropertyAccess\PropertyAccess;
 
 abstract class AbstractDoctrineDatasource implements DatasourceInterface, GroupedTotalsInterface
 {
+    private const NULLS_LAST_ALIAS = 'crudit_sortable_null_position';
+
     protected EntityManagerInterface $entityManager;
     protected ?FilterSetInterface $filterset;
     protected FilterState $filterState;
@@ -620,9 +622,25 @@ abstract class AbstractDoctrineDatasource implements DatasourceInterface, Groupe
     {
         if ($requestParams) {
             foreach ($requestParams->getSorts() as $sort) {
+                if ($sort[0] === $requestParams->getSortableField()) {
+                    $this->addNullsLastOrderBy($qb, $sort[0], $sort[1]);
+                }
                 $this->addOrderBy($qb, $sort[0], $sort[1]);
             }
         }
+    }
+
+    /**
+     * Lists the empty positions of the drag-to-sort field last (first in descending order), whatever the
+     * database: MySQL lists NULL first in ascending order, PostgreSQL and Oracle last. The expression is a
+     * hidden select so that it can be ordered by in a DISTINCT query.
+     */
+    protected function addNullsLastOrderBy(QueryBuilder $qb, string $sortField, ?string $order): void
+    {
+        $field = $qb->getRootAliases()[0] . '.' . $sortField;
+
+        $qb->addSelect('CASE WHEN ' . $field . ' IS NULL THEN 1 ELSE 0 END AS HIDDEN ' . self::NULLS_LAST_ALIAS)
+            ->addOrderBy(self::NULLS_LAST_ALIAS, $order);
     }
 
     public function applyOffset(QueryBuilder $qb, ?DatasourceParams $requestParams): void
@@ -651,6 +669,15 @@ abstract class AbstractDoctrineDatasource implements DatasourceInterface, Groupe
      * down by one, so their order relative to the displayed rows is kept.
      */
     public function applySort(array $ids, string $sortField): void
+    {
+        // The hidden rows are shifted by bulk updates, run before flush(): both must succeed or fail together.
+        $this->entityManager->wrapInTransaction(function () use ($ids, $sortField): void {
+            $this->applySortInTransaction($ids, $sortField);
+        });
+    }
+
+    /** @param array<int, int|string> $ids */
+    private function applySortInTransaction(array $ids, string $sortField): void
     {
         $accessor = PropertyAccess::createPropertyAccessor();
 
@@ -700,6 +727,21 @@ abstract class AbstractDoctrineDatasource implements DatasourceInterface, Groupe
     }
 
     /**
+     * The position following those of the rows that are not displayed, i.e. not in $ids; 0 when none has one.
+     *
+     * @param array<int, int|string> $ids
+     */
+    protected function getPositionAfterHiddenRows(array $ids, string $sortField): int
+    {
+        $maxPosition = $this->createHiddenRowsQueryBuilder($ids)
+            ->select('MAX(root.' . $sortField . ')')
+            ->getQuery()
+            ->getSingleScalarResult();
+
+        return $maxPosition === null ? 0 : (int)$maxPosition + 1;
+    }
+
+    /**
      * Pushes down by one the rows that are not displayed, i.e. not in $ids, from this position on.
      *
      * @param array<int, int|string> $ids
@@ -729,9 +771,10 @@ abstract class AbstractDoctrineDatasource implements DatasourceInterface, Groupe
     }
 
     /**
-     * Sorted, strictly increasing positions taken from the current ones. Empty positions come last and
-     * duplicates take the next value; if a hidden row holds that value, the hidden rows from there on are
-     * pushed down by one, along with the current positions not used yet.
+     * Sorted, strictly increasing positions taken from the current ones. Empty positions come last, as in
+     * the list: after the hidden rows when no displayed row has a position. Duplicates and empty positions
+     * take the next value; if a hidden row holds that value, the hidden rows from there on are pushed down
+     * by one, along with the current positions not used yet.
      *
      * @param array<int, int|null> $currentPositions
      * @param array<int, int|string> $ids
@@ -750,8 +793,10 @@ abstract class AbstractDoctrineDatasource implements DatasourceInterface, Groupe
         $previousPosition = null;
         foreach (array_keys($currentPositions) as $index) {
             $position = $knownPositions[$index] ?? null;
-            if ($position === null || ($previousPosition !== null && $position <= $previousPosition)) {
-                $position = $previousPosition === null ? 0 : $previousPosition + 1;
+            if ($position === null && $previousPosition === null) {
+                $position = $this->getPositionAfterHiddenRows($ids, $sortField);
+            } elseif ($position === null || ($previousPosition !== null && $position <= $previousPosition)) {
+                $position = $previousPosition + 1;
                 if ($this->isPositionHeldByHiddenRow($ids, $sortField, $position)) {
                     $this->shiftHiddenPositionsFrom($ids, $sortField, $position);
                     $knownPositions = self::shiftPositionsFrom($knownPositions, $index + 1, $position);

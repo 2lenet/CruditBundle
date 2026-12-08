@@ -14,6 +14,10 @@ class ApplySortTest extends TestCase
     /** @var array<string, \stdClass> */
     private array $items = [];
 
+    private int $transactions = 0;
+
+    private bool $inTransaction = false;
+
     public function testUnfilteredListKeepsSamePositionsInNewOrder(): void
     {
         $this->givenItems(['a' => 0, 'b' => 1, 'c' => 2]);
@@ -109,26 +113,29 @@ class ApplySortTest extends TestCase
         self::assertSame(['b' => 3, 'c' => 7, 'a' => 8, 'd' => 9], $this->positions(['b', 'c', 'a', 'd']));
     }
 
-    public function testNullPositionsWithoutNumberedRowsStartFromZero(): void
+    public function testNullPositionsWithoutNumberedRowsGoAfterHiddenRows(): void
     {
-        // Freshly created rows without a position, reordered in a filtered list.
-        $this->givenItems(['x' => 0, 'y' => 1, 'a' => null, 'b' => null]);
+        // NULL positions are listed last: page 1 = a, b, c and page 2 = x, y, freshly created.
+        $this->givenItems(['a' => 0, 'b' => 1, 'c' => 2, 'x' => null, 'y' => null]);
 
-        $this->datasource()->applySort(['b', 'a'], self::SORT_FIELD);
-
-        self::assertSame(['b' => 0, 'a' => 1, 'x' => 2, 'y' => 3], $this->positions(['b', 'a', 'x', 'y']));
-    }
-
-    public function testNullPositionsOnFirstPageStayBeforeNextPage(): void
-    {
-        // MySQL sorts NULL first: page 1 = x, y, a, b and page 2 = c, d.
-        $this->givenItems(['x' => null, 'y' => null, 'a' => 0, 'b' => 1, 'c' => 2, 'd' => 3]);
-
-        $this->datasource()->applySort(['a', 'x', 'y', 'b'], self::SORT_FIELD);
+        $this->datasource()->applySort(['y', 'x'], self::SORT_FIELD);
 
         self::assertSame(
-            ['a' => 0, 'x' => 1, 'y' => 2, 'b' => 3, 'c' => 4, 'd' => 5],
-            $this->positions(['a', 'x', 'y', 'b', 'c', 'd'])
+            ['a' => 0, 'b' => 1, 'c' => 2, 'y' => 3, 'x' => 4],
+            $this->positions(['a', 'b', 'c', 'y', 'x'])
+        );
+    }
+
+    public function testNullPositionsOnLastPageStayAfterPreviousPage(): void
+    {
+        // NULL positions are listed last: page 1 = a, b and page 2 = c, x, y.
+        $this->givenItems(['a' => 0, 'b' => 1, 'c' => 2, 'x' => null, 'y' => null]);
+
+        $this->datasource()->applySort(['x', 'c', 'y'], self::SORT_FIELD);
+
+        self::assertSame(
+            ['a' => 0, 'b' => 1, 'x' => 2, 'c' => 3, 'y' => 4],
+            $this->positions(['a', 'b', 'x', 'c', 'y'])
         );
     }
 
@@ -185,6 +192,18 @@ class ApplySortTest extends TestCase
         self::assertSame(['b' => 0, 'a' => 1], $this->positions(['b', 'a']));
     }
 
+    public function testSortIsAppliedInOneTransaction(): void
+    {
+        $this->givenItems(['a' => 2, 'b' => 2, 'c' => 3]);
+        $datasource = $this->datasource();
+
+        $datasource->applySort(['b', 'a'], self::SORT_FIELD);
+
+        self::assertSame(1, $this->transactions);
+        self::assertSame(1, $datasource->hiddenRowsShifts);
+        self::assertSame(1, $datasource->hiddenRowsShiftsInTransaction);
+    }
+
     /** @param array<string, int|string|null> $positions */
     private function givenItems(array $positions): void
     {
@@ -214,20 +233,36 @@ class ApplySortTest extends TestCase
     private function datasource(): AbstractDoctrineDatasource
     {
         $entityManager = $this->createMock(EntityManagerInterface::class);
-        $entityManager->expects(self::once())->method('flush');
+        $entityManager->method('wrapInTransaction')->willReturnCallback(
+            function (callable $operation) use ($entityManager): mixed {
+                ++$this->transactions;
+                $this->inTransaction = true;
+                $result = $operation($entityManager);
+                $this->inTransaction = false;
+
+                return $result;
+            }
+        );
+        $entityManager->expects(self::once())->method('flush')->willReturnCallback(
+            fn () => self::assertTrue($this->inTransaction, 'flush() must run inside the transaction.')
+        );
+        $inTransaction = fn (): bool => $this->inTransaction;
 
         $filterState = $this->createMock(FilterState::class);
 
-        return new class ($entityManager, $filterState, $this->items) extends AbstractDoctrineDatasource {
+        return new class ($entityManager, $filterState, $this->items, $inTransaction) extends AbstractDoctrineDatasource {
             public int $hiddenRowsQueries = 0;
 
             public int $hiddenRowsShifts = 0;
+
+            public int $hiddenRowsShiftsInTransaction = 0;
 
             /** @param array<string, \stdClass> $items */
             public function __construct(
                 EntityManagerInterface $entityManager,
                 FilterState $filterState,
                 private array $items,
+                private \Closure $inTransaction,
             ) {
                 parent::__construct($entityManager, $filterState);
             }
@@ -258,12 +293,30 @@ class ApplySortTest extends TestCase
             protected function shiftHiddenPositionsFrom(array $ids, string $sortField, int $position): void
             {
                 ++$this->hiddenRowsShifts;
+                if (($this->inTransaction)()) {
+                    ++$this->hiddenRowsShiftsInTransaction;
+                }
 
                 foreach ($this->hiddenItems($ids) as $item) {
                     if ($item->$sortField !== null && (int) $item->$sortField >= $position) {
                         $item->$sortField = (int) $item->$sortField + 1;
                     }
                 }
+            }
+
+            protected function getPositionAfterHiddenRows(array $ids, string $sortField): int
+            {
+                ++$this->hiddenRowsQueries;
+
+                $positions = array_map(
+                    static fn (\stdClass $item): int => (int) $item->$sortField,
+                    array_filter(
+                        $this->hiddenItems($ids),
+                        static fn (\stdClass $item): bool => $item->$sortField !== null
+                    )
+                );
+
+                return $positions === [] ? 0 : max($positions) + 1;
             }
 
             /**

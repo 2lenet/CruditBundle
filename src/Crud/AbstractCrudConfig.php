@@ -215,7 +215,8 @@ abstract class AbstractCrudConfig implements CrudConfigInterface
 
         $request->getSession()->set($sessionKey, $params);
 
-        return new DatasourceParams(...array_values($params));
+        return (new DatasourceParams(...array_values($params)))
+            ->setSortableField($this->getSortableField());
     }
 
     public function getDatasourceParamsKey(): string
