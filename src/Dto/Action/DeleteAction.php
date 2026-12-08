@@ -8,6 +8,8 @@ class DeleteAction extends ItemAction
 {
     public const CALLBACK = "canDelete";
 
+    protected string $method = 'POST';
+
     public function __construct(string $label)
     {
         parent::__construct($label);

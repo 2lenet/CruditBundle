@@ -11,6 +11,7 @@ use Lle\CruditBundle\Dto\FieldView;
 use Lle\CruditBundle\Exporter\Exporter;
 use Lle\CruditBundle\Filter\FilterState;
 use Lle\CruditBundle\Resolver\ResourceResolver;
+use Lle\CruditBundle\Routing\AutocompleteAccessRouter;
 use Lle\CruditBundle\Service\NavigationStack;
 use Symfony\Component\HttpFoundation\BinaryFileResponse;
 use Symfony\Component\HttpFoundation\HeaderUtils;
@@ -47,6 +48,7 @@ trait TraitCrudController
     {
         $resource = $this->getResource($request, false);
         if (!$resource) {
+            $this->denyAccessUnlessGranted('ROLE_' . $this->config->getName() . '_SHOW');
             $this->addFlash('danger', 'crudit.flash.error.resource_not_found');
 
             return $this->redirectToRoute($this->config->getRootRoute() . "_index");
@@ -65,6 +67,7 @@ trait TraitCrudController
     {
         $resource = $this->getResource($request, false);
         if (!$resource) {
+            $this->denyAccessUnlessGranted('ROLE_' . $this->config->getName() . '_EDIT');
             $this->addFlash('danger', 'crudit.flash.error.resource_not_found');
 
             return $this->redirectToRoute($this->config->getRootRoute() . "_index");
@@ -89,15 +92,23 @@ trait TraitCrudController
         return $this->getBrickResponseCollector()->handle($request, $response);
     }
 
-    #[Route('/delete/{id}')]
+    #[Route('/delete/{id}', methods: ['POST'])]
     public function delete(Request $request): Response
     {
+        if (!$this->isCsrfValid($request)) {
+            return $this->redirectInvalidCsrf($request);
+        }
+
         $resource = $this->getResource($request, false);
         if (!$resource) {
+            $this->denyAccessUnlessGranted('ROLE_' . $this->config->getName() . '_DELETE');
             $this->addFlash('danger', 'crudit.flash.error.resource_not_found');
 
             return $this->redirectToRoute($this->config->getRootRoute() . "_index");
         }
+
+        $this->denyAccessUnlessGranted('ROLE_' . $this->config->getName() . '_DELETE', $resource);
+
         if (method_exists($resource, 'canDelete')) {
             $check = $resource->canDelete();
 
@@ -107,8 +118,6 @@ trait TraitCrudController
                 return $this->redirectToRoute($this->config->getRootRoute() . "_index");
             }
         }
-
-        $this->denyAccessUnlessGranted('ROLE_' . $this->config->getName() . '_DELETE', $resource);
 
         $dataSource = $this->config->getDatasource();
         $dataSource->delete($dataSource->getIdentifier($resource));
@@ -141,7 +150,12 @@ trait TraitCrudController
     #[Route('/sort', methods: ['POST'])]
     public function sort(Request $request): JsonResponse
     {
-        $this->denyAccessUnlessGranted('ROLE_' . $this->config->getName() . '_EDIT');
+        try {
+            $this->denyAccessUnlessCsrfValid($request);
+            $this->denyAccessUnlessGranted('ROLE_' . $this->config->getName() . '_EDIT');
+        } catch (AccessDeniedException) {
+            return new JsonResponse(['status' => 'ko'], Response::HTTP_FORBIDDEN);
+        }
 
         $sortField = $this->config->getSortableField();
         if ($sortField === null) {
@@ -149,11 +163,24 @@ trait TraitCrudController
         }
 
         $ids = json_decode($request->getContent(), true);
-        if (!is_array($ids)) {
-            return new JsonResponse(['sattus' => 'ko'], Response::HTTP_BAD_REQUEST);
+        if (!$this->isValidSortIds($ids)) {
+            return new JsonResponse(['status' => 'ko'], Response::HTTP_BAD_REQUEST);
         }
 
-        $this->config->getDatasource()->applySort($ids, $sortField);
+        // a voter can refuse to edit some of the entities: nothing is saved then
+        $dataSource = $this->config->getDatasource();
+        try {
+            foreach ($ids as $id) {
+                $entity = $dataSource->get($id);
+                if ($entity !== null) {
+                    $this->denyAccessUnlessGranted('ROLE_' . $this->config->getName() . '_EDIT', $entity);
+                }
+            }
+        } catch (AccessDeniedException) {
+            return new JsonResponse(['status' => 'ko'], Response::HTTP_FORBIDDEN);
+        }
+
+        $dataSource->applySort($ids, $sortField);
 
         return new JsonResponse(['status' => 'ok']);
     }
@@ -161,20 +188,24 @@ trait TraitCrudController
     #[Route('/autocomplete')]
     public function autocomplete(Request $request): Response
     {
+        $this->denyAccessUnlessAutocompleteGranted($request);
+
         $dataSource = $this->config->getDatasource();
         $res = [];
-        $offset = $request->query->getInt('offset');
+        $offset = min(max(0, $request->query->getInt('offset')), AutocompleteLimits::MAX_OFFSET);
         $limit = $request->query->getInt('limit');
+        $limit = $limit > 0 ? min($limit, AutocompleteLimits::MAX_LIMIT) : AutocompleteLimits::DEFAULT_LIMIT;
+        $query = $this->getAutocompleteQueryTerm($request);
 
         $rqParams = new DatasourceParams(
             $limit,
             $offset,
             []
         );
-        $nbItems = $dataSource->autocompleteCountQuery($request->query->get("q", ""));
+        $nbItems = $dataSource->autocompleteCountQuery($query);
 
         $items = $dataSource->autocompleteQuery(
-            urldecode($request->query->get("q", "")),
+            $query,
             $this->config->getDefaultAutocompleteSort() ?? $this->config->getDefaultSort(),
             $rqParams
         );
@@ -196,17 +227,23 @@ trait TraitCrudController
         );
     }
 
-    #[Route('/editdata/{id}')]
+    #[Route('/editdata/{id}', methods: ['POST'])]
     public function editdata(string $id, Request $request, TranslatorInterface $translator, ValidatorInterface $validator): Response
     {
         try {
-            $this->denyAccessUnlessGranted('ROLE_' . $this->config->getName() . '_EDIT');
+            $this->denyAccessUnlessCsrfValid($request);
 
             $dataSource = $this->config->getDatasource();
 
             $data = json_decode($request->request->get("data", "{}"), true);
 
-            $item = $this->getResource($request);
+            $item = $this->getResource($request, false);
+
+            if ($item) {
+                $this->denyAccessUnlessGranted('ROLE_' . $this->config->getName() . '_EDIT', $item);
+            } else {
+                $this->denyAccessUnlessGranted('ROLE_' . $this->config->getName() . '_EDIT');
+            }
 
             if (!$item || !is_array($data)) {
                 return new JsonResponse([
@@ -334,9 +371,13 @@ trait TraitCrudController
         return $response;
     }
 
-    #[Route('/workflow/{id}')]
+    #[Route('/workflow/{id}', methods: ['POST'])]
     public function workflowTransition(Request $request, Registry $wfRegistry, $id): Response
     {
+        if (!$this->isCsrfValid($request)) {
+            return $this->redirectInvalidCsrf($request);
+        }
+
         $transition = $request->query->getString("transition");
         $workflowName = $request->query->getString("name");
         if ($transition === '' || $workflowName === '') {
@@ -380,6 +421,104 @@ trait TraitCrudController
         }
 
         return $this->redirectToReferrer($request);
+    }
+
+    protected function getSortMaxIds(): int
+    {
+        return 500;
+    }
+
+    /**
+     * A list of distinct ids, at most getSortMaxIds(), each one an int or a non empty string.
+     */
+    private function isValidSortIds(mixed $ids): bool
+    {
+        if (!is_array($ids) || !array_is_list($ids) || count($ids) > $this->getSortMaxIds()) {
+            return false;
+        }
+
+        return array_all($ids, fn(mixed $id) => is_int($id) || (is_string($id) && $id !== ''))
+            && count(array_unique($ids)) === count($ids);
+    }
+
+    /**
+     * Checks the "crudit" CSRF token, sent in the "_token" field of a form or in the "X-CSRF-Token" header.
+     * Protected so that a project which overrides a route (delete...) can call it.
+     */
+    protected function denyAccessUnlessCsrfValid(Request $request): void
+    {
+        if (!$this->isCsrfValid($request)) {
+            // AccessDeniedException (403), not InvalidCsrfTokenException: that one is an AuthenticationException,
+            // which the firewall turns into a redirection to the login page
+            throw new AccessDeniedException('Invalid CSRF token.');
+        }
+    }
+
+    private function isCsrfValid(Request $request): bool
+    {
+        $token = $request->request->get('_token') ?? $request->headers->get('X-CSRF-Token');
+
+        return is_string($token) && $this->isCsrfTokenValid('crudit', $token);
+    }
+
+    /**
+     * Page routes (delete, workflow): an expired token (tab opened before a new login...) gives a message
+     * rather than a bare 403 page, on the previous page (show, sublist...), or else on the list.
+     */
+    private function redirectInvalidCsrf(Request $request): RedirectResponse
+    {
+        $this->addFlash('danger', 'crudit.flash.error.csrf');
+
+        return $this->redirectToReferrer($request, $this->generateUrl($this->config->getRootRoute() . '_index'));
+    }
+
+    /**
+     * Three ways to be allowed, one per use of the autocomplete:
+     * - form fields, filters...: the route was noted in session when its URL was generated by the router
+     *   during a request of the user (see AutocompleteAccessRouter), and stays allowed for the whole session,
+     *   as long as the user and their roles do not change;
+     * - multiple search: ROLE_<CRUD>_SHOW, since each result leads to the show page
+     *   (the template only displays the entities the user has this role for);
+     * - ROLE_<CRUD>_INDEX: the user can already see the list.
+     * Roles are checked without resource.
+     *
+     * In an action of your own, two limits:
+     * - the route is noted only if its name ends with "_autocomplete" and its URL is generated by the router;
+     * - the roles checked are those of the CRUD of $this->config, whatever the entities your action returns.
+     */
+    protected function denyAccessUnlessAutocompleteGranted(Request $request): void
+    {
+        $token = $this->container->has('security.token_storage')
+            ? $this->container->get('security.token_storage')->getToken()
+            : null;
+        // Localized routes: "_route" has the locale suffix, the name given to the router is "_canonical_route".
+        $routes = array_filter([
+            $request->attributes->get('_canonical_route'),
+            $request->attributes->get('_route'),
+        ], is_string(...));
+
+        foreach ($routes as $route) {
+            if (AutocompleteAccessRouter::isNoted($request, $route, $token)) {
+                return;
+            }
+        }
+
+        if ($this->isGranted('ROLE_' . $this->config->getName() . '_INDEX')) {
+            return;
+        }
+
+        $this->denyAccessUnlessGranted('ROLE_' . $this->config->getName() . '_SHOW');
+    }
+
+    /**
+     * Search term limited to AutocompleteLimits::MAX_LENGTH characters and AutocompleteLimits::MAX_WORDS words.
+     */
+    private function getAutocompleteQueryTerm(Request $request): string
+    {
+        $query = mb_substr(trim((string)$request->query->get('q', '')), 0, AutocompleteLimits::MAX_LENGTH);
+        $words = array_filter(explode(' ', $query), fn(string $word) => $word !== '');
+
+        return implode(' ', array_slice($words, 0, AutocompleteLimits::MAX_WORDS));
     }
 
     private function getResource(Request $request, $allowCreate = true): ?object
