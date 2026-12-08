@@ -148,6 +148,8 @@ abstract class AbstractDoctrineDatasource implements DatasourceInterface, Groupe
 
     protected function addOrderBy(QueryBuilder $qb, string $column, ?string $order): void
     {
+        $order = SortProperty::normalizeOrder($order);
+
         if (str_contains($column, '(')) {
             $qb->addOrderBy($column, $order);
 
@@ -250,8 +252,8 @@ abstract class AbstractDoctrineDatasource implements DatasourceInterface, Groupe
             $parts = [];
             foreach ($this->getAutoCompleteSearchFields() as $field) {
                 $param = 'autocomplete_' . $key . '_' . str_replace('.', '_', $field);
-                $parts[] = 'root.' . $field . ' LIKE :' . $param;
-                $qb->setParameter($param, '%' . $term . '%');
+                $parts[] = 'root.' . $field . ' LIKE :' . $param . " ESCAPE '\\'";
+                $qb->setParameter($param, '%' . addcslashes($term, '%_\\') . '%');
             }
 
             if ($parts) {
