@@ -112,6 +112,13 @@ services:
         arguments:
             - '@request_stack'
 
+    Lle\CruditBundle\Routing\AutocompleteAccessRouter:
+        decorates: router
+        arguments:
+            - '@.inner'
+            - '@request_stack'
+            - '@security.token_storage'
+
     Lle\CruditBundle\Service\SanitizerService:
         arguments:
             $cacheDir: '%kernel.cache_dir%/htmlpurifier'

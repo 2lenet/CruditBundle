@@ -84,7 +84,8 @@ window.addEventListener('DOMContentLoaded', function () {
                     let url = urls[entity];
 
                     fetch(url)
-                        .then(response => response.json())
+                        // An entity the user cannot search (403...) gives no results
+                        .then(response => response.ok ? response.json() : { items: [] })
                         .then(json => {
                             fetchsFinished++;
 
