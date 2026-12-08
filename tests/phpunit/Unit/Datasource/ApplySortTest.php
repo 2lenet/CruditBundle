@@ -229,7 +229,7 @@ class ApplySortTest extends TestCase
         return $positions;
     }
 
-    /** @return AbstractDoctrineDatasource&object{hiddenRowsQueries: int, hiddenRowsShifts: int} */
+    /** @return AbstractDoctrineDatasource&object{hiddenRowsQueries: int, hiddenRowsShifts: int, hiddenRowsShiftsInTransaction: int} */
     private function datasource(): AbstractDoctrineDatasource
     {
         $entityManager = $this->createMock(EntityManagerInterface::class);
@@ -238,6 +238,8 @@ class ApplySortTest extends TestCase
                 ++$this->transactions;
                 $this->inTransaction = true;
                 $result = $operation($entityManager);
+                // As the real EntityManager does (ORM 2.10+ and 3): flush() before commit.
+                $entityManager->flush();
                 $this->inTransaction = false;
 
                 return $result;

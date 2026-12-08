@@ -621,9 +621,10 @@ abstract class AbstractDoctrineDatasource implements DatasourceInterface, Groupe
     public function applyOrders(QueryBuilder $qb, ?DatasourceParams $requestParams): void
     {
         if ($requestParams) {
+            $sortableField = $requestParams->getSortableField();
             foreach ($requestParams->getSorts() as $sort) {
-                if ($sort[0] === $requestParams->getSortableField()) {
-                    $this->addNullsLastOrderBy($qb, $sort[0], $sort[1]);
+                if ($sortableField !== null && $sort[0] === $sortableField) {
+                    $this->addNullsLastOrderBy($qb, $sortableField, $sort[1]);
                 }
                 $this->addOrderBy($qb, $sort[0], $sort[1]);
             }
@@ -633,10 +634,18 @@ abstract class AbstractDoctrineDatasource implements DatasourceInterface, Groupe
     /**
      * Lists the empty positions of the drag-to-sort field last (first in descending order), whatever the
      * database: MySQL lists NULL first in ascending order, PostgreSQL and Oracle last. The expression is a
-     * hidden select so that it can be ordered by in a DISTINCT query.
+     * hidden select so that it can be ordered by in a DISTINCT query. A NOT NULL column has no empty
+     * position: it is left out, so that the database can still use the column's index.
      */
     protected function addNullsLastOrderBy(QueryBuilder $qb, string $sortField, ?string $order): void
     {
+        /** @var class-string $className */
+        $className = $this->getClassName();
+        $metadata = $this->entityManager->getClassMetadata($className);
+        if ($metadata->hasField($sortField) && !$metadata->isNullable($sortField)) {
+            return;
+        }
+
         $field = $qb->getRootAliases()[0] . '.' . $sortField;
 
         $qb->addSelect('CASE WHEN ' . $field . ' IS NULL THEN 1 ELSE 0 END AS HIDDEN ' . self::NULLS_LAST_ALIAS)
@@ -671,6 +680,7 @@ abstract class AbstractDoctrineDatasource implements DatasourceInterface, Groupe
     public function applySort(array $ids, string $sortField): void
     {
         // The hidden rows are shifted by bulk updates, run before flush(): both must succeed or fail together.
+        // wrapInTransaction() flushes the reordered rows before committing.
         $this->entityManager->wrapInTransaction(function () use ($ids, $sortField): void {
             $this->applySortInTransaction($ids, $sortField);
         });
@@ -703,8 +713,6 @@ abstract class AbstractDoctrineDatasource implements DatasourceInterface, Groupe
         foreach ($this->distributePositions($currentPositions, $ids, $sortField) as $index => $position) {
             $accessor->setValue($entities[$index], $sortField, $position);
         }
-
-        $this->entityManager->flush();
     }
 
     /**

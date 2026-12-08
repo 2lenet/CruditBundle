@@ -41,6 +41,17 @@ class ApplyOrdersTest extends TestCase
         self::assertMatchesRegularExpression('/ORDER BY (\w+) DESC, root\.position DESC$/', $dql);
     }
 
+    public function testNotNullableSortableFieldKeepsAPlainOrderSoThatItsIndexCanBeUsed(): void
+    {
+        $params = new DatasourceParams(sorts: [[self::SORT_FIELD, 'ASC']]);
+        $params->setSortableField(self::SORT_FIELD);
+
+        $dql = $this->orderedDql($params, false);
+
+        self::assertStringNotContainsString('CASE', $dql);
+        self::assertStringEndsWith('ORDER BY root.position ASC', $dql);
+    }
+
     public function testOtherFieldsKeepTheDatabaseNullOrder(): void
     {
         $params = new DatasourceParams(sorts: [['name', 'ASC']]);
@@ -62,10 +73,13 @@ class ApplyOrdersTest extends TestCase
         self::assertStringEndsWith('ORDER BY root.position ASC', $dql);
     }
 
-    private function orderedDql(DatasourceParams $params): string
+    private function orderedDql(DatasourceParams $params, bool $nullablePosition = true): string
     {
+        $metadata = new ClassMetadata(\stdClass::class);
+        $metadata->mapField(['fieldName' => self::SORT_FIELD, 'type' => 'integer', 'nullable' => $nullablePosition]);
+
         $entityManager = $this->createMock(EntityManagerInterface::class);
-        $entityManager->method('getClassMetadata')->willReturn(new ClassMetadata(\stdClass::class));
+        $entityManager->method('getClassMetadata')->willReturn($metadata);
         $filterState = $this->createMock(FilterState::class);
 
         $datasource = new class ($entityManager, $filterState) extends AbstractDoctrineDatasource {
