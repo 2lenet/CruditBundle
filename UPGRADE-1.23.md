@@ -197,6 +197,17 @@ protected function getSortMaxIds(): int
 }
 ```
 
+### 12. Check that your reverse proxy forwards the `Host` header
+
+The pages kept for "Back", "Cancel" and the redirections after a form must be on the host of the application
+(the scheme and port are not compared). Behind a reverse proxy that does not forward the `Host` header of the browser,
+every page is rejected and these buttons always go to the list, without any error.
+With nginx, check `proxy_set_header Host $host;`; with another proxy, see
+[Symfony behind a reverse proxy](https://symfony.com/doc/current/deployment/proxies.html).
+This is a configuration of the server, not of the project: there is nothing to grep.
+
+See [the navigation session](doc/config.md).
+
 ## Behavior changes without action
 
 Your users may notice these changes, but your code does not have to change.
@@ -222,6 +233,10 @@ Your users may notice these changes, but your code does not have to change.
 **Autocomplete**
 - `limit` is 20 when missing or 0 (before: all the items), at most 100; `offset` is at most 10000; `q` is cut to 255 characters and 10 words, and `%` and `_` are searched as such.
 - A user who has `ROLE_<ENTITY>_INDEX` but not `ROLE_<ENTITY>_SHOW` no longer sees this entity in the multiple search; the search bar is hidden when no entity is left.
+
+**Navigation**
+- A link from another site (a subdomain included) is no longer kept as the page to go back to: after a form, "Cancel" and "Back", the user goes to the list.
+- The navigation stack is no longer updated on sub-requests, nor on a request without session cookie (for example the first page after a "remember me" login).
 
 **CKEditor**
 - The HTML already saved is filtered when it is displayed: what HTMLPurifier removes no longer appears in the show pages and lists, even if it is still in the database.

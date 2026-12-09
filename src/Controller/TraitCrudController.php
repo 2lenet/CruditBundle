@@ -122,10 +122,7 @@ trait TraitCrudController
         $dataSource = $this->config->getDatasource();
         $dataSource->delete($dataSource->getIdentifier($resource));
 
-        $stack = $request->hasSession()
-            ? (json_decode($request->getSession()->get(NavigationStack::SESSION_KEY, '[]'), true) ?? [])
-            : [];
-        $backUrl = !empty($stack) ? end($stack) : null;
+        $backUrl = NavigationStack::peekFrom($request);
 
         if ($backUrl && str_contains($backUrl, 'show')) {
             if ($route = $request->attributes->get('_route')) {
@@ -599,10 +596,7 @@ trait TraitCrudController
 
     protected function redirectToReferrer(Request $request, string $default = "/"): RedirectResponse
     {
-        $stack = $request->hasSession()
-            ? (json_decode($request->getSession()->get(NavigationStack::SESSION_KEY, '[]'), true) ?? [])
-            : [];
-        $url = !empty($stack) ? end($stack) : $default;
+        $url = NavigationStack::peekFrom($request) ?? $default;
 
         return $this->redirect($url);
     }

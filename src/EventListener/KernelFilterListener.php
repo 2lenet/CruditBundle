@@ -20,6 +20,10 @@ class KernelFilterListener
     {
         $request = $event->getRequest();
 
+        if (!$event->isMainRequest() || !$request->hasSession()) {
+            return;
+        }
+
         if ($request->attributes->get('_stateless') === true) {
             // firewall is stateless (e.g. APIs); don't use session
             return;
