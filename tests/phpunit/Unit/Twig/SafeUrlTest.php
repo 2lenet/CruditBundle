@@ -68,6 +68,14 @@ class SafeUrlTest extends TestCase
         self::assertStringContainsString('&lt;img', $html);
     }
 
+    public function testLinkValueIsEscapedInHref(): void
+    {
+        $html = $this->render('https://example.com"onmouseover=alert(1)');
+
+        self::assertStringContainsString('href="https://example.com&quot;onmouseover=alert(1)"', $html);
+        self::assertStringNotContainsString('"onmouseover', $html);
+    }
+
     public function testSafeValueIsALinkWithRel(): void
     {
         $html = $this->render('https://example.com');
@@ -99,7 +107,7 @@ class SafeUrlTest extends TestCase
         $loader = new FilesystemLoader();
         $loader->addPath(__DIR__ . '/../../../../src/Resources/views', 'LleCrudit');
         $twig = new Environment($loader, ['strict_variables' => true]);
-        $twig->addFilter(new TwigFilter('crudit_safe_url', CruditExtension::safeUrl(...)));
+        $twig->addFilter($this->extensionFilter('crudit_safe_url'));
         $twig->addFunction(new TwigFunction('path', fn(string $route, array $params = []) => '/order/editdata/1'));
         $twig->addFunction(new TwigFunction('is_granted', fn() => true));
 
@@ -114,5 +122,21 @@ class SafeUrlTest extends TestCase
                 ],
             ],
         ]);
+    }
+
+    /**
+     * The filter as CruditExtension declares it, so that a renamed filter fails here too. The extension is created
+     * without its constructor: the filter is a static method and needs none of its services.
+     */
+    private function extensionFilter(string $name): TwigFilter
+    {
+        $extension = (new \ReflectionClass(CruditExtension::class))->newInstanceWithoutConstructor();
+        foreach ($extension->getFilters() as $filter) {
+            if ($filter->getName() === $name) {
+                return $filter;
+            }
+        }
+
+        self::fail(sprintf('CruditExtension does not declare the "%s" filter.', $name));
     }
 }
