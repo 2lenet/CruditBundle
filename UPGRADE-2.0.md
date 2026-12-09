@@ -920,8 +920,8 @@ widgets of Vich and of other bundles, and the blocks of your own types, still wo
   "eager"}` under `@2lenet/crudit-ui-bundle`), without it the click alone opens it. `tooltip_position` is deprecated,
   without effect. `brick/form/_tooltip.html.twig` keeps its variable `field`. `tooltip` is translated in the
   `translation_domain` of the field, as its label (it was always in `messages`). **`tooltip_html` is now cleaned** by the
-  filter `sanitize` (HTMLPurifier: no script nor event attribute, the formatting stays), as Bootstrap did for its
-  tooltip.
+  filter `sanitize` (HtmlSanitizer, the short list of [the rich text editor](#the-rich-text-editor-lot-32e): an existing
+  `tooltip_html` loses its classes, tables and images), as Bootstrap did for its tooltip.
 - `brick/form/index.html.twig` keeps its blocks `form_title` and `form_buttons`, and the option `horizontalForm` (the
   fields side by side, the buttons at the end of the line). Its markup changes: no `card`, `row`, `col-*`,
   `form-floating`, `px-2`; the title is no longer followed by a `<hr>`; the buttons are those of CruditUiBundle,
@@ -1626,8 +1626,11 @@ without a dependency, see `docs/forms.md` of that bundle) replaces them, in a ne
 
 - **Replace `CKEditorType` by `RichTextType`**. The options of FOSCKEditor (`config`, `config_name`, `plugins`, `styles`…)
   are no longer there: the form refuses them (`UndefinedOptionsException`). The tools are chosen by `tools`
-  (`['bold', 'italic', '|', 'link']`; `'|'` separates two groups; by default all of them: `undo`, `redo`, `heading-1`,
-  `heading-2`, `heading-3`, `bold`, `italic`, `link`, `quote`, `bulleted-list`, `numbered-list`, `outdent`, `indent`).
+  (`['bold', 'italic', '|', 'link']`; `'|'` separates two groups; by default all of them: `undo`, `redo`, `style`,
+  `size`, `bold`, `italic`, `underline`, `color`, `background`, `align-left`, `align-center`, `align-right`,
+  `align-justify`, `link`, `quote`, `bulleted-list`, `numbered-list`, `outdent`, `indent`; the palettes are the options
+  `colors` and `backgrounds`). `required` is `false` by default: the controller `rich-text` takes `required` away from the
+  hidden textarea (`aria-required` instead) and the server refuses an empty value, so `required: true` works with it.
   The height is `attr: {rows: 20}` (8 lines by default). The type is a `TextareaType`: the field is still a textarea
   that the form sends, **it is the whole editor without JavaScript**.
 - **Remove FOSCKEditorBundle**: `friendsofsymfony/ckeditor-bundle` from your `composer.json`, `FOS\CKEditorBundle\FOSCKEditorBundle`
@@ -1636,16 +1639,20 @@ without a dependency, see `docs/forms.md` of that bundle) replaces them, in a ne
   The bundle removes `@ckeditor/ckeditor5-build-classic` from its `package.json`: remove it from yours if you load it.
 - **The controller `rich-text`** (`fetch: lazy`) must be enabled in your `assets/controllers.json`
   (`@2lenet/crudit-ui-bundle`): without it the field stays a textarea of HTML.
-- **The HTML saved**: HTML already saved by CKEditor is read as it is and **kept as it is** until the user changes the
-  field. What the editor shows and writes is a short list of elements (`p`, `h2` to `h4`, `strong`, `em`, `a[href]`,
-  `blockquote`, `ul`, `ol`, `li`, `br`): a table, an image, a style or a class of old HTML is not shown in the editor and
-  is lost when the field is saved from it. *Heading 1, 2, 3* are `h2`, `h3`, `h4`.
+- **The HTML saved**: **the old HTML is cleaned the first time the form is sent, even if the user did not touch the
+  field.** The editor shows and writes a short list of elements (`p`, `h2` to `h4`, `strong`, `em`, `u`, `span[style]`,
+  `a[href]`, `blockquote`, `ul`, `ol`, `li`, `br`; the style is the colours, the size and the alignment): a table, an
+  image, a class or another style of HTML saved by CKEditor is not shown in the editor and is lost. A text that is sent
+  exactly as it was read (the field was not changed) is **not** cleaned and stays as it is in the database; as soon as the
+  user changes it, the whole text is cleaned. *Heading 1, 2, 3* are `h2`, `h3`, `h4`. An empty editor (`<p><br></p>`)
+  is saved as `null`. Before the migration, **look for the tables, images and classes** of the saved texts
+  and decide whether `extra_elements` (below) must keep them.
 - **The sanitizer is `HtmlSanitizer`** (`symfony/html-sanitizer`, required by the bundle), not HTMLPurifier any more
   (`ezyang/htmlpurifier` is no longer required). It cleans what a `RichTextType` and a `MarkdownType` send, and what the
   `sanitize` filter and the fields `CKEditorField` and `MarkdownField` show. **It allows less than HTMLPurifier**: `p`, `br`,
-  `strong`, `em`, `b`, `i`, `u`, `s`, `blockquote`, `ul`, `ol`, `li`, `h1` to `h6`, `code`, `pre`, `hr`, and `a` with `href`
-  only (`http`, `https`, `mailto`, `tel` or a relative address; `rel="noopener noreferrer"` is added). Tables and images, that
-  HTMLPurifier let through, are dropped. A project that needs more adds elements in its configuration, or gives its own
+  `strong`, `em`, `b`, `i`, `u`, `s`, `span`, `blockquote`, `ul`, `ol`, `li`, `h1` to `h6`, `code`, `pre`, `hr`; the only attributes are the `href` of `a` and the `style` of `span`, paragraphs, headings and
+  list items (only the colour, the background, the size and the alignment: `StyleAttributeSanitizer`) (`http`, `https`, `mailto`, `tel` or a relative address; `rel="noopener noreferrer"` is added). Tables and images, that
+  HTMLPurifier let through, are dropped, and so are the images of a Markdown text (`![](…)`) when it is shown. A project that needs more adds elements in its configuration, or gives its own
   `SanitizerInterface`:
 
   ```yaml
@@ -1655,7 +1662,8 @@ without a dependency, see `docs/forms.md` of that bundle) replaces them, in a ne
               table: []          # element: the attributes it may keep
               tr: []
               td: [colspan]
-              img: [src, alt]
+              a: [title]         # added to the attributes of the bundle (the href stays)
+              img: [src, alt]    # only an absolute address (https): a relative src="/uploads/…" is dropped
   ```
 
   The same list should be given to the editor if the users must write these elements: the editor of the browser only

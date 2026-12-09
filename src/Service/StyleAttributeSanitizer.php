@@ -22,6 +22,9 @@ final class StyleAttributeSanitizer implements AttributeSanitizerInterface
 
     public const array SIZES = ['0.7em', '0.85em', '1.25em', '1.5em', '1.75em', '2em'];
 
+    /** The declarations kept, in the order they are written */
+    public const array ORDER = ['color', 'background-color', 'font-size', 'text-align'];
+
     public const array ALIGNS = ['left', 'center', 'right', 'justify'];
 
     public function getSupportedElements(): array
@@ -60,9 +63,8 @@ final class StyleAttributeSanitizer implements AttributeSanitizerInterface
         if ([] === $kept) {
             return null;
         }
-        $order = ['color', 'background-color', 'font-size', 'text-align'];
         $declarations = [];
-        foreach ($order as $name) {
+        foreach (self::ORDER as $name) {
             if (isset($kept[$name])) {
                 $declarations[] = $name . ':' . $kept[$name];
             }

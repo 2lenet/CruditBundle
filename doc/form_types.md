@@ -255,7 +255,7 @@ What matters :
 
 The forms of the bricks impose the theme of Crudit, whatever the layout of `twig.form_themes`: labels above the inputs,
 the help and the error attached to them, the required fields explained above the form. The other global themes of the
-project (the widgets of FOSCKEditor and Vich, the blocks of its own types) are kept, after the theme of Crudit only the
+project (the widgets of Vich, the blocks of its own types) are kept, after the theme of Crudit only the
 layouts of Symfony are left out. The fields are on a grid of at most
 `lle_crudit.form_columns` per line (4 by default), fewer when the room is short, one on a phone.
 

@@ -9,9 +9,10 @@ use Symfony\Component\HtmlSanitizer\Visitor\AttributeSanitizer\AttributeSanitize
 
 /**
  * The href of a link, before the checks of Symfony (schemes, relative addresses): an address that starts with two
- * slashes (`//example.org`) has no scheme, so Symfony takes it for an address of the site, but the browser takes it for
- * another site. Same with a backslash (`/\example.org`), which the browsers read as a slash. The editor of CruditUiBundle
- * (utils/html.js, normalizeUrl) refuses them too.
+ * slashes (`//example.org`) or with a backslash (`/\example.org`, the browsers read it as a slash) is refused. Symfony
+ * would accept it (it sees a host, and no host is restricted), as it accepts `https://example.org`: this is not a
+ * protection, it makes the sanitizer agree with the editor of CruditUiBundle (utils/html.js, normalizeUrl), which
+ * refuses them too.
  */
 final class LinkAttributeSanitizer implements AttributeSanitizerInterface
 {
@@ -30,6 +31,6 @@ final class LinkAttributeSanitizer implements AttributeSanitizerInterface
         // The browsers drop the tabs and line breaks of an address and the spaces around it
         $address = preg_replace('/[\t\r\n]/', '', trim($value)) ?? '';
 
-        return 1 === preg_match('#^[/\\\\]{2}|^/\\\\#', $address) || str_contains($address, '\\') ? null : $value;
+        return 1 === preg_match('#^/{2}#', $address) || str_contains($address, '\\') ? null : $value;
     }
 }

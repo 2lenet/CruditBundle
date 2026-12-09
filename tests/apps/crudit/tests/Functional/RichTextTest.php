@@ -136,6 +136,33 @@ class RichTextTest extends AppTestCase
         self::assertNull($form->get('text')->getData());
     }
 
+    public function testAnEmptyEditorIsNull(): void
+    {
+        foreach (['<p><br></p>', '<p>&nbsp;</p><p><br /></p>', "<p> \n</p>"] as $html) {
+            $form = $this->form();
+            $form->submit(['text' => $html]);
+
+            self::assertNull($form->get('text')->getData(), $html);
+        }
+    }
+
+    public function testATextSentAsItWasReadIsNotCleaned(): void
+    {
+        $old = '<table class="ck"><tr><td>x</td></tr></table><p class="a">y</p>';
+        $form = static::getContainer()->get(FormFactoryInterface::class)->createBuilder(FormType::class, ['text' => $old], ['csrf_protection' => false])->add('text', RichTextType::class)->getForm();
+        $form->submit(['text' => $old]);
+
+        self::assertSame($old, $form->get('text')->getData());
+
+        $form = static::getContainer()->get(FormFactoryInterface::class)->createBuilder(FormType::class, ['text' => $old], ['csrf_protection' => false])->add('text', RichTextType::class)->getForm();
+        $form->submit(['text' => $old . '<p>z</p>']);
+
+        $text = (string) $form->get('text')->getData();
+        self::assertStringContainsString('<p>z</p>', $text);
+        self::assertStringNotContainsString('<table', $text, 'a changed text is cleaned');
+        self::assertStringNotContainsString('class=', $text);
+    }
+
     public function testTheSanitizerKeepsTheElementsOfTheEditorAndOfMarkdown(): void
     {
         $sanitizer = static::getContainer()->get(SanitizerInterface::class);

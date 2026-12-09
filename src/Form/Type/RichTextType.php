@@ -19,9 +19,9 @@ use Symfony\Component\OptionsResolver\OptionsResolver;
  * (form/_rich_text.html.twig, controller rich-text) is a toolbar and an editing area for the HTML of a textarea, which
  * stays the field of the form: without JavaScript it is a text area of HTML.
  *
- * What is sent is cleaned by SanitizerInterface (HtmlSanitizer: p, h2 to h4, strong, em, a, blockquote, ul, ol, li, br,
- * and what `lle_crudit.sanitizer.extra_elements` adds), the same list as the editor of the browser; an empty text is
- * null. Options: `tools` (the tools and their order, "|" separates: undo, redo, style (normal, title, subtitle, small
+ * What is sent is cleaned by SanitizerInterface (HtmlSanitizer: p, h2 to h4, strong, em, u, span with its `style`, a, blockquote, ul, ol, li, br,
+ * and what `lle_crudit.sanitizer.extra_elements` adds), the same list as the editor of the browser; an empty text (also
+ * <p><br></p>) is null, and a text sent as it was read is not cleaned (the old HTML stays until it is changed). Options: `tools` (the tools and their order, "|" separates: undo, redo, style (normal, title, subtitle, small
  * title), size, bold, italic, underline, color, background, align-left, align-center, align-right, align-justify, link, quote, bulleted-list, numbered-list, outdent, indent;
  * null: all of them), `colors` and `backgrounds` (the palettes of the colour of the text and of its background: the name of a
  * colour => its #rrggbb; null: those of CruditUiBundle; a name that is not translated is shown as it is), and those of a
@@ -62,8 +62,27 @@ class RichTextType extends AbstractType
     {
         $builder->addEventListener(FormEvents::PRE_SUBMIT, function (FormEvent $event): void {
             $data = $event->getData();
-            $event->setData(\is_string($data) ? $this->sanitizer->sanitize($data) : $data);
+            if (!\is_string($data)) {
+                return;
+            }
+            // A text sent as it was read is not cleaned: the old HTML (tables, images, classes of CKEditor) is kept
+            // until the user changes the field
+            $original = $event->getForm()->getData();
+            if (\is_string($original) && $this->lines($original) === $this->lines($data)) {
+                $event->setData($original);
+
+                return;
+            }
+            $clean = $this->sanitizer->sanitize($data);
+            // An empty editor sends <p><br></p>: nothing to keep, null as an empty textarea
+            $blank = '' === preg_replace('/[\s\x{00A0}]+/u', '', html_entity_decode(strip_tags($clean), ENT_QUOTES | ENT_HTML5));
+            $event->setData($blank && !str_contains($clean, '<hr') ? '' : $clean);
         });
+    }
+
+    private function lines(string $text): string
+    {
+        return str_replace("\r\n", "\n", $text);
     }
 
     public function buildView(FormView $view, FormInterface $form, array $options): void
