@@ -95,7 +95,7 @@ class Configuration implements ConfigurationInterface
                 ->addDefaultsIfNotSet()
                 ->children()
                     ->arrayNode('extra_elements')
-                        ->info('Elements allowed in addition to those of the bundle: name of the element => the attributes it may keep ([] for none)')
+                        ->info('Elements allowed in addition to those of the bundle: name of the element => the attributes it may keep ([] for none), added to those of the bundle. `style` is only kept on span, p, h2 to h4, li and blockquote')
                         ->useAttributeAsKey('element')
                         ->normalizeKeys(false)
                         ->arrayPrototype()

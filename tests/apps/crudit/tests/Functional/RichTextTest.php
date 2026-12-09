@@ -146,6 +146,16 @@ class RichTextTest extends AppTestCase
         }
     }
 
+    public function testAnEmptyTextWithoutAnImageOnly(): void
+    {
+        foreach (['<hr />', '<pre>x</pre>', '<p>x</p>', '<p><strong> </strong></p><hr />'] as $html) {
+            $form = $this->form();
+            $form->submit(['text' => $html]);
+
+            self::assertNotNull($form->get('text')->getData(), $html);
+        }
+    }
+
     public function testATextSentAsItWasReadIsNotCleaned(): void
     {
         $old = '<table class="ck"><tr><td>x</td></tr></table><p class="a">y</p>';

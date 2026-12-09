@@ -34,6 +34,9 @@ class RichTextType extends AbstractType
         'align-right', 'align-justify', 'link', 'quote', 'bulleted-list', 'numbered-list', 'outdent', 'indent',
     ];
 
+    /** The elements that can hold nothing: a text made of them alone is empty */
+    private const array EMPTY_TAGS = ['p', 'br', 'span', 'strong', 'em', 'b', 'i', 'u', 's', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'blockquote', 'ul', 'ol', 'li'];
+
     public function __construct(private readonly SanitizerInterface $sanitizer)
     {
     }
@@ -74,15 +77,28 @@ class RichTextType extends AbstractType
                 return;
             }
             $clean = $this->sanitizer->sanitize($data);
-            // An empty editor sends <p><br></p>: nothing to keep, null as an empty textarea
-            $blank = '' === preg_replace('/[\s\x{00A0}]+/u', '', html_entity_decode(strip_tags($clean), ENT_QUOTES | ENT_HTML5));
-            $event->setData($blank && !str_contains($clean, '<hr') ? '' : $clean);
+            $event->setData($this->isBlank($clean) ? '' : $clean);
         });
     }
 
+    // The line breaks of a browser, and the first one that a textarea swallows
     private function lines(string $text): string
     {
-        return str_replace("\r\n", "\n", $text);
+        return (string) preg_replace('/^\n/', '', str_replace("\r\n", "\n", $text));
+    }
+
+    /**
+     * An empty editor sends <p><br></p>: no text and nothing but paragraphs, line breaks and formatting, so no image,
+     * rule, code or element added by `extra_elements` (img, iframe…).
+     */
+    private function isBlank(string $html): bool
+    {
+        preg_match_all('/<([a-z0-9]+)/i', $html, $tags);
+        if ([] !== array_diff(array_map('strtolower', $tags[1]), self::EMPTY_TAGS)) {
+            return false;
+        }
+
+        return '' === preg_replace('/[\s\x{00A0}]+/u', '', html_entity_decode(strip_tags($html), ENT_QUOTES | ENT_HTML5));
     }
 
     public function buildView(FormView $view, FormInterface $form, array $options): void

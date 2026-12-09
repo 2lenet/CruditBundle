@@ -1666,6 +1666,9 @@ without a dependency, see `docs/forms.md` of that bundle) replaces them, in a ne
               img: [src, alt]    # only an absolute address (https): a relative src="/uploads/…" is dropped
   ```
 
+  A `style` given to another element (`td: [style]`, `div: [style]`) is silently dropped: the only styles kept are those of
+  the editor, on `span`, `p`, `h2` to `h4`, `li` and `blockquote`, so that no free CSS gets through.
+
   The same list should be given to the editor if the users must write these elements: the editor of the browser only
   writes the short list above, and drops the rest on a paste.
 - **HermesBundle** (the mail templates of type `ckeditor`) uses `CKEditorType` in `MailType`, `TemplateType` and
