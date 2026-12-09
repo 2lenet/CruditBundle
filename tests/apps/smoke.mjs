@@ -2062,6 +2062,19 @@ for (const [width, rtl] of [[1280, false], [1280, true], [360, false]]) {
     await page.keyboard.press('Control+b');
     assert.equal(await page.$eval('#client_presentation', (e) => e.value), '<p><strong>Hello</strong></p>', 'bold');
     assert.equal(await page.evaluate(() => getComputedStyle(document.querySelector('#client_presentation_editor strong, #client_presentation_editor b')).fontWeight >= 600), true, 'bold is bold');
+    // The size: the area shows the size that is sent (em, not the keyword of the browser), the menu keeps its state, also
+    // after an undo and a redo
+    const size = () => page.evaluate(() => {
+        const pressed = document.querySelector('#client_presentation_size .crudit-ui-rich-text__menu-item[aria-pressed="true"]');
+        const span = document.querySelector('#client_presentation_editor [style*="font-size"]');
+        return [pressed?.dataset.value ?? null, span?.style.fontSize ?? null, document.getElementById('client_presentation').value.includes('font-size:1.25em')];
+    });
+    await page.click('[aria-controls="client_presentation_size"]');
+    await page.click('#client_presentation_size [data-value="large"]');
+    assert.deepEqual(await size(), ['large', '1.25em', true], 'a size chosen: the menu shows it, the area is in em as the value is');
+    await page.keyboard.press('Control+z');
+    await page.keyboard.press('Control+Shift+z');
+    assert.deepEqual(await size(), ['large', '1.25em', true], 'the size after an undo and a redo');
     // A reset of the form puts the value back, in the area too
     await page.evaluate(() => document.getElementById('client_presentation').form.reset());
     await page.waitForFunction(() => document.getElementById('client_presentation').value === '' && document.getElementById('client_presentation_editor').textContent === '', {timeout: 3000});

@@ -8,6 +8,7 @@ use App\Entity\Client;
 use Doctrine\ORM\EntityManagerInterface;
 use Lle\CruditBundle\Contracts\SanitizerInterface;
 use Lle\CruditBundle\Form\Type\RichTextType;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Symfony\Component\DomCrawler\Crawler;
 use Symfony\Component\Form\Extension\Core\Type\FormType;
 use Symfony\Component\Form\FormFactoryInterface;
@@ -153,5 +154,48 @@ class RichTextTest extends AppTestCase
         self::assertSame('<p>t</p>', $sanitizer->sanitize('<p>t</p><table><tr><td><img src="x" onerror="y()"></td></tr></table><style>p{}</style>'));
         self::assertStringContainsString('href="/page"', $sanitizer->sanitize('<a href="/page">x</a>'));
         self::assertStringContainsString('href="tel:&#43;33123456789"', $sanitizer->sanitize('<a href="tel:&#43;33123456789">x</a>'));
+    }
+
+    /**
+     * @return iterable<string, array{string}>
+     */
+    public static function addressesOfAnotherSite(): iterable
+    {
+        yield 'two slashes' => ['//evil.example'];
+        yield 'a slash and a backslash' => ['/\\evil.example'];
+        yield 'two backslashes' => ['\\\\evil.example'];
+        yield 'a tab in the slashes' => ["/\t/evil.example"];
+        yield 'spaces before' => ['  //evil.example'];
+    }
+
+    /**
+     */
+    #[DataProvider('addressesOfAnotherSite')]
+    public function testALinkThatLeadsToAnotherSiteWithoutASchemeLosesItsHref(string $address): void
+    {
+        $sanitizer = static::getContainer()->get(SanitizerInterface::class);
+
+        self::assertSame('<p><a rel="noopener noreferrer">x</a></p>', $sanitizer->sanitize('<p><a href="' . $address . '">x</a></p>'));
+    }
+
+    public function testTheAddressesOfTheSiteAndTheSchemesOfTheListStay(): void
+    {
+        $sanitizer = static::getContainer()->get(SanitizerInterface::class);
+
+        foreach (['/page', '/page/sub#b', '#top', 'https://example.org'] as $address) {
+            self::assertStringContainsString('href="' . $address . '"', $sanitizer->sanitize('<a href="' . $address . '">x</a>'), $address);
+        }
+    }
+
+    public function testTheSixSizesOfTheEditorStayAndNoOtherSize(): void
+    {
+        $sanitizer = static::getContainer()->get(SanitizerInterface::class);
+
+        foreach (['0.7em', '0.85em', '1.25em', '1.5em', '1.75em', '2em'] as $size) {
+            self::assertSame('<p><span style="font-size:' . $size . '">x</span></p>', $sanitizer->sanitize('<p><span style="font-size:' . $size . '">x</span></p>'), $size);
+        }
+        foreach (['large', '40px', '3em', '1.2em'] as $size) {
+            self::assertSame('<p><span>x</span></p>', $sanitizer->sanitize('<p><span style="font-size:' . $size . '">x</span></p>'), $size);
+        }
     }
 }

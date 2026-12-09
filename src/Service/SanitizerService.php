@@ -14,7 +14,7 @@ use Symfony\Component\HtmlSanitizer\HtmlSanitizerInterface;
  * filter, the fields CKEditorField and MarkdownField): HtmlSanitizer of Symfony with a short list of elements, the
  * one the editor of CruditUiBundle writes (p, h2 to h4, strong, em, u, span, a, blockquote, ul, ol, li, br) plus what a
  * Markdown text gives (headings, code, pre, hr). No attribute but the href of a link (http, https, mailto, tel, or a
- * relative address), which gets rel="noopener noreferrer", and the `style` of the editor (StyleAttributeSanitizer: the
+ * relative address, but not one that starts with two slashes or a backslash: LinkAttributeSanitizer), which gets rel="noopener noreferrer", and the `style` of the editor (StyleAttributeSanitizer: the
  * colours, the size and the alignment it writes, no other declaration). A project adds elements with `lle_crudit.sanitizer.extra_elements`
  * (name of the element => its attributes), or gives its own SanitizerInterface.
  */
@@ -56,6 +56,7 @@ class SanitizerService implements SanitizerInterface
                 // One call: allowAttribute() takes the attribute away from the elements that are not in its list
                 ->allowAttribute('style', [...StyleAttributeSanitizer::SPAN, ...StyleAttributeSanitizer::BLOCKS])
                 ->withAttributeSanitizer(new StyleAttributeSanitizer())
+                ->withAttributeSanitizer(new LinkAttributeSanitizer())
                 ->allowElement('a', ['href'])
                 ->allowLinkSchemes(self::LINK_SCHEMES)
                 ->allowRelativeLinks()
