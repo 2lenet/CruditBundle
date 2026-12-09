@@ -15,12 +15,12 @@ use Symfony\Component\HtmlSanitizer\Visitor\AttributeSanitizer\AttributeSanitize
  */
 final class LinkAttributeSanitizer implements AttributeSanitizerInterface
 {
-    public function getSupportedElements(): ?array
+    public function getSupportedElements(): array
     {
         return ['a'];
     }
 
-    public function getSupportedAttributes(): ?array
+    public function getSupportedAttributes(): array
     {
         return ['href'];
     }

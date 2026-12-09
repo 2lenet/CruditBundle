@@ -24,12 +24,12 @@ final class StyleAttributeSanitizer implements AttributeSanitizerInterface
 
     public const array ALIGNS = ['left', 'center', 'right', 'justify'];
 
-    public function getSupportedElements(): ?array
+    public function getSupportedElements(): array
     {
         return [...self::SPAN, ...self::BLOCKS];
     }
 
-    public function getSupportedAttributes(): ?array
+    public function getSupportedAttributes(): array
     {
         return ['style'];
     }
