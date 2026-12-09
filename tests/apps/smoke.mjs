@@ -2038,12 +2038,23 @@ for (const [width, rtl] of [[1280, false], [1280, true], [360, false]]) {
     page = await open(width, '/client/new', {rtl});
     assert.equal(await page.evaluate(() => document.querySelector('.crudit-ui-rich-text') === null), true, 'the creation form has no rich text');
     page = await open(width, '/client/', {rtl});
-    page.on('request', (request) => request.url().includes('rich_text_controller') && downloads.push(request.url()));
+    // The controller is a lazy chunk: its file is rich_text_controller.js with the importmap, a numbered and hashed chunk
+    // with Webpack in production. What tells it is what the script holds (a class of the editor that no other file has).
+    page.on('response', async (response) => {
+        try {
+            if (response.request().resourceType() === 'script' && (await response.text()).includes('crudit-ui-rich-text__menu')) {
+                downloads.push(response.url());
+            }
+        } catch {
+            // A response without a body (redirect, cache)
+        }
+    });
     await page.goto(new URL('/client/edit/1', base).href, {waitUntil: 'networkidle0'});
     if (rtl) {
         await page.evaluate(() => { document.documentElement.dir = 'rtl'; document.documentElement.lang = 'ar'; });
     }
     await page.waitForSelector('#client_presentation_editor:not([hidden])', {timeout: 8000});
+    await new Promise((resolve) => setTimeout(resolve, 300));
     assert.equal(downloads.length, 1, `the page with an editor downloads its controller (${width})`);
     assert.deepEqual(await page.evaluate(() => {
         const field = document.getElementById('client_presentation');
