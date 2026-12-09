@@ -27,7 +27,7 @@ class RichTextTypeTest extends TestCase
             }
         };
         $form = Forms::createFormFactoryBuilder()->addType(new RichTextType($sanitizer))->getFormFactory()
-            ->createBuilder(FormType::class, null, ['csrf_protection' => false])->add('text', RichTextType::class)->getForm();
+            ->createBuilder(FormType::class)->add('text', RichTextType::class)->getForm();
         $form->submit(['text' => $html]);
 
         return $form->get('text')->getData();
