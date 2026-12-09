@@ -20,7 +20,7 @@ class KernelFilterListener
     {
         $request = $event->getRequest();
 
-        if (!$event->isMainRequest()) {
+        if (!$event->isMainRequest() || !$request->hasSession()) {
             return;
         }
 

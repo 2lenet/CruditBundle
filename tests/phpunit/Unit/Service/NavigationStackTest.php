@@ -81,6 +81,23 @@ class NavigationStackTest extends TestCase
         yield 'other protocol' => ['ftp://app.example.com/order'];
     }
 
+    /**
+     * A request without host (no Host header nor SERVER_NAME): "https:///evil.example" is read by browsers
+     * as "https://evil.example".
+     */
+    public function testUrlIsNotPushedWithoutHost(): void
+    {
+        $request = new Request();
+        $request->setSession($this->session);
+        $requestStack = new RequestStack();
+        $requestStack->push($request);
+        $stack = new NavigationStack($requestStack);
+
+        $stack->push('https:///evil.example/login');
+
+        self::assertSame([], $stack->all());
+    }
+
     public function testForeignOrRelativeUrlAlreadyInSessionIsIgnored(): void
     {
         $this->session->set(

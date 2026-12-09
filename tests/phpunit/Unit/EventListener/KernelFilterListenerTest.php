@@ -48,6 +48,18 @@ class KernelFilterListenerTest extends TestCase
         self::assertFalse($session->has('crudit_filters'));
     }
 
+    /**
+     * Without session (none configured), the filters are not handled instead of throwing SessionNotFoundException.
+     */
+    public function testRequestWithoutSessionIsIgnored(): void
+    {
+        $request = Request::create('https://app.example.com/order', 'GET', ['filter_order_name_value' => 'Smith']);
+
+        $this->handle($request);
+
+        self::assertFalse($request->hasSession());
+    }
+
     private function handle(Request $request, int $type = HttpKernelInterface::MAIN_REQUEST): void
     {
         $requestStack = new RequestStack();

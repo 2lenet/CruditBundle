@@ -116,6 +116,11 @@ class NavigationStack
      */
     private static function isSameHost(string $url, Request $request): bool
     {
+        // Without host, the pattern would accept "https:///evil.example", read as "https://evil.example".
+        if ($request->getHost() === '') {
+            return false;
+        }
+
         $pattern = '~^https?://' . preg_quote($request->getHost(), '~') . '(:\d+)?([/?#]|\z)~i';
 
         return preg_match($pattern, $url) === 1;
