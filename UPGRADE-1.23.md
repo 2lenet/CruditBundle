@@ -241,6 +241,10 @@ Your users may notice these changes, but your code does not have to change.
 **CKEditor**
 - The HTML already saved is filtered when it is displayed: what HTMLPurifier removes no longer appears in the show pages and lists, even if it is still in the database.
 
+**URL field**
+- A value that is not an `http(s)` URL (`mailto:`, `ftp:`, `www.example.com`, a relative path...) is displayed as text, no longer as a link: use an `EmailField` for an email address, saved without `mailto:`.
+- The links of the URL field, and the external links of the menu that open in a new tab, get `rel="noopener noreferrer"`: the site opened no longer receives the page as referrer.
+
 ## Deprecations
 
 They still work in 1.23 and will be removed in 2.0.
