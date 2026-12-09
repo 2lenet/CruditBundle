@@ -417,6 +417,16 @@ The fields are matched on the key sent by the edit in place (the field id, i.e. 
 While migrating an application, you can set `eip_strict: false` (see [Config](config.md)):
 undeclared fields are then still saved, and a warning is logged for each of them.
 
+For an association field, the submitted id is loaded with the entity manager `find()`:
+an unknown id, or an entity hidden by a Doctrine SQL filter, is refused with a 400 response.
+The SQL filters apply when the entity is read from the database: an entity already loaded earlier
+in the request is returned by `find()` without a query, so without the filters.
+The entity is not checked against `buildQueryBuilder()` of its crud nor against your voters:
+restrict the entities a user can link with Doctrine SQL filters, or with a validation constraint on the field.
+
+The history brick displays the label of the entities linked in the past.
+They are read with `findOneBy()`: the Doctrine SQL filters apply, `buildQueryBuilder()` and the voters do not.
+
 ## How to auto refresh the page:
 
 It is possible to auto refresh the page for the list and/or the show using the `getListAutoRefresh`/`getShowAutoRefresh` methods.
@@ -654,7 +664,7 @@ public function getSortableUrl(): Path
 
 > :warning: **The sort action checks the `ROLE_{NAME}_EDIT` permission. Make sure this role is granted to users who should be allowed to reorder items.**
 
-> :warning: **Drag-to-sort is not compatible with active filters or multi-page pagination: the saved position reflects the visual order of the current page only. It is recommended to disable filters and set a high enough page size when using this feature.**
+> :information_source: **Drag-to-sort works on a filtered or paginated list: the displayed rows only swap the positions they already held, so hidden rows keep theirs. Empty positions are listed last whatever the database (MySQL would list them first, PostgreSQL last) and are numbered after the others (after the hidden rows when no displayed row has a position); duplicated ones take the next value; when a hidden row holds that value, the hidden rows from there on are pushed down by one, so the reordered rows stay on their page and keep their order relative to the hidden ones. Positions that were already duplicated with hidden rows are not repaired: reorder once on the unfiltered list (on a single page) to renumber them. Positions are expected to be integers: a decimal position is truncated. The hidden rows are pushed down by a bulk update, in the same transaction as the reordered rows: it does not go through the UnitOfWork, so Doctrine listeners (Timestampable, versioning…) are not triggered on them.**
 
 ### Using drag-to-sort on a sublist
 
@@ -684,3 +694,58 @@ public function getSortableField(): string
 > :warning: **Drag-to-sort on a sublist is only meaningful when the position field is scoped to the parent entity — i.e. each parent owns its own ordered set of children. If the position is global across all parents, reordering from one parent's sublist would corrupt the order of the others.**
 
 Example of a correct setup: a `Section` entity has a `position` field and belongs to a `Page`. Each `Page` has its own sections in its own order. Reordering sections from one page's sublist has no effect on another page's sections.
+
+> :information_source: **The rows pushed down when an empty or duplicated position is fixed are taken from the whole table, not only from the parent's children: children of other parents may be pushed down too. Their order is kept, but their numbering may get gaps.**
+
+The `/sort` route accepts at most 500 ids, and each entity must pass the `ROLE_<NAME>_EDIT` check with the entity (voters).
+For a longer sortable list, override `getSortMaxIds()` in your controller:
+
+```php
+protected function getSortMaxIds(): int
+{
+    return 1000;
+}
+```
+
+## Security of the crud routes
+
+Each route of `TraitCrudController` checks its role with the resource when there is one,
+so that a voter can refuse one object (locked status, owner, perimeter...), or grant one object to a user
+who does not have the role itself (for example: a user can see and edit their own account).
+
+To **refuse** an object, Symfony's default access decision strategy (`affirmative`) is not enough: the RoleVoter
+grants access as soon as the user has the role, and the refusal of your voter is ignored.
+Use `unanimous`, or `priority` with your voter registered with a higher priority than the RoleVoter (245)
+(see [workflow](workflow.md)). To **grant** an object to a user without the role, `affirmative` works.
+
+| Route | Role | Checked with the resource |
+|---|---|---|
+| `index`, `export` | `ROLE_<NAME>_INDEX`, `ROLE_<NAME>_EXPORT` | no |
+| `new` | `ROLE_<NAME>_NEW` | no |
+| `show`, `edit`, `delete` | `ROLE_<NAME>_SHOW`, `_EDIT`, `_DELETE` | yes; the role alone (without resource) only for an unknown id |
+| `editdata` (edit in place) | `ROLE_<NAME>_EDIT` | yes; the role alone (without resource) only for an unknown id |
+| `sort` (drag-to-sort) | `ROLE_<NAME>_EDIT` | the role alone first, then with each entity |
+
+For an unknown id, `show`, `edit`, `delete` and `editdata` check the role without resource: without the role, the answer is
+the same 403 as for a refused resource, so that the response does not tell whether the id exists.
+A voter on these roles must therefore accept a `null` subject (abstain when there is no resource).
+
+### Restricting the data a user can see
+
+`DatasourceInterface::get()` and `delete()` load the entity with `find()`: they do not go through `buildQueryBuilder()`.
+Overriding `buildQueryBuilder()` to restrict the data (reseller, customer...) only restricts the list:
+show, edit, delete, editdata and sort still reach the other rows.
+
+To restrict the data everywhere, use a [Doctrine SQL filter](https://www.doctrine-project.org/projects/doctrine-orm/en/current/reference/filters.html):
+it also applies to `find()`. Or check the object in a voter on `ROLE_<NAME>_SHOW`, `_EDIT` and `_DELETE`
+(with a strategy that lets a voter refuse, see above).
+
+### Behavior change (1.23.0)
+
+- Without the role, `show`, `edit` and `delete` answer a 403 for an unknown id (before: redirection to the list with "resource not found").
+  The voters on these roles are then called with a `null` subject.
+- `delete` calls `canDelete()` after the access checks.
+- `/editdata/0` (or an empty id) no longer creates an entity: it answers a 400.
+- `editdata` and `sort` call the voters with the entity. Like `edit`, `editdata` no longer requires the role alone
+  for a known id: a voter can grant the entity to a user without the role.
+- `sort` refuses a body that is not a list of distinct ids, or more than 500 ids (400), and answers a JSON 403 when access is denied.

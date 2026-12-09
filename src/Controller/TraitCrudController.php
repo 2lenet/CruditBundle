@@ -48,6 +48,7 @@ trait TraitCrudController
     {
         $resource = $this->getResource($request, false);
         if (!$resource) {
+            $this->denyAccessUnlessGranted('ROLE_' . $this->config->getName() . '_SHOW');
             $this->addFlash('danger', 'crudit.flash.error.resource_not_found');
 
             return $this->redirectToRoute($this->config->getRootRoute() . "_index");
@@ -66,6 +67,7 @@ trait TraitCrudController
     {
         $resource = $this->getResource($request, false);
         if (!$resource) {
+            $this->denyAccessUnlessGranted('ROLE_' . $this->config->getName() . '_EDIT');
             $this->addFlash('danger', 'crudit.flash.error.resource_not_found');
 
             return $this->redirectToRoute($this->config->getRootRoute() . "_index");
@@ -99,10 +101,14 @@ trait TraitCrudController
 
         $resource = $this->getResource($request, false);
         if (!$resource) {
+            $this->denyAccessUnlessGranted('ROLE_' . $this->config->getName() . '_DELETE');
             $this->addFlash('danger', 'crudit.flash.error.resource_not_found');
 
             return $this->redirectToRoute($this->config->getRootRoute() . "_index");
         }
+
+        $this->denyAccessUnlessGranted('ROLE_' . $this->config->getName() . '_DELETE', $resource);
+
         if (method_exists($resource, 'canDelete')) {
             $check = $resource->canDelete();
 
@@ -113,15 +119,10 @@ trait TraitCrudController
             }
         }
 
-        $this->denyAccessUnlessGranted('ROLE_' . $this->config->getName() . '_DELETE', $resource);
-
         $dataSource = $this->config->getDatasource();
         $dataSource->delete($dataSource->getIdentifier($resource));
 
-        $stack = $request->hasSession()
-            ? (json_decode($request->getSession()->get(NavigationStack::SESSION_KEY, '[]'), true) ?? [])
-            : [];
-        $backUrl = !empty($stack) ? end($stack) : null;
+        $backUrl = NavigationStack::peekFrom($request);
 
         if ($backUrl && str_contains($backUrl, 'show')) {
             if ($route = $request->attributes->get('_route')) {
@@ -146,8 +147,12 @@ trait TraitCrudController
     #[Route('/sort', methods: ['POST'])]
     public function sort(Request $request): JsonResponse
     {
-        $this->denyAccessUnlessCsrfValid($request);
-        $this->denyAccessUnlessGranted('ROLE_' . $this->config->getName() . '_EDIT');
+        try {
+            $this->denyAccessUnlessCsrfValid($request);
+            $this->denyAccessUnlessGranted('ROLE_' . $this->config->getName() . '_EDIT');
+        } catch (AccessDeniedException) {
+            return new JsonResponse(['status' => 'ko'], Response::HTTP_FORBIDDEN);
+        }
 
         $sortField = $this->config->getSortableField();
         if ($sortField === null) {
@@ -155,11 +160,24 @@ trait TraitCrudController
         }
 
         $ids = json_decode($request->getContent(), true);
-        if (!is_array($ids)) {
-            return new JsonResponse(['sattus' => 'ko'], Response::HTTP_BAD_REQUEST);
+        if (!$this->isValidSortIds($ids)) {
+            return new JsonResponse(['status' => 'ko'], Response::HTTP_BAD_REQUEST);
         }
 
-        $this->config->getDatasource()->applySort($ids, $sortField);
+        // a voter can refuse to edit some of the entities: nothing is saved then
+        $dataSource = $this->config->getDatasource();
+        try {
+            foreach ($ids as $id) {
+                $entity = $dataSource->get($id);
+                if ($entity !== null) {
+                    $this->denyAccessUnlessGranted('ROLE_' . $this->config->getName() . '_EDIT', $entity);
+                }
+            }
+        } catch (AccessDeniedException) {
+            return new JsonResponse(['status' => 'ko'], Response::HTTP_FORBIDDEN);
+        }
+
+        $dataSource->applySort($ids, $sortField);
 
         return new JsonResponse(['status' => 'ok']);
     }
@@ -211,13 +229,18 @@ trait TraitCrudController
     {
         try {
             $this->denyAccessUnlessCsrfValid($request);
-            $this->denyAccessUnlessGranted('ROLE_' . $this->config->getName() . '_EDIT');
 
             $dataSource = $this->config->getDatasource();
 
             $data = json_decode($request->request->get("data", "{}"), true);
 
-            $item = $this->getResource($request);
+            $item = $this->getResource($request, false);
+
+            if ($item) {
+                $this->denyAccessUnlessGranted('ROLE_' . $this->config->getName() . '_EDIT', $item);
+            } else {
+                $this->denyAccessUnlessGranted('ROLE_' . $this->config->getName() . '_EDIT');
+            }
 
             if (!$item || !is_array($data)) {
                 return new JsonResponse([
@@ -261,6 +284,15 @@ trait TraitCrudController
                 "message" => $translator->trans("crudit.flash.error.eip.access_denied", [], "LleCruditBundle"),
             ], Response::HTTP_FORBIDDEN);
         } catch (\Exception $e) {
+            $this->getLogger()?->warning(
+                'Edit in place failed on route "{route}": {message}',
+                [
+                    'route' => $request->attributes->get('_route'),
+                    'message' => $e->getMessage(),
+                    'exception' => $e,
+                ],
+            );
+
             return new JsonResponse([
                 "status" => "ko",
                 "message" => $translator->trans("crudit.flash.error.eip.generic", [], "LleCruditBundle"),
@@ -395,6 +427,24 @@ trait TraitCrudController
         }
 
         return $this->redirectToReferrer($request);
+    }
+
+    protected function getSortMaxIds(): int
+    {
+        return 500;
+    }
+
+    /**
+     * A list of distinct ids, at most getSortMaxIds(), each one an int or a non empty string.
+     */
+    private function isValidSortIds(mixed $ids): bool
+    {
+        if (!is_array($ids) || !array_is_list($ids) || count($ids) > $this->getSortMaxIds()) {
+            return false;
+        }
+
+        return array_all($ids, fn(mixed $id) => is_int($id) || (is_string($id) && $id !== ''))
+            && count(array_unique($ids)) === count($ids);
     }
 
     /**
@@ -546,10 +596,7 @@ trait TraitCrudController
 
     protected function redirectToReferrer(Request $request, string $default = "/"): RedirectResponse
     {
-        $stack = $request->hasSession()
-            ? (json_decode($request->getSession()->get(NavigationStack::SESSION_KEY, '[]'), true) ?? [])
-            : [];
-        $url = !empty($stack) ? end($stack) : $default;
+        $url = NavigationStack::peekFrom($request) ?? $default;
 
         return $this->redirect($url);
     }

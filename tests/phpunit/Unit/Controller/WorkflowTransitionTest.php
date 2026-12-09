@@ -114,12 +114,12 @@ class WorkflowTransitionTest extends TestCase
     public function testWrongCsrfTokenRedirectsToThePreviousPage(): void
     {
         $this->csrfToken = 'wrong';
-        $this->session->set(NavigationStack::SESSION_KEY, json_encode(['/order', '/order/show/1']));
+        $this->session->set(NavigationStack::SESSION_KEY, json_encode(['https://app.example.com/order', 'https://app.example.com/order/show/1']));
         $this->orderWorkflow->expects(self::never())->method('apply');
 
         $response = $this->transition(['name' => 'order', 'transition' => 'to-validate'], ['ROLE_ORDER_WF_TO_VALIDATE']);
 
-        self::assertSame('/order/show/1', $response->getTargetUrl());
+        self::assertSame('https://app.example.com/order/show/1', $response->getTargetUrl());
         self::assertSame(['crudit.flash.error.csrf'], $this->session->getFlashBag()->get('danger'));
     }
 
@@ -239,7 +239,12 @@ class WorkflowTransitionTest extends TestCase
         $router = $this->createMock(UrlGeneratorInterface::class);
         $router->method('generate')->willReturnMap([['app_crudit_order_index', [], UrlGeneratorInterface::ABSOLUTE_PATH, '/order']]);
 
-        $request = new Request($query, $this->csrfToken === null ? [] : ['_token' => $this->csrfToken], ['id' => $id]);
+        $request = new Request(
+            $query,
+            $this->csrfToken === null ? [] : ['_token' => $this->csrfToken],
+            ['id' => $id],
+            server: ['HTTP_HOST' => 'app.example.com', 'HTTPS' => 'on'],
+        );
         $request->setMethod('POST');
         $request->setSession($this->session);
         $requestStack = new RequestStack();
