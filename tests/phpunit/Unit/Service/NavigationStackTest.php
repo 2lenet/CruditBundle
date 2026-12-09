@@ -12,6 +12,8 @@ use Symfony\Component\HttpFoundation\Session\Storage\MockArraySessionStorage;
 
 class NavigationStackTest extends TestCase
 {
+    private const ORDER = 'https://app.example.com/order';
+
     private Session $session;
 
     private NavigationStack $stack;
@@ -35,20 +37,34 @@ class NavigationStackTest extends TestCase
         self::assertSame('https://app.example.com/order', $this->stack->peek());
     }
 
-    public function testRelativePathIsPushed(): void
+    /**
+     * The scheme and port are not compared: behind a TLS proxy without trusted_proxies,
+     * Symfony sees http on port 80 while the browser sends an https referer.
+     */
+    #[DataProvider('sameHostUrlProvider')]
+    public function testSameHostUrlOfAnotherSchemeOrPortIsPushed(string $url): void
     {
-        $this->stack->push('/order');
+        $this->stack->push($url);
 
-        self::assertSame('/order', $this->stack->peek());
+        self::assertSame($url, $this->stack->peek());
+    }
+
+    public static function sameHostUrlProvider(): iterable
+    {
+        yield 'other scheme' => ['http://app.example.com/order'];
+        yield 'other port' => ['https://app.example.com:8443/order'];
+        yield 'upper case host' => ['https://APP.example.com/order'];
+        yield 'query' => ['https://app.example.com?page=2'];
+        yield 'host only' => ['https://app.example.com'];
     }
 
     #[DataProvider('foreignUrlProvider')]
     public function testForeignUrlIsNotPushed(string $url): void
     {
-        $this->stack->push('/order');
+        $this->stack->push(self::ORDER);
         $this->stack->push($url);
 
-        self::assertSame('/order', $this->stack->peek());
+        self::assertSame(self::ORDER, $this->stack->peek());
     }
 
     public static function foreignUrlProvider(): iterable
@@ -56,19 +72,24 @@ class NavigationStackTest extends TestCase
         yield 'other host' => ['https://evil.example/login'];
         yield 'subdomain' => ['https://evil.app.example.com/order'];
         yield 'host as prefix' => ['https://app.example.com.evil.example/order'];
-        yield 'other scheme' => ['http://app.example.com/order'];
-        yield 'other port' => ['https://app.example.com:8443/order'];
+        yield 'host as user' => ['https://app.example.com@evil.example/order'];
+        yield 'relative path' => ['/order'];
         yield 'protocol-relative' => ['//evil.example/login'];
         yield 'backslash' => ['/\\evil.example/login'];
+        yield 'tab, read as protocol-relative by browsers' => ["/\t/evil.example/login"];
         yield 'javascript' => ['javascript:alert(1)'];
+        yield 'other protocol' => ['ftp://app.example.com/order'];
     }
 
-    public function testForeignUrlAlreadyInSessionIsIgnored(): void
+    public function testForeignOrRelativeUrlAlreadyInSessionIsIgnored(): void
     {
-        $this->session->set(NavigationStack::SESSION_KEY, json_encode(['/order', 'https://evil.example/login']));
+        $this->session->set(
+            NavigationStack::SESSION_KEY,
+            json_encode([self::ORDER, '/order', 'https://evil.example/login']),
+        );
 
-        self::assertSame('/order', $this->stack->peek());
-        self::assertSame(['/order'], $this->stack->all());
+        self::assertSame(self::ORDER, $this->stack->peek());
+        self::assertSame([self::ORDER], $this->stack->all());
     }
 
     #[DataProvider('invalidSessionProvider')]
@@ -90,10 +111,13 @@ class NavigationStackTest extends TestCase
 
     public function testPeekFromReadsTheSessionOfTheRequest(): void
     {
-        $this->session->set(NavigationStack::SESSION_KEY, json_encode(['/order', 'https://evil.example/login']));
+        $this->session->set(
+            NavigationStack::SESSION_KEY,
+            json_encode([self::ORDER, '/order', 'https://evil.example/login']),
+        );
         $request = Request::create('https://app.example.com/order/delete/1', 'POST');
         $request->setSession($this->session);
 
-        self::assertSame('/order', NavigationStack::peekFrom($request));
+        self::assertSame(self::ORDER, NavigationStack::peekFrom($request));
     }
 }

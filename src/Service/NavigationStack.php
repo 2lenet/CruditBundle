@@ -109,18 +109,16 @@ class NavigationStack
     }
 
     /**
-     * An absolute URL of the host of $request (same scheme and port), or a path of this host ("/order",
-     * but not "//evil.example" nor "/\evil.example", which browsers read as another host).
+     * An absolute http(s) URL of the host of $request. The referer is always absolute, so a path is refused.
+     * The scheme and port are not compared: behind a TLS proxy without trusted_proxies, Symfony sees
+     * "http://host:80" while the browser sends "https://host". The host must be followed by a port, "/", "?",
+     * "#" or the end, so that "https://host.evil.example" or "https://host@evil.example" are refused.
      */
     private static function isSameHost(string $url, Request $request): bool
     {
-        if (str_starts_with($url, '/')) {
-            return !str_starts_with($url, '//') && !str_starts_with($url, '/\\');
-        }
+        $pattern = '~^https?://' . preg_quote($request->getHost(), '~') . '(:\d+)?([/?#]|\z)~i';
 
-        $origin = $request->getSchemeAndHttpHost();
-
-        return $url === $origin || str_starts_with($url, $origin . '/') || str_starts_with($url, $origin . '?');
+        return preg_match($pattern, $url) === 1;
     }
 
     /**

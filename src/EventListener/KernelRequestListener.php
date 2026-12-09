@@ -21,6 +21,7 @@ class KernelRequestListener
         if (!$event->isMainRequest() || !$request->hasPreviousSession()) {
             return;
         }
+
         $secFetchDest = $request->headers->get('sec-fetch-dest');
         $accept = $request->headers->get('Accept', '');
 

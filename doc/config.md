@@ -82,7 +82,7 @@ ignore_referer_routes:
     - /\/login
 ```
 
-Only the pages of the application's own host (same scheme, host and port) are kept in the navigation session:
+Only the pages of the application's own host (the scheme and port are not compared) are kept in the navigation session:
 they are the targets of the redirections (after a form, a delete, a workflow transition) and of the "Cancel"
 and "Back" buttons.
 
@@ -90,5 +90,7 @@ and "Back" buttons.
 
 - A link from another site (a subdomain included) is no longer kept as the page to go back to:
   after a form, "Cancel" and "Back", the user goes to the list. The entries of another host already in session are ignored.
-- The navigation session and the filters are no longer updated on sub-requests, nor on a request without session
-  (a visitor of a public page): Crudit no longer starts a session there.
+- The navigation stack is no longer updated on sub-requests, nor on a request without session cookie
+  (for example the first page after a "remember me" login): the page to go back to is then the list.
+- Behind a reverse proxy, the host must be the one of the browser: if the proxy does not forward the `Host` header,
+  every page is rejected and "Back"/"Cancel" always go to the list. The scheme and port are not compared.
