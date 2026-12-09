@@ -12,7 +12,7 @@ Webpack Encore is required and you need to have a security on your application.
 
 ```bash
 require 2lenet/crudit-bundle
-npm install bootstrap@5 sass sass-loader @fortawesome/fontawesome-free easymde --save
+npm install bootstrap@5 sass sass-loader @fortawesome/fontawesome-free --save
 ```
 
 Just add the following lines in your template/base.html.twig

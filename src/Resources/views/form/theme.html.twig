@@ -257,6 +257,23 @@
     }, with_context: false) -}}
 {%- endblock crudit_rich_text_widget -%}
 
+{#
+ # A Markdown text (MarkdownType): the widget of CruditUiBundle around the textarea (the field of the form, which keeps the
+ # label, the help and the error of the row). The toolbar is named by the label of the field; the preview asks the server.
+ #}
+{%- block crudit_markdown_widget -%}
+    {%- set crudit_label = block('form_label_content')|striptags|trim -%}
+    {{- include('@LleCruditUi/form/_markdown.html.twig', {
+        id: id,
+        label: crudit_label is not empty ? crudit_label : name|humanize,
+        input: block('textarea_widget'),
+        tools: crudit_markdown_tools,
+        preview_url: crudit_markdown_preview_url,
+        preview_token: crudit_markdown_preview_token,
+        invalid: errors|length > 0,
+    }, with_context: false) -}}
+{%- endblock crudit_markdown_widget -%}
+
 {% block crudit_telephone_widget %}
     {% include '@LleCrudit/form/_telephone_widget.html.twig' %}
 {% endblock %}

@@ -2042,7 +2042,7 @@ for (const [width, rtl] of [[1280, false], [1280, true], [360, false]]) {
     // with Webpack in production. What tells it is what the script holds (a class of the editor that no other file has).
     page.on('response', async (response) => {
         try {
-            if (response.request().resourceType() === 'script' && (await response.text()).includes('crudit-ui-rich-text__menu')) {
+            if (response.request().resourceType() === 'script' && (await response.text()).includes('styleWithCSS')) {
                 downloads.push(response.url());
             }
         } catch {
@@ -2102,6 +2102,143 @@ for (const [width, rtl] of [[1280, false], [1280, true], [360, false]]) {
     await axeOn(page, 'main', `form with a rich text at ${width}${rtl ? ', RTL' : ''}`);
 }
 ok('rich text: connected, named, followed by the form (bar, reset), keyboard, RTL, phone');
+
+// ---------- Markdown editor (lot 3.2.e): the textarea is the field and shows the Markdown, the tools write the syntax through
+// the undo stack, the preview comes from the server, the controller is downloaded by the page that uses it.
+for (const [width, rtl] of [[1280, false], [1280, true], [360, false]]) {
+    const downloads = [];
+    page = await open(width, '/client/', {rtl});
+    page.on('response', async (response) => {
+        try {
+            if (response.request().resourceType() === 'script' && (await response.text()).includes('crudit-ui-rich-text__preview-message')) {
+                downloads.push(response.url());
+            }
+        } catch {
+            // A response without a body (redirect, cache)
+        }
+    });
+    await page.goto(new URL('/client/edit/1', base).href, {waitUntil: 'networkidle0'});
+    if (rtl) {
+        await page.evaluate(() => { document.documentElement.dir = 'rtl'; document.documentElement.lang = 'ar'; });
+    }
+    await page.waitForSelector('.crudit-ui-rich-text--markdown [role="toolbar"]:not([hidden])', {timeout: 8000});
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    assert.equal(downloads.length, 1, `the page with a Markdown editor downloads its controller (${width})`);
+    const field = '#client_instructions';
+    const value = () => page.$eval(field, (e) => e.value);
+    const pressed = (tool) => page.$eval(`.crudit-ui-rich-text--markdown [data-tool="${tool}"]`, (e) => e.getAttribute('aria-pressed'));
+    assert.deepEqual(await page.evaluate(() => {
+        const textarea = document.getElementById('client_instructions');
+        const label = document.querySelector('label[for="client_instructions"]');
+        return [textarea.hidden, getComputedStyle(textarea).display !== 'none', Boolean(label), textarea.getAttribute('aria-describedby').includes('client_instructions_hint')];
+    }), [false, true, true, true], 'the textarea stays the field: visible, named by its label, described by the hint of the keyboard');
+    const bar = 'main .crudit-ui-form-actions';
+    assert.equal(await page.$eval(`${bar} .crudit-ui-form-actions__text`, (e) => e.textContent.trim()), 'No changes', 'the editor loaded is not a change');
+    await page.click('label[for="client_instructions"]');
+    assert.equal(await page.evaluate(() => document.activeElement.id), 'client_instructions', 'the label focuses the textarea');
+    await page.keyboard.type('Hello');
+    await page.waitForFunction((selector) => document.querySelector(selector).dataset.dirty === 'true', {timeout: 3000}, bar);
+    // Bold: wraps the selection, then takes the markers away, and the tool says it
+    await page.keyboard.press('Control+a');
+    await page.keyboard.press('Control+b');
+    assert.equal(await value(), '**Hello**', 'bold wraps the selection');
+    assert.equal(await pressed('bold'), 'true', 'the bold tool is pressed in bold text');
+    await page.keyboard.press('Control+b');
+    assert.equal(await value(), 'Hello', 'bold again takes the markers away');
+    assert.equal(await pressed('bold'), 'false');
+    // Italic with the tool, then the undo stack of the browser undoes it
+    await page.click('.crudit-ui-rich-text--markdown [data-tool="italic"]');
+    assert.equal(await value(), '*Hello*', 'italic by the tool');
+    await page.click('.crudit-ui-rich-text--markdown [data-tool="undo"]');
+    assert.equal(await value(), 'Hello', 'the undo tool undoes the last tool');
+    // The style menu: a heading level on the line, its name in the button, back to normal
+    await page.click('[aria-controls="client_instructions_style"]');
+    await page.click('#client_instructions_style [data-value="h2"]');
+    assert.equal(await value(), '## Hello', 'a title is ##');
+    assert.equal(await page.$eval('[aria-controls="client_instructions_style"]', (e) => e.textContent.replace(/\s+/g, ' ').trim()), 'Style: Title', 'the button of the menu says the style at the caret');
+    await page.click('[aria-controls="client_instructions_style"]');
+    await page.click('#client_instructions_style [data-value="p"]');
+    assert.equal(await value(), 'Hello', 'normal takes the heading away');
+    // A list: the tool, Enter goes on with the next item, Enter on an empty item ends the list
+    await page.click('.crudit-ui-rich-text--markdown [data-tool="numbered-list"]');
+    assert.equal(await value(), '1. Hello');
+    await page.keyboard.press('End');
+    await page.keyboard.press('Enter');
+    await page.keyboard.type('World');
+    assert.equal(await value(), '1. Hello\n2. World', 'Enter goes on with the next number');
+    await page.keyboard.press('Enter');
+    await page.keyboard.press('Enter');
+    assert.equal(await value(), '1. Hello\n2. World\n', 'Enter on an empty item ends the list');
+    // Indent and outdent move an item of a list (and nothing else)
+    await page.keyboard.press('ArrowUp');
+    await page.click('.crudit-ui-rich-text--markdown [data-tool="indent"]');
+    assert.equal(await value(), '1. Hello\n    2. World\n', 'indent nests the item');
+    await page.click('.crudit-ui-rich-text--markdown [data-tool="outdent"]');
+    assert.equal(await value(), '1. Hello\n2. World\n', 'outdent takes the level away');
+    assert.equal(await page.$eval('.crudit-ui-rich-text--markdown [data-tool="outdent"]', (e) => e.getAttribute('aria-disabled')), 'true', 'nothing to outdent');
+    await page.keyboard.press('Control+End');
+    // The link: a dialog, the Markdown of a link, at the caret
+    await page.keyboard.press('Control+k');
+    await page.waitForSelector('#client_instructions_link[open]', {timeout: 3000});
+    await page.type('#client_instructions_link_url', 'example.org');
+    await page.type('#client_instructions_link_text', 'Site');
+    await page.keyboard.press('Enter');
+    await page.waitForFunction(() => !document.querySelector('#client_instructions_link[open]'), {timeout: 3000});
+    assert.equal(await value(), '1. Hello\n2. World\n[Site](https://example.org)', 'a link: [text](address), the address completed');
+    assert.equal(await page.evaluate(() => document.activeElement.id), 'client_instructions', 'the focus goes back to the text');
+    // The preview, from the server
+    await page.click(field);
+    await page.keyboard.press('Control+a');
+    await page.keyboard.type('# Title\n\nA **bold** word & <script>alert(1)</script>');
+    await page.click('.crudit-ui-rich-text--markdown [data-tool="preview"]');
+    await page.waitForFunction(() => document.querySelector('#client_instructions_preview h4'), {timeout: 5000});
+    assert.deepEqual(await page.evaluate(() => {
+        const preview = document.getElementById('client_instructions_preview');
+        return [
+            preview.querySelector('h4').textContent,
+            preview.querySelector('strong').textContent,
+            preview.innerHTML.includes('script'),
+            document.activeElement === preview,
+            document.querySelector('.crudit-ui-rich-text--markdown [data-tool="preview"]').getAttribute('aria-pressed'),
+            document.querySelector('.crudit-ui-rich-text--markdown [data-tool="bold"]').getAttribute('aria-disabled'),
+            document.getElementById('client_instructions').getAttribute('aria-hidden'),
+        ];
+    }), ['Title', 'bold', false, true, 'true', 'true', 'true'], 'the preview is the cleaned HTML of the server, takes the focus, the other tools are off');
+    await shot(page, `markdown-preview-${width}${rtl ? '-rtl' : ''}`);
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), true, `the page with a Markdown editor scrolls sideways at ${width}`);
+    await axeOn(page, 'main', `form with a Markdown editor, preview shown, at ${width}${rtl ? ', RTL' : ''}`);
+    await page.keyboard.press('Escape');
+    assert.deepEqual(await page.evaluate(() => [document.activeElement.id, document.getElementById('client_instructions_preview').hidden, document.getElementById('client_instructions').hasAttribute('aria-hidden')]), ['client_instructions', true, false], 'Escape goes back to writing');
+    assert.equal(await value(), '# Title\n\nA **bold** word & <script>alert(1)</script>', 'the text is kept as it is typed, the preview does not change it');
+    // The keyboard of the toolbar, in the direction of the page
+    await page.keyboard.press('Alt+F10');
+    const tool = () => page.evaluate(() => document.activeElement.dataset.tool);
+    assert.equal(await tool(), 'undo', 'Alt+F10 goes to the first tool');
+    await page.keyboard.press(rtl ? 'ArrowLeft' : 'ArrowRight');
+    assert.equal(await tool(), 'redo', `the arrow of the reading direction goes to the next tool${rtl ? ' (RTL)' : ''}`);
+    await page.keyboard.press('Escape');
+    assert.equal(await page.evaluate(() => document.activeElement.id), 'client_instructions', 'Escape goes back to the text');
+    await shot(page, `markdown-${width}${rtl ? '-rtl' : ''}`);
+    await axeOn(page, 'main', `form with a Markdown editor at ${width}${rtl ? ', RTL' : ''}`);
+    // A reset of the form puts the value back
+    await page.evaluate(() => document.getElementById('client_instructions').form.reset());
+    await page.waitForFunction(() => document.getElementById('client_instructions').value === '', {timeout: 3000});
+    // The page of the list has no editor and does not download its controller
+    const none = [];
+    page = await open(width, '/client/', {rtl});
+    page.on('response', async (response) => {
+        try {
+            if (response.request().resourceType() === 'script' && (await response.text()).includes('crudit-ui-rich-text__preview-message')) {
+                none.push(response.url());
+            }
+        } catch {
+            // A response without a body (redirect, cache)
+        }
+    });
+    await page.reload({waitUntil: 'networkidle0'});
+    assert.equal(none.length, 0, `a page without a Markdown editor does not download its controller (${width})`);
+}
+ok('Markdown editor: connected, tools, list, link, preview from the server, keyboard, RTL, phone');
 
 // ---------- Turbo cache hook / reduced motion: no errors
 console.log(errors.length ? 'ERRORS:\n' + errors.join('\n') : 'no console errors');

@@ -36,6 +36,7 @@ Bootstrap classes that Crudit 1.x used to provide: upgrade both, or load Bootstr
    - [The tabs of a record: the component Tabs, the tab in the address (`?tab=`, no more `#id`), roles checked by the server, a counter, a form back to its tab](#the-tabs-of-a-record-lot-33b) *(lot 3.3.b)*
    - [Edit in place: a button and a panel, the controller `inline-edit` to enable, `crudit-eip-*` renamed, `eipToUpdate()` no longer needed](#edit-in-place-lot-34b) *(lot 3.4.b)*
    - [The rich text editor: `RichTextType` replaces `CKEditorType`, FOSCKEditorBundle removed, the sanitizer is HtmlSanitizer, the controller `rich-text` to enable](#the-rich-text-editor-lot-32e) *(lot 3.2.e)*
+   - [The Markdown editor: `MarkdownType` has a toolbar and a preview from the server, EasyMDE removed, the route and the controller `markdown-editor` to enable](#the-markdown-editor-lot-32e) *(lot 3.2.e)*
    - [Forms: the theme of Crudit is imposed, widths by `span`, columns by `form_columns`, a form with errors is answered by a 422](#forms-lot-32a) *(lot 3.2.a)*; lists with search instead of Tom Select, `disable_tom_select` removed, collections (`sortable`, `entry_label`) and files of Vich, the translated field in tabs and the cron expression checked by the server, the controllers `combobox`, `collection`, `file-drop`, `translatable` and `cron` to enable *(lot 3.2.c)*
 8. [Review your JavaScript](#8-javascript) *(lots 1.1, 3.2)*
 9. [Check the other 2LE bundles you use](#9-other-bundles) *(lot 5.8)*
@@ -1676,6 +1677,32 @@ without a dependency, see `docs/forms.md` of that bundle) replaces them, in a ne
   `Template::TYPE_CKEDITOR` stays `'ckeditor'` in the database.
 - **The field `CKEditorField`** (the display) keeps its name for now.
 
+### The Markdown editor *(lot 3.2.e)*
+
+`MarkdownType` keeps its name and gets the editor of CruditUiBundle (a toolbar and a preview around the textarea, see
+`docs/forms.md` of that bundle) in place of **EasyMDE**, which is gone.
+
+- **The controller `markdown-editor`** (`fetch: lazy`) must be enabled in your `assets/controllers.json`
+  (`@2lenet/crudit-ui-bundle`): without it the field stays a plain textarea of Markdown, which works.
+- **The preview comes from the server**: import the routes of the bundle (`@LleCruditBundle/Resources/config/routes.yaml`, as
+  for the global search and the saved filters). `POST /crudit/markdown/preview` (CSRF token, 200,000 characters at most)
+  answers the HTML the page shows for this text, so the preview is what the field will show. Without the route the editor
+  has no preview tool; `'preview' => false` leaves it out on purpose.
+- **EasyMDE**: remove `easymde` from your `package.json`, `import 'easymde/dist/easymde.min.css'` from your SCSS and
+  `assets/sb-admin/js/markdown_textarea.js` from your imports (the file is deleted). The class `markdown-editor` is no longer
+  put on the textarea (the editor is the widget `crudit_markdown_widget` of the form theme): a CSS or a script that
+  looked for `textarea.markdown-editor` finds nothing.
+- **What is sent is no longer cleaned**: the Markdown is saved as it is typed. The old `MarkdownType` ran the sanitizer on
+  it, which turned the `>` of a quote into `&gt;` and an `&` into `&amp;` and so changed the Markdown. The text is cleaned
+  every time it is shown (the field `MarkdownField`, the preview), as before. Texts saved by the old editor may hold
+  `&gt;` and `&amp;`: look for them if quotes seem lost.
+- **The options**: `tools` (`undo`, `redo`, `style`, `bold`, `italic`, `link`, `quote`, `code`, `bulleted-list`,
+  `numbered-list`, `outdent`, `indent`, `preview`; `'|'` separates two groups; by default all of them) and `preview` (`true`). The constructor
+  of `MarkdownType` no longer takes a `SanitizerInterface`: a class that extends it must follow.
+- **The form theme**: a project theme that overrides `crudit_markdown_widget` (or relied on `textarea_widget` for this type)
+  is replaced by the widget of the bundle; `form/_markdown.html.twig` of CruditUiBundle can be included alone.
+- `doc/markdown.md` is updated: no `npm install easymde` any more.
+
 ## 8. JavaScript
 
 *Draft, completed by lots 1.1 and 3.2.*
@@ -1695,6 +1722,8 @@ without a dependency, see `docs/forms.md` of that bundle) replaces them, in a ne
   needs no call: the controller `combobox` connects to every list with search, also those added later (a row of a
   collection, a modal, a Turbo frame). A list written by hand in a template: include
   `@LleCruditUi/form/_combobox.html.twig` (its header gives the values) instead of calling `initTomSelect()`.
+- New controller `markdown-editor` (the Markdown editor, lot 3.2.e): enable it in `@2lenet/crudit-ui-bundle` of your
+  `assets/controllers.json` (`fetch: lazy`), as `rich-text`.
 - New controller `combobox` (lists with search, lot 3.2.c): enable it in `@2lenet/crudit-ui-bundle` of your
   `assets/controllers.json` (`fetch: lazy`).
 - New controllers `collection` and `file-drop` (collections and files, lot 3.2.c): enable them the same way.
@@ -1702,7 +1731,7 @@ without a dependency, see `docs/forms.md` of that bundle) replaces them, in a ne
 - `tom-select` is no longer a dependency of Crudit's `package.json`: declare it in yours if you still use it.
 - Tom Select, CKEditor and EasyMDE are replaced by in-house components. HTML already saved by
   CKEditor is read as is. FOSCKEditorBundle is no longer needed: see [the rich text editor](#the-rich-text-editor-lot-32e)
-  (the Markdown editor follows).
+  and [the Markdown editor](#the-markdown-editor-lot-32e).
 - If your project imported `bootstrap`, `jquery` or `@popperjs/core` thanks to Crudit's
   `package.json`, declare them in yours.
 

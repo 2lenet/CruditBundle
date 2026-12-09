@@ -1,0 +1,7 @@
+{#
+ # A Markdown text as the page shows it: converted, then cleaned (sanitize, SanitizerInterface); its headings start at h4,
+ # under those of the page. replace() is one pass (strtr): a <h1> becomes a <h4>, it is not then turned into a <h6> by the
+ # rule of <h4>. Used by the field (field/markdown.html.twig) and by the preview of the editor (MarkdownPreviewController):
+ # the preview is what the page will show.
+ #}
+{{- (value|markdown_to_html)|replace({'<h1': '<h4', '</h1>': '</h4>', '<h2': '<h5', '</h2>': '</h5>', '<h3': '<h6', '</h3>': '</h6>', '<h4': '<h6', '</h4>': '</h6>', '<h5': '<h6', '</h5>': '</h6>'})|sanitize|raw -}}

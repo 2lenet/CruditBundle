@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Form;
 
 use Lle\CruditBundle\Form\Type\GroupType;
+use Lle\CruditBundle\Form\Type\MarkdownType;
 use Lle\CruditBundle\Form\Type\RichTextType;
 use Symfony\Component\Form\Extension\Core\Type\FormType;
 use Symfony\Component\Form\Extension\Core\Type\TextType;
@@ -35,6 +36,13 @@ class ClientEditType extends ClientType
                 'required' => false,
                 'label' => 'presentation.label',
                 'tooltip' => 'presentation.tooltip',
+                'translation_domain' => 'client_form',
+            ])
+            ->add('instructions', MarkdownType::class, [
+                'mapped' => false,
+                'required' => false,
+                'label' => 'instructions.label',
+                'help' => 'instructions.help',
                 'translation_domain' => 'client_form',
             ])
             ->add($builder->create('address', FormType::class, [

@@ -1,4 +1,4 @@
-# Routes of the bundle (the global search of the layout, the saved filters of the lists). To import in config/routes/lle_crudit.yaml:
+# Routes of the bundle (the global search of the layout, the saved filters of the lists, the preview of the Markdown editor). To import in config/routes/lle_crudit.yaml:
 #
 #   lle_crudit:
 #       resource: '@LleCruditBundle/Resources/config/routes.yaml'
@@ -7,4 +7,7 @@ lle_crudit_routes:
     type: attribute
 lle_crudit_saved_filters_routes:
     resource: '../../Controller/SavedFiltersController.php'
+    type: attribute
+lle_crudit_markdown_preview_routes:
+    resource: '../../Controller/MarkdownPreviewController.php'
     type: attribute

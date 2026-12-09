@@ -21,7 +21,6 @@
     "dependencies": {
         "@popperjs/core": "^2.9.2",
         "bootstrap": "^5.0.2",
-        "easymde": "^2.16.1",
         "jquery": "^3.6.0",
         "sass": "^1.59.3",
         "sortablejs": "^1.15.0"

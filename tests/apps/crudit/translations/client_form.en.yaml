@@ -5,6 +5,9 @@ more:
 presentation:
     label: "Presentation"
     tooltip: "A few lines shown to the team"
+instructions:
+    label: "Instructions"
+    help: "Written in Markdown, with a preview"
 attachment:
     label: "Attachment"
     help: "A document or a photo of the shop"

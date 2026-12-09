@@ -9,17 +9,9 @@ Crudit support Markdown by providing
 
 #### Before
 
-If it's not done yet, install [EasyMDE](https://github.com/Ionaru/easy-markdown-editor) package:
-
-```
-npm install easymde
-```
-
-then run
-
-````
-npm run watch
-````
+Enable the controller `markdown-editor` of `@2lenet/crudit-ui-bundle` in your `assets/controllers.json` (`fetch: lazy`), and
+import the routes of the bundle (`@LleCruditBundle/Resources/config/routes.yaml`): the preview asks the server. Without the
+controller the field is a plain textarea of Markdown, which works.
 
 #### Usage
 
@@ -29,8 +21,10 @@ Usage in form builder:
 $builder->add('description', MarkdownType::class);
 ````
 
-The rendering in the form will be:
-![](img/markdown_editor.png)
+The editor is a toolbar (undo, redo, style, bold, italic, link, quote, code, lists, preview) above the textarea, which keeps
+the Markdown. The options are `tools` (the tools and their order, `'|'` separates the groups) and `preview` (`false`: no
+preview tool). The preview is converted and cleaned by the server, as the field `MarkdownField` shows the text. The text is
+saved as it is typed (it is cleaned when it is shown, not when it is sent).
 
 ### MarkdownField
 
