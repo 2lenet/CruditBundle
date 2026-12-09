@@ -146,7 +146,7 @@ class RichTextTest extends AppTestCase
         }
     }
 
-    public function testAnEmptyTextWithoutAnImageOnly(): void
+    public function testATextWithARuleOrCodeIsNotEmpty(): void
     {
         foreach (['<hr />', '<pre>x</pre>', '<p>x</p>', '<p><strong> </strong></p><hr />'] as $html) {
             $form = $this->form();
