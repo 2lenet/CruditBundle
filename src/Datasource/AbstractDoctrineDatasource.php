@@ -15,6 +15,7 @@ use Lle\CruditBundle\Contracts\FilterSetInterface;
 use Lle\CruditBundle\Contracts\GroupedTotalsInterface;
 use Lle\CruditBundle\Contracts\QueryAdapterInterface;
 use Lle\CruditBundle\Exception\BadConfigException;
+use Lle\CruditBundle\Exception\CruditException;
 use Lle\CruditBundle\Field\DoctrineEntityField;
 use Lle\CruditBundle\Field\EmailField;
 use Lle\CruditBundle\Field\TelephoneField;
@@ -23,6 +24,8 @@ use Symfony\Component\PropertyAccess\PropertyAccess;
 
 abstract class AbstractDoctrineDatasource implements DatasourceInterface, GroupedTotalsInterface
 {
+    private const NULLS_LAST_ALIAS = 'crudit_sortable_null_position';
+
     protected EntityManagerInterface $entityManager;
     protected ?FilterSetInterface $filterset;
     protected FilterState $filterState;
@@ -419,7 +422,19 @@ abstract class AbstractDoctrineDatasource implements DatasourceInterface, Groupe
                     /** @var class-string $entityName */
                     $entityName = $associations[$field]["targetEntity"];
 
-                    $value = $this->entityManager->getReference($entityName, $value);
+                    // find() and not getReference(): an unknown id is refused, and the entity is read
+                    // from the database with the Doctrine SQL filters, unless it is already managed
+                    // (loaded earlier in the request): find() then returns it without a query
+                    $id = $value;
+                    $value = $this->entityManager->find($entityName, $id);
+
+                    if ($value === null) {
+                        throw new CruditException(sprintf(
+                            'Entity %s with id "%s" not found.',
+                            $entityName,
+                            is_scalar($id) ? $id : get_debug_type($id),
+                        ));
+                    }
                 } else {
                     $fields = $this->entityManager->getClassMetadata($className);
                     $type = $fields->fieldMappings[$field]['type'];
@@ -621,10 +636,35 @@ abstract class AbstractDoctrineDatasource implements DatasourceInterface, Groupe
     public function applyOrders(QueryBuilder $qb, ?DatasourceParams $requestParams): void
     {
         if ($requestParams) {
+            $sortableField = $requestParams->getSortableField();
             foreach ($requestParams->getSorts() as $sort) {
+                if ($sortableField !== null && $sort[0] === $sortableField) {
+                    $this->addNullsLastOrderBy($qb, $sortableField, $sort[1]);
+                }
                 $this->addOrderBy($qb, $sort[0], $sort[1]);
             }
         }
+    }
+
+    /**
+     * Lists the empty positions of the drag-to-sort field last (first in descending order), whatever the
+     * database: MySQL lists NULL first in ascending order, PostgreSQL and Oracle last. The expression is a
+     * hidden select so that it can be ordered by in a DISTINCT query. A NOT NULL column has no empty
+     * position: it is left out, so that the database can still use the column's index.
+     */
+    protected function addNullsLastOrderBy(QueryBuilder $qb, string $sortField, ?string $order): void
+    {
+        /** @var class-string $className */
+        $className = $this->getClassName();
+        $metadata = $this->entityManager->getClassMetadata($className);
+        if ($metadata->hasField($sortField) && !$metadata->isNullable($sortField)) {
+            return;
+        }
+
+        $field = $qb->getRootAliases()[0] . '.' . $sortField;
+
+        $qb->addSelect('CASE WHEN ' . $field . ' IS NULL THEN 1 ELSE 0 END AS HIDDEN ' . self::NULLS_LAST_ALIAS)
+            ->addOrderBy(self::NULLS_LAST_ALIAS, $order);
     }
 
     public function applyOffset(QueryBuilder $qb, ?DatasourceParams $requestParams): void
@@ -646,17 +686,165 @@ abstract class AbstractDoctrineDatasource implements DatasourceInterface, Groupe
         return ['tags' => [], 'currentTags' => []];
     }
 
+    /**
+     * The list may be filtered or paginated: only the displayed rows are received. They swap the positions
+     * they already held among themselves, so the hidden rows keep theirs. When a position is empty or
+     * duplicated, the displayed row takes the next value and the hidden rows from that value on are pushed
+     * down by one, so their order relative to the displayed rows is kept.
+     */
     public function applySort(array $ids, string $sortField): void
+    {
+        // The hidden rows are shifted by bulk updates, run before flush(): both must succeed or fail together.
+        // wrapInTransaction() flushes the reordered rows before committing.
+        $this->entityManager->wrapInTransaction(function () use ($ids, $sortField): void {
+            $this->applySortInTransaction($ids, $sortField);
+        });
+    }
+
+    /** @param array<int, int|string> $ids */
+    private function applySortInTransaction(array $ids, string $sortField): void
     {
         $accessor = PropertyAccess::createPropertyAccessor();
 
-        foreach ($ids as $position => $id) {
+        $ids = array_values(array_unique($ids));
+        $entities = [];
+        foreach ($ids as $id) {
             $entity = $this->get($id);
             if ($entity !== null) {
-                $accessor->setValue($entity, $sortField, $position);
+                $entities[] = $entity;
             }
         }
 
-        $this->entityManager->flush();
+        $currentPositions = array_map(
+            static function (object $entity) use ($accessor, $sortField): ?int {
+                $position = $accessor->getValue($entity, $sortField);
+
+                // Integer positions are expected: a decimal one is truncated and may then be shifted.
+                return $position === null ? null : (int)$position;
+            },
+            $entities
+        );
+
+        foreach ($this->distributePositions($currentPositions, $ids, $sortField) as $index => $position) {
+            $accessor->setValue($entities[$index], $sortField, $position);
+        }
+    }
+
+    /**
+     * Whether a row that is not displayed, i.e. not in $ids, holds this position.
+     *
+     * @param array<int, int|string> $ids
+     */
+    protected function isPositionHeldByHiddenRow(array $ids, string $sortField, int $position): bool
+    {
+        $field = 'root.' . $sortField;
+
+        $count = $this->createHiddenRowsQueryBuilder($ids)
+            ->select('COUNT(root.id)')
+            ->andWhere($field . ' = :position')
+            ->setParameter('position', $position)
+            ->getQuery()
+            ->getSingleScalarResult();
+
+        return (int)$count > 0;
+    }
+
+    /**
+     * The position following those of the rows that are not displayed, i.e. not in $ids; 0 when none has one.
+     *
+     * @param array<int, int|string> $ids
+     */
+    protected function getPositionAfterHiddenRows(array $ids, string $sortField): int
+    {
+        $maxPosition = $this->createHiddenRowsQueryBuilder($ids)
+            ->select('MAX(root.' . $sortField . ')')
+            ->getQuery()
+            ->getSingleScalarResult();
+
+        return $maxPosition === null ? 0 : (int)$maxPosition + 1;
+    }
+
+    /**
+     * Pushes down by one the rows that are not displayed, i.e. not in $ids, from this position on.
+     *
+     * @param array<int, int|string> $ids
+     */
+    protected function shiftHiddenPositionsFrom(array $ids, string $sortField, int $position): void
+    {
+        $field = 'root.' . $sortField;
+
+        $this->createHiddenRowsQueryBuilder($ids)
+            ->update()
+            ->set($field, $field . ' + 1')
+            ->andWhere($field . ' >= :position')
+            ->setParameter('position', $position)
+            ->getQuery()
+            ->execute();
+    }
+
+    /** @param array<int, int|string> $ids */
+    private function createHiddenRowsQueryBuilder(array $ids): QueryBuilder
+    {
+        /** @var EntityRepository $repository */
+        $repository = $this->getRepository();
+
+        return $repository->createQueryBuilder('root')
+            ->where('root.id NOT IN (:ids)')
+            ->setParameter('ids', $ids);
+    }
+
+    /**
+     * Sorted, strictly increasing positions taken from the current ones. Empty positions come last, as in
+     * the list: after the hidden rows when no displayed row has a position. Duplicates and empty positions
+     * take the next value; if a hidden row holds that value, the hidden rows from there on are pushed down
+     * by one, along with the current positions not used yet.
+     *
+     * @param array<int, int|null> $currentPositions
+     * @param array<int, int|string> $ids
+     *
+     * @return int[]
+     */
+    private function distributePositions(array $currentPositions, array $ids, string $sortField): array
+    {
+        $knownPositions = array_values(array_filter(
+            $currentPositions,
+            static fn (?int $position): bool => $position !== null
+        ));
+        sort($knownPositions);
+
+        $positions = [];
+        $previousPosition = null;
+        foreach (array_keys($currentPositions) as $index) {
+            $position = $knownPositions[$index] ?? null;
+            if ($position === null && $previousPosition === null) {
+                $position = $this->getPositionAfterHiddenRows($ids, $sortField);
+            } elseif ($position === null || ($previousPosition !== null && $position <= $previousPosition)) {
+                $position = $previousPosition + 1;
+                if ($this->isPositionHeldByHiddenRow($ids, $sortField, $position)) {
+                    $this->shiftHiddenPositionsFrom($ids, $sortField, $position);
+                    $knownPositions = self::shiftPositionsFrom($knownPositions, $index + 1, $position);
+                }
+            }
+            $positions[] = $position;
+            $previousPosition = $position;
+        }
+
+        return $positions;
+    }
+
+    /**
+     * @param int[] $positions
+     *
+     * @return int[]
+     */
+    private static function shiftPositionsFrom(array $positions, int $fromIndex, int $fromPosition): array
+    {
+        foreach ($positions as $index => $position) {
+            if ($index >= $fromIndex && $position >= $fromPosition) {
+                $positions[$index] = $position + 1;
+            }
+        }
+
+        return $positions;
     }
 }

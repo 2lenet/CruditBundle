@@ -19,6 +19,8 @@ parameters:
         - '../tests/phpunit/Unit/Controller/SortTest.php'
         - '../tests/phpunit/Unit/Controller/AutocompleteTest.php'
         - '../tests/phpunit/Unit/Controller/WorkflowTransitionTest.php'
+        - '../tests/phpunit/Unit/Controller/SortTest.php'
+        - '../tests/phpunit/Unit/Controller/ResourceAccessTest.php'
     ignoreErrors:
         -
             identifier: missingType.iterableValue
