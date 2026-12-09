@@ -9,7 +9,7 @@ use Twig\Attribute\AsTwigFunction;
 /**
  * Form themes of the forms shown by Crudit: the theme of Crudit, then the global themes of the project
  * (twig.form_themes) that are not a layout of Symfony (form_div, form_table, Bootstrap, Foundation, Tailwind), so that the widgets of the third-party
- * bundles (FOSCKEditor, Vich…) and the blocks of the project keep working. A layout would override the blocks of
+ * bundles (Vich…) and the blocks of the project keep working. A layout would override the blocks of
  * CruditUiBundle: it is left out.
  */
 class FormThemesExtension

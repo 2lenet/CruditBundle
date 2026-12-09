@@ -2030,6 +2030,79 @@ assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= w
 await page.close();
 ok('export: dialog, formats by keyboard, busy, cookie, error, phone');
 
+// ---------- Rich text (lot 3.2.e): the editor of CruditUiBundle around the textarea of the field. The form sees it as a field: the
+// bar says the unsaved changes, a reset puts the value back, the controller is downloaded by the page that uses it, and the
+// page has no editor without JavaScript's toolbar.
+for (const [width, rtl] of [[1280, false], [1280, true], [360, false]]) {
+    const downloads = [];
+    page = await open(width, '/client/new', {rtl});
+    assert.equal(await page.evaluate(() => document.querySelector('.crudit-ui-rich-text') === null), true, 'the creation form has no rich text');
+    page = await open(width, '/client/', {rtl});
+    // The controller is a lazy chunk: its file is rich_text_controller.js with the importmap, a numbered and hashed chunk
+    // with Webpack in production. What tells it is what the script holds (a class of the editor that no other file has).
+    page.on('response', async (response) => {
+        try {
+            if (response.request().resourceType() === 'script' && (await response.text()).includes('crudit-ui-rich-text__menu')) {
+                downloads.push(response.url());
+            }
+        } catch {
+            // A response without a body (redirect, cache)
+        }
+    });
+    await page.goto(new URL('/client/edit/1', base).href, {waitUntil: 'networkidle0'});
+    if (rtl) {
+        await page.evaluate(() => { document.documentElement.dir = 'rtl'; document.documentElement.lang = 'ar'; });
+    }
+    await page.waitForSelector('#client_presentation_editor:not([hidden])', {timeout: 8000});
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    assert.equal(downloads.length, 1, `the page with an editor downloads its controller (${width})`);
+    assert.deepEqual(await page.evaluate(() => {
+        const field = document.getElementById('client_presentation');
+        const area = document.getElementById('client_presentation_editor');
+        return [field.hidden, area.hidden, area.getAttribute('aria-labelledby') === document.querySelector('label[for="client_presentation"]').id, field.closest('form') === area.closest('form')];
+    }), [true, false, true, true], 'the textarea is the field of the form, the area is named by its label');
+    const bar = 'main .crudit-ui-form-actions';
+    assert.equal(await page.$eval(`${bar} .crudit-ui-form-actions__text`, (e) => e.textContent.trim()), 'No changes', 'the editor loaded is not a change');
+    await page.click('label[for="client_presentation"]');
+    assert.equal(await page.evaluate(() => document.activeElement.id), 'client_presentation_editor', 'the label focuses the editor');
+    await page.keyboard.type('Hello');
+    await page.waitForFunction((selector) => document.querySelector(selector).dataset.dirty === 'true', {timeout: 3000}, bar);
+    assert.equal(await page.$eval(`${bar} .crudit-ui-form-actions__text`, (e) => e.textContent.trim()), 'Unsaved changes', 'what is typed in the editor is an unsaved change');
+    assert.equal(await page.$eval('#client_presentation', (e) => e.value), '<p>Hello</p>', 'the textarea has the HTML');
+    await page.keyboard.press('Shift+Home');
+    await page.keyboard.press('Control+b');
+    assert.equal(await page.$eval('#client_presentation', (e) => e.value), '<p><strong>Hello</strong></p>', 'bold');
+    assert.equal(await page.evaluate(() => getComputedStyle(document.querySelector('#client_presentation_editor strong, #client_presentation_editor b')).fontWeight >= 600), true, 'bold is bold');
+    // The size: the area shows the size that is sent (em, not the keyword of the browser), the menu keeps its state, also
+    // after an undo and a redo
+    const size = () => page.evaluate(() => {
+        const pressed = document.querySelector('#client_presentation_size .crudit-ui-rich-text__menu-item[aria-pressed="true"]');
+        const span = document.querySelector('#client_presentation_editor [style*="font-size"]');
+        return [pressed?.dataset.value ?? null, span?.style.fontSize ?? null, document.getElementById('client_presentation').value.includes('font-size:1.25em')];
+    });
+    await page.click('[aria-controls="client_presentation_size"]');
+    await page.click('#client_presentation_size [data-value="large"]');
+    assert.deepEqual(await size(), ['large', '1.25em', true], 'a size chosen: the menu shows it, the area is in em as the value is');
+    await page.keyboard.press('Control+z');
+    await page.keyboard.press('Control+Shift+z');
+    assert.deepEqual(await size(), ['large', '1.25em', true], 'the size after an undo and a redo');
+    // A reset of the form puts the value back, in the area too
+    await page.evaluate(() => document.getElementById('client_presentation').form.reset());
+    await page.waitForFunction(() => document.getElementById('client_presentation').value === '' && document.getElementById('client_presentation_editor').textContent === '', {timeout: 3000});
+    // The toolbar in the direction of the page: the arrows
+    await page.keyboard.press('Alt+F10').catch(() => {});
+    await page.evaluate(() => document.getElementById('client_presentation_editor').focus());
+    await page.keyboard.press('Alt+F10');
+    const tool = () => page.evaluate(() => document.activeElement.dataset.tool);
+    assert.equal(await tool(), 'undo', 'Alt+F10 goes to the first tool');
+    await page.keyboard.press(rtl ? 'ArrowLeft' : 'ArrowRight');
+    assert.equal(await tool(), 'redo', `the arrow of the reading direction goes to the next tool${rtl ? ' (RTL)' : ''}`);
+    await shot(page, `rich-text-${width}${rtl ? '-rtl' : ''}`);
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), true, `the page with an editor scrolls sideways at ${width}`);
+    await axeOn(page, 'main', `form with a rich text at ${width}${rtl ? ', RTL' : ''}`);
+}
+ok('rich text: connected, named, followed by the form (bar, reset), keyboard, RTL, phone');
+
 // ---------- Turbo cache hook / reduced motion: no errors
 console.log(errors.length ? 'ERRORS:\n' + errors.join('\n') : 'no console errors');
 console.log(`${passed} checks passed`);

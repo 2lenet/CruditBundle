@@ -240,6 +240,23 @@
     }, with_context: false) -}}
 {%- endblock crudit_cron_expression_widget -%}
 
+{#
+ # A rich text (RichTextType): the widget of CruditUiBundle around the textarea (the field of the form, which keeps the
+ # label, the help and the error of the row). The toolbar is named by the label of the field.
+ #}
+{%- block crudit_rich_text_widget -%}
+    {%- set crudit_label = block('form_label_content')|striptags|trim -%}
+    {{- include('@LleCruditUi/form/_rich_text.html.twig', {
+        id: id,
+        label: crudit_label is not empty ? crudit_label : name|humanize,
+        input: block('textarea_widget'),
+        tools: crudit_rich_text_tools,
+        colors: crudit_rich_text_colors,
+        backgrounds: crudit_rich_text_backgrounds,
+        invalid: errors|length > 0,
+    }, with_context: false) -}}
+{%- endblock crudit_rich_text_widget -%}
+
 {% block crudit_telephone_widget %}
     {% include '@LleCrudit/form/_telephone_widget.html.twig' %}
 {% endblock %}

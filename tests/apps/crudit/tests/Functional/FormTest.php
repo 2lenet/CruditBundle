@@ -259,10 +259,9 @@ class FormTest extends AppTestCase
     {
         $form = $this->editForm();
 
-        // the global themes of the project (FOSCKEditorBundle, VichUploaderBundle) kept before the one of Crudit: the editor, not a bare textarea; the file of Vich rendered by Crudit
-        $editor = $form->filter('textarea#client_presentation');
+        // the global themes of the project (VichUploaderBundle) kept before the one of Crudit: the file of Vich rendered by Crudit; the rich text is the widget of Crudit (RichTextType), the textarea is its field
+        $editor = $form->filter('.crudit-ui-rich-text > textarea#client_presentation');
         self::assertCount(1, $editor);
-        self::assertStringContainsString('CKEDITOR.replace("client_presentation"', implode("\n", $form->filter('script')->each(fn (Crawler $script) => $script->text())));
         self::assertCount(1, $form->filter('.crudit-ui-file input[type="file"]#client_attachmentFile_file'), 'the file of Vich: the theme of Crudit comes last');
         // Still no Bootstrap (the global theme of the application)
         self::assertCount(0, $form->filter('.form-control, .form-select, .mb-3'));
