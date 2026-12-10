@@ -2,6 +2,10 @@
 
 namespace phpunit\Unit\Brick;
 
+use Doctrine\ORM\EntityManagerInterface;
+use Doctrine\ORM\EntityRepository;
+use Doctrine\ORM\Mapping\ClassMetadata;
+use Gedmo\Loggable\Entity\LogEntry;
 use Lle\CruditBundle\Brick\HistoryBrick\HistoryConfig;
 use Lle\CruditBundle\Brick\HistoryBrick\HistoryFactory;
 use Lle\CruditBundle\Brick\ListBrick\ListConfig;
@@ -11,8 +15,8 @@ use Lle\CruditBundle\Brick\ShowBrick\ShowConfig;
 use Lle\CruditBundle\Brick\ShowBrick\ShowFactory;
 use Lle\CruditBundle\Contracts\CrudConfigInterface;
 use Lle\CruditBundle\Contracts\DatasourceInterface;
-use Lle\CruditBundle\Datasource\DatasourceParams;
 use Lle\CruditBundle\Contracts\GroupedTotalsInterface;
+use Lle\CruditBundle\Datasource\DatasourceParams;
 use Lle\CruditBundle\Dto\Field\Field;
 use Lle\CruditBundle\Dto\FieldView;
 use Lle\CruditBundle\Dto\ResourceView;
@@ -20,10 +24,6 @@ use Lle\CruditBundle\Provider\ConfigProvider;
 use Lle\CruditBundle\Registry\FieldRegistry;
 use Lle\CruditBundle\Resolver\FieldResolver;
 use Lle\CruditBundle\Resolver\ResourceResolver;
-use Doctrine\ORM\EntityManagerInterface;
-use Doctrine\ORM\EntityRepository;
-use Gedmo\Loggable\Entity\LogEntry;
-use Doctrine\ORM\Mapping\ClassMetadata;
 use PHPUnit\Framework\TestCase;
 use Symfony\Bundle\SecurityBundle\Security;
 use Symfony\Component\Form\FormFactoryInterface;

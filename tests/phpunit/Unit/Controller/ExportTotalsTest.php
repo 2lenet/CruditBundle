@@ -77,12 +77,15 @@ class ExportTotalsTest extends TestCase
 
         $security = $this->createStub(Security::class);
         $security->method('isGranted')->willReturn(false);
-        $controller->export(
-            new Request(),
-            $this->createStub(FilterState::class),
-            $exporter,
-            new ResourceResolver($this->createStub(FieldResolver::class), $security),
-        );
-        @unlink($file);
+        try {
+            $controller->export(
+                new Request(),
+                $this->createStub(FilterState::class),
+                $exporter,
+                new ResourceResolver($this->createStub(FieldResolver::class), $security),
+            );
+        } finally {
+            @unlink($file);
+        }
     }
 }

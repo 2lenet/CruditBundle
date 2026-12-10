@@ -153,6 +153,8 @@ Your users may notice these changes, but your code does not have to change.
   and of the export (`getTotalFields()`, `getSublistTotalFields()`), the subtotals and the rupture sorts ignore a field the
   user may not see. A user without the role of a total field no longer sees that total: if you relied on it, give them the role.
   When the level 1 rupture field is hidden, the level 2 groups are not displayed either (the list is not sorted on them).
+  This also applies to a crud that declares a level 2 rupture without any level 1, even without role: its group headers,
+  displayed on a list that was not sorted on them, are no longer shown. Declare a level 1 rupture to get them back.
 - A field refused in one view is refused everywhere: the history of an entity and the footer of the show brick consider
   the fields of every view of the crud (INDEX, SHOW, EDIT, NEW, DELETE, EXPORT and `ADDITIONAL_FIELDS_KEYS`).
   A field with a role in the SHOW only is therefore also hidden from the history.

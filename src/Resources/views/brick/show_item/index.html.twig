@@ -81,7 +81,7 @@
             <small>{{ 'crudit.field.createdAt'|trans({}, 'LleCruditBundle') }} {{ view.data.createdAt|date('d/m/Y H:i:s') }}</small>{% endif %}
             {% if view.data.createdBy is defined %}
                 <small>{{ 'crudit.field.createdBy'|trans({}, 'LleCruditBundle') }} {{ view.data.createdBy }}</small>{% endif %}
-            {% if view.data.updatedAt is defined %}-
+            {% if view.data.updatedAt is defined %}{% if view.data.createdAt is defined or view.data.createdBy is defined %}-{% endif %}
                 <small>{{ 'crudit.field.updatedAt'|trans({}, 'LleCruditBundle') }} {{ view.data.updatedAt|date('d/m/Y H:i:s') }}</small>{% endif %}
             {% if view.data.updatedBy is defined %}
                 <small>{{ 'crudit.field.updatedBy'|trans({}, 'LleCruditBundle') }} {{ view.data.updatedBy }}</small>{% endif %}
