@@ -78,6 +78,7 @@ class ExportHardeningTest extends TestCase
         $lines = file($path, FILE_IGNORE_NEW_LINES);
         unlink($path);
 
+        self::assertIsArray($lines);
         self::assertSame("\"'\t-12\"", $lines[0]);
     }
 
