@@ -29,6 +29,16 @@ class ExcelExporter extends AbstractExporter
     ) {
     }
 
+    protected function getMaxRowsOfFormat(): int
+    {
+        return self::XLS_MAX_ROWS;
+    }
+
+    protected function getMaxColumnsOfFormat(): int
+    {
+        return self::XLS_MAX_COLUMNS;
+    }
+
     public function getSupportedFormat(): string
     {
         return Exporter::EXCEL;
@@ -57,17 +67,17 @@ class ExcelExporter extends AbstractExporter
 
         /** @var ResourceView $resource */
         foreach ($resources as $resource) {
-            if (++$rowCount + ($params->getIncludeHeaders() ? 1 : 0) > self::XLS_MAX_ROWS) {
+            if (++$rowCount + ($params->getIncludeHeaders() ? 1 : 0) > $this->getMaxRowsOfFormat()) {
                 throw new ExportLimitException(sprintf(
                     'The Excel format (.xls) is limited to %d rows, headers included.',
-                    self::XLS_MAX_ROWS
+                    $this->getMaxRowsOfFormat()
                 ));
             }
 
-            if ($rowCount === 1 && count($resource->getFields()) > self::XLS_MAX_COLUMNS) {
+            if ($rowCount === 1 && count($resource->getFields()) > $this->getMaxColumnsOfFormat()) {
                 throw new ExportLimitException(sprintf(
                     'The Excel format (.xls) is limited to %d columns.',
-                    self::XLS_MAX_COLUMNS
+                    $this->getMaxColumnsOfFormat()
                 ));
             }
 

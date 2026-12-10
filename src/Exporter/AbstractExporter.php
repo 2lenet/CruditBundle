@@ -14,7 +14,7 @@ abstract class AbstractExporter implements ExporterInterface
     /**
      * Neutralizes a text that a spreadsheet would run as a formula (CSV injection): a text starting with
      * =, @, a tab or a carriage return is prefixed with an apostrophe, and so is a text starting with + or -
-     * unless it is a number (-12.5, -12,50, +1 234,5 €, +33 6 12 34 56 78).
+     * unless it is a number (-12.5, -12,50, -1.0E-5, +1 234,5 €, +33 6 12 34 56 78).
      */
     protected function neutralizeFormula(string $value): string
     {
@@ -22,7 +22,8 @@ abstract class AbstractExporter implements ExporterInterface
             return $value;
         }
 
-        if ($value[0] !== '=' && $this->isNumber($value)) {
+        // = @ tab and CR are always prefixed; + and - only when what follows is not a number
+        if (($value[0] === '+' || $value[0] === '-') && $this->isNumber($value)) {
             return $value;
         }
 
@@ -31,9 +32,9 @@ abstract class AbstractExporter implements ExporterInterface
 
     private function isNumber(string $value): bool
     {
-        $compact = preg_replace('/[\s\x{00A0}\x{202F}]+/u', '', $value);
+        $compact = (string)preg_replace('/[\s\x{00A0}\x{202F}]+/u', '', $value);
 
-        return $value[0] !== '@' && preg_match('/^[+-]\d+(?:[.,\']\d+)*(?:[€$£%])?$/u', (string)$compact) === 1;
+        return preg_match('/^[+-]\d+(?:[.,\']\d+)*(?:[eE][+-]?\d+)?[€$£%]?$/u', $compact) === 1;
     }
 
     protected function createTempPath(string $prefix): string

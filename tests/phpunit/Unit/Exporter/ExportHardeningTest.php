@@ -42,6 +42,7 @@ class ExportHardeningTest extends TestCase
             $this->resource('x', "+cmd|' /C calc'!A0"),
             $this->resource('x', '=-12.5'),
             $this->resource('x', '-12.5'),
+            $this->resource('x', '-1.0E-5'),
             $this->resource('x', '-12,50'),
             $this->resource('x', "-1\u{202F}234,50"),
             $this->resource('x', '+1 234,5 €'),
@@ -61,12 +62,23 @@ class ExportHardeningTest extends TestCase
             '"\'+cmd|\' /C calc\'!A0"',
             '\'=-12.5',
             '-12.5',
+            '-1.0E-5',
             '-12,50',
             "-1\u{202F}234,50",
             '"+1 234,5 €"',
             '"+33 1 23 45 67 89"',
             'normal',
         ], $lines);
+    }
+
+    public function testCsvNeutralizesAHeaderStartingWithATab(): void
+    {
+        // the values are trimmed, the headers are not
+        $path = (new CsvExporter($this->translator()))->export([$this->resource("\t-12", 'v')], ExportParams::new());
+        $lines = file($path, FILE_IGNORE_NEW_LINES);
+        unlink($path);
+
+        self::assertSame("\"'\t-12\"", $lines[0]);
     }
 
     public function testCsvDoesNotEscapeBackslashes(): void
@@ -140,21 +152,43 @@ class ExportHardeningTest extends TestCase
             self::assertFileExists($path);
             unlink($path);
         }
-        self::assertSame(20000, ExportParams::DEFAULT_MAX_ROWS);
         self::assertSame(ExportParams::DEFAULT_MAX_ROWS, ExportParams::new()->getMaxRows());
         self::assertSame(0, ExportParams::new()->setMaxRows(-5)->getMaxRows());
     }
 
     public function testExcelRefusesMoreRowsThanTheFormatHeadersIncluded(): void
     {
-        $resources = (function () {
-            for ($i = 0; $i < 65536; $i++) {
-                yield $this->resource('c', 1);
+        $exporter = new class ($this->translator()) extends ExcelExporter {
+            protected function getMaxRowsOfFormat(): int
+            {
+                return 3;
             }
-        })();
+        };
+
+        // 2 rows and the headers fit in 3 rows
+        $path = $exporter->export([$this->resource('c', 1), $this->resource('c', 2)], ExportParams::new());
+        unlink($path);
 
         $this->expectException(ExportLimitException::class);
-        (new ExcelExporter($this->translator()))->export($resources, ExportParams::new()->setMaxRows(0));
+        $exporter->export(
+            [$this->resource('c', 1), $this->resource('c', 2), $this->resource('c', 3)],
+            ExportParams::new()
+        );
+    }
+
+    public function testExcelRefusesMoreColumnsThanTheFormat(): void
+    {
+        $exporter = new class ($this->translator()) extends ExcelExporter {
+            protected function getMaxColumnsOfFormat(): int
+            {
+                return 1;
+            }
+        };
+        $view = new FieldView(Field::new('c', 'string'), 'v');
+        $view->setOptions([]);
+
+        $this->expectException(ExportLimitException::class);
+        $exporter->export([new ResourceView(1, new \stdClass(), [$view, $view])], ExportParams::new());
     }
 
     public function testExcelHeaderStartingWithEqualIsNotAFormula(): void

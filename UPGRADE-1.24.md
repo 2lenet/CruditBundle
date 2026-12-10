@@ -136,6 +136,25 @@ This is a configuration of the server, not of the project: there is nothing to g
 
 See [the navigation session](doc/config.md).
 
+### 8. Raise the export limit if a crud exports more than 20 000 rows
+
+An export is now limited to 20 000 rows, for every format and every exporter (custom ones included). Above it, nothing is
+exported: the user goes back to the list with an error message asking to refine the filters. An application that exports
+more rows today sees these exports refused after the update, until the limit is raised in the `getExportParams()` of the crud
+(`0` for no limit):
+
+```php
+public function getExportParams(string $format): ExportParams
+{
+    return parent::getExportParams($format)->setMaxRows(50000);
+}
+```
+
+The `.xls` format is also limited to 65 536 rows (headers included) and 256 columns by the format itself, with the same message.
+Check the size of your exports before raising the limit: Excel and PDF exports are built in memory.
+
+See [the exports](doc/export.md).
+
 ## Behavior changes without action
 
 Your users may notice these changes, but your code does not have to change.
@@ -164,13 +183,9 @@ Your users may notice these changes, but your code does not have to change.
   same name with a role the user does not have, each one independently. Without such a field, nothing changes.
 
 **Exports**
-- An export is limited to 20 000 rows (`ExportParams::setMaxRows()`, `0` for no limit), for every format and every exporter, custom
-  ones included: above it, nothing is loaded, and the user goes back to the list with an error message instead of waiting for a file
-  that may exhaust the memory. Raise or remove the limit in `getExportParams()` if you export more. The `.xls` format is also
-  limited to 65 536 rows (headers included) and 256 columns, with the same message.
 - In the CSV export, a text starting with `=`, `@`, a tab or a carriage return, and a text starting with `+` or `-` that is not a number,
   is prefixed with an apostrophe, so that a spreadsheet does not run it as a formula. Numbers are left as is, whatever the decimal
-  separator (`-12.5`, `-12,50`, `+1 234,5 €`), and so are phone numbers made of digits and spaces: Excel may still show
+  separator (`-12.5`, `-12,50`, `-1.0E-5`, `+1 234,5 €`), and so are phone numbers made of digits and spaces: Excel may still show
   `+33612345678` without its `+`, as before.
 - The CSV changes its escape character: `fputcsv` is now called with an empty one, as the CSV standard has none (and the default
   is deprecated since PHP 8.4). A `\` followed by a quote is no longer read as an escaped quote: if you read these files with
