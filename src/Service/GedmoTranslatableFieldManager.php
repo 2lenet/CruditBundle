@@ -18,8 +18,8 @@ class GedmoTranslatableFieldManager implements ResetInterface
     public const GEDMO_PERSONAL_TRANSLATIONS_GET = 'getTranslations';
     public const GEDMO_PERSONAL_TRANSLATIONS_SET = 'addTranslation';
 
-    private bool $listenerLocaleChanged = false;
-    private string $listenerLocale = '';
+    /** Locale of the listener before persistTranslations() changed it, null when it did not. */
+    private ?string $listenerLocale = null;
 
     public function __construct(
         protected EntityManagerInterface $em,
@@ -32,12 +32,11 @@ class GedmoTranslatableFieldManager implements ResetInterface
      */
     public function reset(): void
     {
-        if ($this->listenerLocaleChanged) {
+        if ($this->listenerLocale !== null) {
             $this->translatableListener?->setTranslatableLocale($this->listenerLocale);
         }
 
-        $this->listenerLocaleChanged = false;
-        $this->listenerLocale = '';
+        $this->listenerLocale = null;
     }
 
     public function getTranslationRepository(object $entity): EntityRepository
@@ -163,10 +162,7 @@ class GedmoTranslatableFieldManager implements ResetInterface
         // entity in the default locale during flush. Without this, Gedmo reads entity field
         // and overwrites the current request locale's translation with the default locale value.
         if ($this->translatableListener) {
-            if (!$this->listenerLocaleChanged) {
-                $this->listenerLocale = $this->translatableListener->getListenerLocale();
-                $this->listenerLocaleChanged = true;
-            }
+            $this->listenerLocale ??= $this->translatableListener->getListenerLocale();
             $this->translatableListener->setTranslatableLocale($defaultLocale);
         }
     }
