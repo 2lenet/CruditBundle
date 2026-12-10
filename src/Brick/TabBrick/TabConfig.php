@@ -6,6 +6,7 @@ namespace Lle\CruditBundle\Brick\TabBrick;
 
 use Lle\CruditBundle\Brick\AbstractBrickConfig;
 use Lle\CruditBundle\Brick\FormBrick\FormConfig;
+use Lle\CruditBundle\Brick\SublistBrick\SublistConfig;
 use Lle\CruditBundle\Contracts\BrickConfigInterface;
 
 /**
@@ -58,20 +59,27 @@ class TabConfig extends AbstractBrickConfig
         ?string $id = null,
         ?callable $count = null,
     ): self {
-        return $this->addTab(
-            Tab::new($label, $bricksConfig)
-                ->setRole($role)
-                ->setDisplayIf($displayIf)
-                ->setDisplayIfByRequest($displayIfByRequest)
-                ->setId($id)
-                ->setCount($count)
-        );
+        $tab = Tab::new($label, $bricksConfig)
+            ->setRole($role)
+            ->setDisplayIf($displayIf)
+            ->setDisplayIfByRequest($displayIfByRequest)
+            ->setId($id);
+        // no count given: the counter of its first sublist (a Tab with setCount(null) for none)
+        if (null !== $count) {
+            $tab->setCount($count);
+        }
+
+        return $this->addTab($tab);
     }
 
     /**
      * Adds the tab with its id: the one given (refused if already taken), else the one of its label (`_2` after an id
-     * already taken). Its forms, and the forms under its bricks, know their tab (back to it once saved, in the action
-     * of the form): a brick added to the Tab after this call does not.
+     * already taken). Its forms and sublists, and those under its bricks, know their tab (back to it once saved, in the
+     * action of the form, in the links of the sublist): a brick added to the Tab after this call does not. Those of a
+     * TabConfig in the tab take the id of this one (the address has one ?tab=, read by both levels of tabs) and keep the
+     * label of their own tab. A form of a sublist (FormConfig::setSublist(<property>)) of the tab goes
+     * under the first sublist of the tab on that property (lot 3.3.c): bricks of the tab itself, as TabFactory renders
+     * them.
      *
      * @throws \InvalidArgumentException if the id given is already taken
      */
@@ -84,10 +92,32 @@ class TabConfig extends AbstractBrickConfig
             throw new \InvalidArgumentException(\sprintf('The id "%s" of the tab "%s" is already the one of another tab: give it another one.', $id, $tab->getLabel()));
         }
         $tab->setId($id);
+        $sublists = [];
+        $forms = [];
         foreach ($tab->getBricks() as $brick) {
+            if ($brick instanceof FormConfig) {
+                $forms[] = $brick;
+            } elseif ($brick instanceof SublistConfig) {
+                $sublists[] = $brick;
+            }
             foreach ([$brick, ...$brick->getChildren()] as $config) {
                 if ($config instanceof FormConfig) {
                     $config->setTab($id);
+                } elseif ($config instanceof SublistConfig) {
+                    // a sublist of a nested TabConfig keeps the label of its own tab (its title), set by its addTab()
+                    $config->setTab($id, $config->getTabLabel() ?? $tab->getLabel());
+                }
+            }
+        }
+        foreach ($forms as $form) {
+            if (!$form->isSublist() || null === $form->getAssocProperty()) {
+                continue;
+            }
+            foreach ($sublists as $sublist) {
+                if (null === $sublist->getAddForm() && $sublist->getFieldname() === $form->getAssocProperty()) {
+                    $sublist->setAddForm($form);
+                    $form->setUnderSublist(true);
+                    break;
                 }
             }
         }

@@ -33,6 +33,10 @@ open another one).
 A counter after the label ("Parts 3"), computed on the record: give a `Tab` as the value, with `setCount()`. Its
 label (not the key of the array) gives its id and its roles.
 
+**Without `setCount()`, a tab that has a sublist counts its elements**: the counter is the number of elements of its
+first **granted** sublist, all pages (the count its pager already makes, no other query). `setCount(null)` removes it
+(on a `Tab`; the argument `count` of `add()` / `adds()` left null keeps the counter of the sublist).
+
 The counter is computed at each display of the record, for each tab shown: count without loading a collection. Map
 the association with `fetch: 'EXTRA_LAZY'` (`->count()` is then a `COUNT` query), or count in a repository.
 
@@ -152,14 +156,14 @@ $tabConf->adds('tab.subResource', [
     FormConfig::new()
         ->setForm(SubResourceSublistType::class)
         ->setSublist('subResourceField')
-        ->setDatasource($this->subResourceCrudConfig->getDatasource())
-        ->setSuccessRedirectPath($this->getPath(CrudConfigInterface::SHOW)),
+        ->setDatasource($this->subResourceCrudConfig->getDatasource()),
 ], 'ROLE_RESOURCE_TAB_SUBRESOURCE', fn(Resource $resource) => $resource->isActive(), fn(Request $request) => $request->query->has('actif'));
 ```
 
 ## Sublists
 
-See [Sublists](sublist.md)
+A form of a sublist (`FormConfig::setSublist(<fieldname>)`) goes under the sublist of the same tab on that property,
+behind its button "Add", and comes back open once an element is added. See [Sublists](sublist.md).
 
 ## Tags
 

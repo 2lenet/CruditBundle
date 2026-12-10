@@ -9,6 +9,7 @@ use Lle\CruditBundle\Brick\BrickResponse\FlashBrickResponse;
 use Lle\CruditBundle\Brick\BrickResponse\RedirectBrickResponse;
 use Lle\CruditBundle\Brick\BrickResponse\StatusBrickResponse;
 use Lle\CruditBundle\Brick\BrickResponseCollector;
+use Lle\CruditBundle\Builder\ListLinkQuery;
 use Lle\CruditBundle\Contracts\BrickConfigInterface;
 use Lle\CruditBundle\Contracts\CrudConfigInterface;
 use Lle\CruditBundle\Dto\BrickView;
@@ -150,7 +151,9 @@ class FormFactory extends AbstractBasicBrickFactory
     {
         $tab = $brickConfig->getTab();
         $id = $this->getRequest()->attributes->get('id');
-        if (null === $tab || !$id || $brickConfig->isSublist()) {
+        // a form under a sublist cancels to its tab too (the sublist closes it without going there, with JavaScript);
+        // another form of a sublist (1.x: not linked to a sublist of its tab) has no cancel
+        if (null === $tab || !$id || ($brickConfig->isSublist() && !$brickConfig->isUnderSublist())) {
             return null;
         }
 
@@ -185,13 +188,13 @@ class FormFactory extends AbstractBasicBrickFactory
 
     /**
      * The creation form of the CRUD with the query of the request (a creation under a sublist, a prefilled filter…),
-     * without the tab of the record: the creation page has none. Null: the CRUD has no creation page.
+     * without the tab of the record nor the marker of an element added under a sublist: the creation page has none. Null: the CRUD has no creation page.
      */
     private function generateNewPath(FormConfig $brickConfig): ?string
     {
         $path = $brickConfig->getCrudConfig()->getPath(CrudConfigInterface::NEW);
         $query = $this->getRequest()->query->all();
-        unset($query['tab']);
+        unset($query['tab'], $query[ListLinkQuery::ADDED_PARAM]);
         try {
             return $this->urlGenerator->generate($path->getRoute(), [...$query, ...$path->getParams()]);
         } catch (RouteNotFoundException) {
@@ -305,12 +308,19 @@ class FormFactory extends AbstractBasicBrickFactory
         }
         $request = $this->getRequest();
 
-        return $request->getBaseUrl() . $request->getPathInfo() . '?' . http_build_query([...$request->query->all(), 'tab' => $tab]);
+        // without the marker of an element just added under a sublist: it would open its form again after this one
+        return $request->getBaseUrl() . $request->getPathInfo() . '?' . http_build_query(ListLinkQuery::of($request, $tab));
     }
 
     private function getRedirectPath(FormConfig $brickConfig, mixed $resource): string
     {
-        foreach ([$brickConfig->getSuccessRedirectPath(), $brickConfig->getCrudConfig()->getAfterEditPath()] as $path) {
+        // a form under a sublist: back to the record by default, on its tab, its form open again
+        $paths = [$brickConfig->getSuccessRedirectPath()];
+        if ($brickConfig->isUnderSublist()) {
+            $paths[] = $brickConfig->getCrudConfig()->getPath(CrudConfigInterface::SHOW);
+        }
+        $paths[] = $brickConfig->getCrudConfig()->getAfterEditPath();
+        foreach ($paths as $path) {
             if (null !== $path) {
                 return $this->urlGenerator->generate(
                     $path->getRoute(),
@@ -338,6 +348,11 @@ class FormFactory extends AbstractBasicBrickFactory
         }
         if ($route !== $brickConfig->getCrudConfig()->getPath(CrudConfigInterface::SHOW)->getRoute()) {
             return $params;
+        }
+
+        // an element added under a sublist: its form open again for the next one (lot 3.3.c)
+        if ($brickConfig->isUnderSublist() && null !== $brickConfig->getAssocProperty()) {
+            return [...$params, 'tab' => $tab, ListLinkQuery::ADDED_PARAM => $brickConfig->getAssocProperty()];
         }
 
         return [...$params, 'tab' => $tab];

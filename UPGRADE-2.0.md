@@ -34,6 +34,7 @@ Bootstrap classes that Crudit 1.x used to provide: upgrade both, or load Bootstr
    - [Check your field templates: block `value`, no Bootstrap, `barCssClass` and `tableCssClass` removed](#7-template-overrides) *(lot 3.4.a)*
    - [The record: `number_cards_per_row` removed, `span` instead of the classes of Bootstrap (removed options seen only when the page is shown), the status and the dates in the header, `getShowAlert()`, `getShowNumberFieldGroupsOpened()` counts the groups only](#the-record-lot-33a) *(lot 3.3.a)*
    - [The tabs of a record: the component Tabs, the tab in the address (`?tab=`, no more `#id`), roles checked by the server, a counter, a form back to its tab](#the-tabs-of-a-record-lot-33b) *(lot 3.3.b)*
+   - [The sublist of a record: the table of the list, ids `sublist-`, the form of the tab under its button "Add" and open again after an add, `setAddPath()`, `setListLink()`, the tab counts its elements, the controller `sublist` to enable](#the-sublist-of-a-record-lot-33c) *(lot 3.3.c)*
    - [Edit in place: a button and a panel, the controller `inline-edit` to enable, `crudit-eip-*` renamed, `eipToUpdate()` no longer needed](#edit-in-place-lot-34b) *(lot 3.4.b)*
    - [The rich text editor: `RichTextType` replaces `CKEditorType`, FOSCKEditorBundle removed, the sanitizer is HtmlSanitizer, the controller `rich-text` to enable](#the-rich-text-editor-lot-32e) *(lot 3.2.e)*
    - [The Markdown editor: `MarkdownType` has a toolbar and a preview from the server, EasyMDE removed, the route and the controller `markdown-editor` to enable](#the-markdown-editor-lot-32e) *(lot 3.2.e)*
@@ -787,10 +788,9 @@ CruditUiBundle (a table from `md` up, cards below, the same data), fed by the Tw
   - the pager is shown below the table only, no more above (see [The pager](#the-pager-lot-31d)).
 - Icons of the actions: a Font Awesome name of 1.x that has an equivalent in the design system is converted
   (`trash-alt`, `pencil`…), an Iconify name (`mdi:pencil`) is used as it is.
-- **Not in this lot** (the old markup stays for now): the pager of the sublist (3.3.c). The filters are the bar and the panel of
-  lot 3.1.e (see [Filters](#filters-lot-31e)). The batch actions are
-  back with lot 3.1.c (see [Batch actions](#batch-actions-lot-31c)). The sublist (3.3.c) still uses
-  the old templates (`list_items/_actions.html.twig` and `list_items/actions/*`).
+- The filters are the bar and the panel of lot 3.1.e (see [Filters](#filters-lot-31e)). The batch actions are back
+  with lot 3.1.c (see [Batch actions](#batch-actions-lot-31c)). The sublist has the same table since lot 3.3.c (see
+  [The sublist of a record](#the-sublist-of-a-record-lot-33c)).
 
 **Values of the fields** *(lot 3.4.a)*: `field/<type>.html.twig` keep their paths and their variables (`value`,
 `view`, `options`, `resource`). The value is in a new block `value`, inside `<span class="crudit-value
@@ -1342,13 +1342,13 @@ previous, the numbers (`1 … 5 6 7 … 12`), next, last, and the rows per page.
 - **Enable the controller** `pager` in `@2lenet/crudit-ui-bundle` of your `assets/controllers.json`
   (`"pager": {"enabled": true, "fetch": "eager"}`); without it, changing the rows per page does nothing (the
   button "Apply" only shows when JavaScript is off).
-- **Removed** from the list: `list_items/_pager.html.twig` is not included any more (the file stays: the sublist still
-  uses it, until lot 3.3.c), the Bootstrap classes `pagination` and `page-item`, the `<select id="items-per-page">` and its
+- **Removed**: `list_items/_pager.html.twig` (deleted with lot 3.3.c, the sublist has the same pager), the
+  translations `crudit.pagination.*` (lot 3.3.c), the Bootstrap classes `pagination` and `page-item`, the `<select id="items-per-page">` and its
   inline `onchange`. A project that overrode `_pager.html.twig` for the list has to move its change: the pager is in the
   footer of the `Table`, in `list_items/index.html.twig`; there is no block of its own (a block named `footer` inside
   the block `footer` of a component is refused by Symfony UX TwigComponent 3.7).
 - **The selection of the table follows the pager** (lot 3.1.c) because the parameter ends with `_offset`.
-- **Not in this lot**: the sublist (3.3.c); it keeps its pager, with the old markup.
+- **The sublist** (lot 3.3.c) has the same pager, without the choice of the rows per page.
 
 ### The export *(lot 3.1.g)*
 
@@ -1494,8 +1494,9 @@ Bootstrap (`nav-tabs`, `data-bs-toggle="tab"`, `tab-content`, `tab-pane`), and t
   built, its form is not bound by a POST, its counter not computed. As before, a tab refused is not shown.
 - **New, a counter after the label** ("Parts 3"), computed on the record: `Tab::setCount(fn (Client $c) => …)` or the
   argument `count`. `getTabs()` accepts a `Tab` as a value for it (its label, not the key, gives its id and its roles).
-  The counter is computed at each display: count without loading a collection (see doc/tabs.md). The badge filled by a script of the sublist is gone
-  (the sublist fills the counter in lot 3.3.c).
+  The counter is computed at each display: count without loading a collection (see doc/tabs.md). The badge filled by a script of the sublist is gone:
+  since lot 3.3.c, a tab without `setCount()` counts the elements of its first sublist (see
+  [The sublist of a record](#the-sublist-of-a-record-lot-33c)).
 - **A form in a tab is sent to its tab** (`?tab=<id>` in its action, unless its type gives an `action`): with errors
   (422), it is shown again in its tab. **It comes back to its tab** once saved: when its redirect goes to the record (`getPath(SHOW)` in
   `setSuccessRedirectPath()`, or `getAfterEditPath()`), `?tab=<id>` is added, unless the path gives a `tab`. It came
@@ -1505,8 +1506,54 @@ Bootstrap (`nav-tabs`, `data-bs-toggle="tab"`, `tab-content`, `tab-pane`), and t
   longer computed from the label by `getId()`.
 - **`setDisplayIfByRequest()` on a tab is applied** (the fifth argument of `add()` / `adds()`): it was never read in
   1.x, the tab was always shown. Check the conditions you gave to a tab.
-- **Not changed**: `getTabs()` (`['tab.x' => brick | bricks]`), `TabConfig::add()` / `adds()` / `addTab()`, the role
-  generated (`ROLE_<CRUD>_TAB_<LABEL>`), `setDisplayIf()`.
+- **Not changed**: `getTabs()` (`['tab.x' => brick | bricks]`), the signatures of `TabConfig::add()` / `adds()` /
+  `addTab()` (new optional arguments only), the role generated (`ROLE_<CRUD>_TAB_<LABEL>`), `setDisplayIf()`. The counter
+  of a tab with a sublist changes with lot 3.3.c (see [The sublist of a record](#the-sublist-of-a-record-lot-33c)).
+
+### The sublist of a record *(lot 3.3.c)*
+
+The sublist (`SublistConfig`, `brick/sublist_items/index.html.twig`) is the `Table` of the list (see
+[The list](#7-template-overrides), lot 3.1.b), fed by `crudit_table(view)`: sort, totals, ruptures, actions of the rows,
+cards on a phone, the pager below it without the choice of the rows per page. No more Bootstrap card, `table-sm`,
+icons of Font Awesome, totals and ruptures made by the template, nor the script of sb-admin. See
+[doc/sublist.md](doc/sublist.md).
+
+- **An override** of `brick/sublist_items/index.html.twig` is to be written again on the new template, which has one
+  block, `before` (above the table). `list_items/_pager.html.twig` and the translations `crudit.pagination.*` are
+  removed. The striped rows of doc/sublist.md (SCSS with the variables of Bootstrap) no longer apply.
+- **The ids of the rows and cells stay** `sublist-<name>-<id>[-<field>-<label>]` (`fieldsToUpdate` keeps working).
+- **The summary of its pager** ("1 to 4 of 4 invoices") names the elements with `crud.pager.label.<name>` (see
+  [The pager](#the-pager-lot-31d)), else the title of the sublist, else the label of its tab.
+- **The title** is an `<h3>` (its own, `setTitle()`, else the label of the tab) above the table, with a link and a button.
+  An empty sublist says "No items." (`setEmptyText()` for your own); it said nothing.
+- **A form of the tab goes under its sublist**: a `FormConfig::setSublist(<fieldname>)` in the same tab as a sublist
+  of that fieldname is no longer a brick under the sublist, but behind its button "Add" (closed by default, opened with
+  the focus on its first field, "Cancel" or Escape closes it). Once an element is added, the record comes back on the tab, the form
+  open (`?tab=<id>&crudit_add=<fieldname>`): `setSuccessRedirectPath($this->getPath(SHOW))` is no longer needed. A
+  `setSuccessRedirectPath()` elsewhere still wins. Its title (`setTitle()`) is an `<h4>`. Nothing to change in your
+  `getTabs()`.
+- **Enable the controller `sublist`** of `@2lenet/crudit-bundle` in your `assets/controllers.json`
+  (`"sublist": {"enabled": true, "fetch": "eager"}`): it closes the form and opens it with the button "Add". Without
+  it, the form stays open under the sublist, as in 1.x (the button does nothing).
+- **New**: `setAddPath(Path|callable, ?label)`, a link to the page that creates an element (shown with the role of
+  the path), for an element that has its own full form (the page is opened as it is: the element is not
+  linked to the record, and once saved it does not come back to it, see doc/sublist.md);
+  `setListLink(?filter, ?label)`, "Open in the list", the list filtered on the record (with `ROLE_<CRUD>_INDEX`;
+  the filter must be an `EntityFilterType` of the filterset of the CRUD of the elements, else a `CruditException`
+  when the record is shown);
+  `setAddLabel()`, `setEmptyText()`.
+- **The counter of a tab** without `setCount()` is the number of elements of its first sublist granted (all pages):
+  `Tab::setCount(null)` for no counter (the argument `count` of `add()` / `adds()` left null keeps the counter of the
+  sublist).
+- **The role of a sublist** (`setRole()`) is still checked: refused, it is not shown, not queried, not counted. **Its
+  form of the tab is not built either** (not shown, a POST is not handled): in 1.x it was shown to everybody. Give the
+  role of the sublist to the users who add elements.
+- **`SublistFactory`** takes two more required arguments: `UrlGeneratorInterface` and
+  `AuthorizationCheckerInterface` (`@router`, `@security.authorization_checker`). A project that extends or decorates
+  the service with its own arguments must give them.
+- **Fixed on the way**: the `path` of a total used the last row (`line` read outside the loop of the rows): it is not
+  a link any more, as in the list; the sort of a column used the name of the field, not its `sortProperty`; the totals
+  are computed after the rows, so that they always have the filter on the record.
 
 ### Workflows *(lot 3.4.c)*
 

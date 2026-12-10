@@ -116,6 +116,31 @@ class PagerViewBuilderTest extends TestCase
         self::assertSame(['client_offset' => '30', 'q' => 'a'], $pager['query']);
     }
 
+    public function testASublistKeepsItsTabWithoutTheMarkerOfAnElementJustAdded(): void
+    {
+        $pager = $this->build((new DatasourceParams())->setCount(40), ['tab' => 'referred', 'canModifyNbEntityPerPage' => false], '/client/show/1?crudit_add=referrer&q=a');
+
+        self::assertSame(['q' => 'a', 'tab' => 'referred'], $pager['query']);
+        self::assertSame([], $pager['perPageChoices']);
+    }
+
+    public function testTheLabelOfASublistIsItsHeading(): void
+    {
+        $translator = $this->createStub(TranslatorInterface::class);
+        $translator->method('trans')->willReturnCallback(static fn (string $id): string => match ($id) {
+            'tab.invoices' => 'Factures',
+            default => $id,
+        });
+        $requests = new RequestStack();
+        $requests->push(Request::create('/client/show/1'));
+        $builder = new PagerViewBuilder($requests, $translator);
+        $view = new BrickView($this->brick());
+
+        // a sublist has no title of its own by default: its heading is the label of its tab
+        $view->setConfig(['name' => 'invoice', 'title' => null, 'heading' => 'tab.invoices', 'datasource_params' => (new DatasourceParams())->setCount(4)]);
+        self::assertSame('factures', $this->labelOf($builder, $view), 'not the name "invoice"');
+    }
+
     private function labelOf(PagerViewBuilder $builder, BrickView $view): string
     {
         $pager = $builder->build($view);

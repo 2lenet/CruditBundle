@@ -1,199 +1,87 @@
+{#
+ # The sublist of a record (SublistBrick, lot 3.3.c): the Table of CruditUiBundle fed by crudit_table() as the list (sort,
+ # totals, ruptures, actions of the rows, cards on a phone), the Pager under it without the choice of the rows per page.
+ # No selection, no filters, no export. The ids of the rows and cells are sublist-<name>-<id>[-<field>-<label>].
+ #
+ # Above the table: its title (<h3>: the title of the SublistConfig, else the label of its tab), the link to the list
+ # filtered on the record (setListLink()) and the button to add an element. With a form of the tab
+ # (FormConfig::setSublist(<fieldname>), view.data.add_form), the button opens it under the table (aria-expanded; the
+ # controller `sublist` gives the focus to its first field, Cancel or Escape closes it and gives the focus back to the
+ # button). The form is rendered open: the controller closes it when it connects, unless the page was sent back with
+ # its errors or an element was just added (?crudit_add=<fieldname>, the next one); without the controller it stays
+ # open, as in 1.x. Without a form, setAddPath(): a link to the page that creates the element.
+ # Block kept for the projects: before (above the table). Shown only with its role (SublistConfig::setRole()).
+ #}
 {% if view.role is not defined or not view.role or is_granted(view.role) %}
-    <div class="card shadow mb-4">
-        <div class="card-header py-1">
-            {#- In a tab, its links keep it in the address (?tab=<id>); its counter: Tab::setCount() (lot 3.3.b) -#}
-            {% if tab is defined %}
-                {% include("@LleCrudit/brick/list_items/_pager.html.twig") with { tab: tab } %}
-            {% else %}
-                {% include("@LleCrudit/brick/list_items/_pager.html.twig") %}
+{% set config = view.config %}
+{% set domain = config.translation_domain ?? null %}
+{% set base = view.id %}
+{% set heading = config.heading ? config.heading|trans(domain: domain) : null %}
+{% set form_view = view.data.add_form ?? null %}
+{% set open = form_view and ((view.data.added ?? false) or (form_view.data.submitted ?? false)) %}
+{% set add_label = config.add_label ? config.add_label|trans(domain: domain) : 'crudit.sublist.add'|trans(domain: 'LleCruditBundle') %}
+{% set controller = '2lenet--crudit-bundle--sublist' %}
+
+<div class="crudit-sublist"{% if form_view %} data-controller="{{ controller }}" data-{{ controller }}-open-value="{{ open ? 'true' : 'false' }}"{% endif %}>
+    {% if heading or view.data.list_url or form_view or view.data.add_url %}
+        <div class="crudit-sublist__toolbar">
+            {% if heading %}
+                <h3 class="crudit-sublist__title{% if config.titleCss %} {{ config.titleCss }}{% endif %}" id="{{ base }}-title">{{ heading }}</h3>
+            {% endif %}
+            {% if view.data.list_url %}
+                <a class="crudit-sublist__list-link" href="{{ view.data.list_url }}">{{ config.list_link_label ? config.list_link_label|trans(domain: domain) : 'crudit.sublist.list_link'|trans(domain: 'LleCruditBundle') }}</a>
+            {% endif %}
+            {% if form_view %}
+                {% component 'LleCruditUi:Button' with {
+                    size: 'small',
+                    icon: 'add',
+                    'aria-expanded': 'true',
+                    'aria-controls': base ~ '-add',
+                    ('data-' ~ controller ~ '-target'): 'toggle',
+                    'data-action': controller ~ '#toggle',
+                } %}{% block content %}{{ add_label }}{% endblock %}{% endcomponent %}
+            {% elseif view.data.add_url %}
+                <twig:LleCruditUi:Button size="small" icon="add" href="{{ view.data.add_url }}">{{ add_label }}</twig:LleCruditUi:Button>
             {% endif %}
         </div>
-        {% set is_sortable = view.config.sortable and is_granted('ROLE_' ~ view.config.name ~ '_EDIT') %}
-    <div class="card-body">
-            {% if view.config.title is defined and view.config.title %}
-                <h2 class="{% if view.config.titleCss is defined and view.config.titleCss %}{{ view.config.titleCss }}{% endif %}">
-                    {{ view.config.title|trans }}
-                </h2>
-                <hr/>
-            {% endif %}
-            <div class="table-responsive crudit-sublist">
-                <table id="{{ view.id }}_table" class="table table-sm table-hover{% if is_sortable %} crudit-sortable{% endif %}"{% if is_sortable %} data-sort-url="{{ path(view.config.sort_url.route) }}"{% endif %}>
-                    {% if not view.options.noHeader|default(false) %}
-                        <thead class="thead-light">
-                        <tr>
-                            {% if is_sortable %}
-                                <th></th>
-                            {% endif %}
-                            {% for field in view.config.fields %}
-                                {% if (field.ruptGroup == 0 or not field.ruptHideFromList) and (field.role is null or is_granted(field.role)) %}
-                                    <th class="text-nowrap">{{ field.label |trans(domain=view.config.translation_domain) }}
-                                        {% if field.sortable %}
-                                            {% set merge_params = {
-                                                ((view.config.name|lower)~'_sort'): field.name,
-                                                ((view.config.name|lower)~'_sort_order'): 'asc'
-                                            } %}
-                                            {% set order = app.request.query.get((view.config.name|lower)~'_sort_order') %}
-                                            {% set sorted = (app.request.query.get((view.config.name|lower)~'_sort')==field.name) %}
-                                            {% set icon = 'fa-sort' %}
-                                            {% if sorted %}
-                                                {% set icon = 'fa-sort-up' %}
-                                            {% endif %}
-                                            {% if sorted and order=='asc' %}
-                                                {% set icon = 'fa-sort-down' %}
-                                                {% set merge_params = merge_params|merge({((view.config.name|lower)~'_sort_order'): 'desc'}) %}
-                                            {% endif %}
-                                            {% set parameters = app.request.query.all()|merge(merge_params) %}
-                                            {% set url = app.request.pathinfo ~ "?" ~ ((tab is defined ? parameters|merge({tab: tab.id}) : parameters)|url_encode) %}
-                                            {% if field.info is defined and field.info %}
-                                                <i
-                                                    class="fas fa-info-circle"
-                                                    data-bs-toggle="tooltip"
-                                                    data-bs-placement="bottom"
-                                                    data-bs-custom-class="custom-tooltip"
-                                                    data-bs-title="{{ field.info|trans }}"
-                                                ></i>
-                                            {% endif %}
-                                            <span>
-                                            <a href="{{ url }}" class="btn btn-sm {% if sorted %}active{% endif %}">
-                                                <i class="fas {{ icon }}"></i>
-                                            </a>
-                                        </span>
-                                        {% endif %}
-                                    </th>
-                                {% endif %}
-                            {% endfor %}
-                            {% if view.config.actions|length %}
-                                {% set hasActions = true %}
-                                <th>{{ 'crudit.action'|trans(domain=view.config.translation_domain) }}</th>
-                            {% endif %}
-                        </tr>
-                        </thead>
-                    {% endif %}
-                    <tbody>
-                    {% set currentGroup = null %}
-                    {% set nbCols = view.config.fields|length + (is_sortable ? 1 : 0) + (hasActions is defined and hasActions ? 1 : 0) %}
-                    {% for line in view.data.lines %}
-                        {% if line.ruptGroup1 is not null %}
-                            {% if currentGroup is not null and view.data.grouped_totals[currentGroup] is defined %}
-                                <tr class="table-secondary fw-bold">
-                                    {% if is_sortable %}<td></td>{% endif %}
-                                    {% set groupTotals = view.data.grouped_totals[currentGroup] %}
-                                    {% for field in view.config.fields %}
-                                        {% if (field.ruptGroup == 0 or not field.ruptHideFromList) and (field.role is null or is_granted(field.role)) %}
-                                            {% set match = false %}
-                                            {% for key, total in groupTotals %}
-                                                {% if field.id == total.field.id %}
-                                                    {% set match = true %}
-                                                    <td>{{ total.value|raw }}</td>
-                                                    {% set groupTotals = groupTotals|filter((v, k) => k != key) %}
-                                                {% endif %}
-                                            {% endfor %}
-                                            {% if not match %}<td></td>{% endif %}
-                                        {% endif %}
-                                    {% endfor %}
-                                    {% if hasActions is defined and hasActions %}<td></td>{% endif %}
-                                </tr>
-                            {% endif %}
+    {% endif %}
 
-                            <tr{% if line.ruptGroup1.cssClass %} class="{{ line.ruptGroup1.cssClass }}"{% endif %}>
-                                <th colspan="{{ nbCols }}">{{ line.ruptGroup1.display|raw }}</th>
-                            </tr>
-                            {% set currentGroup = line.ruptGroup1.key %}
-                        {% endif %}
+    {% block before %}{% endblock %}
 
-                        {% if line.ruptGroup2 is not null %}
-                            <tr{% if line.ruptGroup2.cssClass %} class="{{ line.ruptGroup2.cssClass }}"{% endif %}>
-                                <th colspan="{{ nbCols }}">{{ line.ruptGroup2.display|raw }}</th>
-                            </tr>
-                        {% endif %}
+    {% set table = crudit_table(view) %}
+    <twig:LleCruditUi:Table
+        :id="table.id"
+        :caption="table.caption"
+        :columns="table.columns"
+        :rows="table.rows"
+        :groups="table.groups"
+        :totals="table.totals"
+        :sort="table.sort"
+        :sortable="table.sortable"
+    >
+        <twig:block name="empty">
+            <twig:LleCruditUi:EmptyState
+                title="{{ config.empty_text ? config.empty_text|trans(domain: domain) : 'crudit.sublist.empty'|trans(domain: 'LleCruditBundle') }}"
+                :compact="true"
+                :level="4"
+            />
+        </twig:block>
+        <twig:block name="footer">
+            {% set pager = crudit_pager(view) %}
+            {% if pager %}{{ component('LleCruditUi:Pager', pager) }}{% endif %}
+        </twig:block>
+    </twig:LleCruditUi:Table>
+    {% for modal in table.modals %}
+        {# the same action serves every row: bind it to the resource of the row of this modal #}
+        {% if modal.action.setResource is defined %}{% do modal.action.setResource(modal.resource) %}{% endif %}
+        {% include modal.template with {action: modal.action, id: modal.id, params: modal.params, line: modal.line, view: view} %}
+    {% endfor %}
 
-                        <tr id="{{ 'sublist-' ~ view.config.name|lower ~ '-' ~ line.id }}" data-id="{{ line.id }}" {% if line.resource and line.resource.getCssClass is defined %}class="{{ line.resource.getCssClass }}"{% endif %}>
-                            {% if is_sortable %}
-                                <td><i class="fas fa-grip-vertical crudit-sortable-handle" style="cursor:grab"></i></td>
-                            {% endif %}
-                            {% for column in line.fields %}
-                                {% if (column.field.ruptGroup == 0 or not column.field.ruptHideFromList) and (column.field.role is null or is_granted(column.field.role)) %}
-                                    <td id="{{ 'sublist-' ~ view.config.name|lower ~ '-' ~ line.id ~ '-' ~ column.field.id|lower ~ '-' ~ column.field.label|replace({'field.': '', 'label.': ''})|lower }}">
-                                        {% if column.field.path %}
-                                        <a href="{{ path(column.field.path.route, column.field.path.params({'id': line.id})) }}">
-                                            {% endif %}
-                                            {{ column.value|raw }}
-                                            {% if column.field.path %}
-                                        </a>
-                                        {% endif %}
-                                    </td>
-                                {% endif %}
-                            {% endfor %}
-                            {% if view.config.actions|length %}
-                                {% include('@LleCrudit/brick/list_items/_actions.html.twig') %}
-                            {% endif %}
-                        </tr>
-                    {% endfor %}
-
-                    {% if currentGroup is not null and view.data.grouped_totals[currentGroup] is defined %}
-                        <tr class="table-secondary fw-bold">
-                            {% if is_sortable %}<td></td>{% endif %}
-                            {% set groupTotals = view.data.grouped_totals[currentGroup] %}
-                            {% for field in view.config.fields %}
-                                {% if (field.ruptGroup == 0 or not field.ruptHideFromList) and (field.role is null or is_granted(field.role)) %}
-                                    {% set match = false %}
-                                    {% for key, total in groupTotals %}
-                                        {% if field.id == total.field.id %}
-                                            {% set match = true %}
-                                            <td>{{ total.value|raw }}</td>
-                                            {% set groupTotals = groupTotals|filter((v, k) => k != key) %}
-                                        {% endif %}
-                                    {% endfor %}
-                                    {% if not match %}<td></td>{% endif %}
-                                {% endif %}
-                            {% endfor %}
-                            {% if hasActions is defined and hasActions %}<td></td>{% endif %}
-                        </tr>
-                    {% endif %}
-                    </tbody>
-                    {% if view.data.totals is defined and view.data.totals %}
-                        {% set totals = view.data.totals %}
-                        <tr>
-                            {% if is_sortable %}<td></td>{% endif %}
-                            {% for field in view.config.fields %}
-                                {% if (field.ruptGroup == 0 or not field.ruptHideFromList) and (field.role is null or is_granted(field.role)) %}
-                                    {% set match = false %}
-                                    {% for key, total in totals %}
-                                        {% if field.id == total.field.id %}
-                                            {% set match = true %}
-                                            <td>
-                                                {% if total.field.path %}
-                                                <a href="{{ path(total.field.path.route, total.field.path.params({'id': line.getLinkId(total.field.linkId)})) }}">
-                                                    {% endif %}
-                                                    {{ total.value|raw }}
-                                                    {% if total.field.path %}
-                                                </a>
-                                                {% endif %}
-                                            </td>
-                                            {% set totals = totals|filter((v, k) => k != key) %}
-                                        {% endif %}
-                                    {% endfor %}
-                                    {% if not match %}
-                                        <td></td>
-                                    {% endif %}
-                                {% endif %}
-                            {% endfor %}
-                        </tr>
-                        {% if totals|length %}
-                            <tr>
-                                <td colspan="{{ nbCols + 1 }}" class="text-end">
-                                    {% for total in totals %}
-                                        <div class="d-flex justify-content-end"><div>{{ total.field.label|trans }}:&nbsp;</div>{{ total.value|raw }}</div>
-                                    {% endfor %}
-                                </td>
-                            </tr>
-                        {% endif %}
-                    {% endif %}
-                </table>
-            </div>
-        </div>
-        <div class="card-footer py-1">
-            {% include("@LleCrudit/brick/list_items/_pager.html.twig") %}
-        </div>
-    </div>
+    {% if form_view %}
+        <section class="crudit-sublist__form" id="{{ base }}-add" aria-labelledby="{{ base }}-add-title" data-{{ controller }}-target="panel">
+            <h4 class="crudit-sublist__form-title" id="{{ base }}-add-title">{{ form_view.data.add_title is defined and form_view.data.add_title ? form_view.data.add_title|trans(domain: domain) : add_label }}</h4>
+            {% include form_view.indexTemplate with {view: form_view} only %}
+        </section>
+    {% endif %}
+</div>
 {% endif %}

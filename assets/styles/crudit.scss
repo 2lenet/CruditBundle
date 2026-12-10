@@ -28,5 +28,6 @@
     @include meta.load-css('components/fields');
     @include meta.load-css('components/eip');
     @include meta.load-css('components/show');
+    @include meta.load-css('components/sublist');
     @include meta.load-css('components/form');
 }

@@ -5,9 +5,11 @@ declare(strict_types=1);
 namespace phpunit\Unit\Brick;
 
 use Lle\CruditBundle\Brick\FormBrick\FormConfig;
+use Lle\CruditBundle\Brick\SublistBrick\SublistConfig;
 use Lle\CruditBundle\Brick\TabBrick\Tab;
 use Lle\CruditBundle\Brick\TabBrick\TabConfig;
 use Lle\CruditBundle\Brick\TemplateBrick\TemplateConfig;
+use Lle\CruditBundle\Contracts\CrudConfigInterface;
 use Lle\CruditBundle\Crud\AbstractCrudConfig;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
@@ -147,5 +149,47 @@ class TabConfigTest extends TestCase
         self::assertSame(3, $tab->getCount((object) ['parts' => [1, 2, 3]]));
         self::assertNull($tab->getCount(null), 'no record, no counter');
         self::assertNull(Tab::new('tab.none')->getCount((object) []), 'no counter set');
+    }
+
+    public function testTheFormOfASublistGoesUnderTheSublistOfItsProperty(): void
+    {
+        $sub = $this->createStub(CrudConfigInterface::class);
+        $contacts = SublistConfig::new('client', $sub);
+        $parts = SublistConfig::new('order', $sub);
+        $form = FormConfig::new()->setSublist('order');
+        $alone = FormConfig::new()->setSublist('supplier');
+        TabConfig::new()->adds('tab.lines', [$contacts, $parts, $form, $alone]);
+
+        self::assertSame('lines', $parts->getTab(), 'a sublist knows its tab: kept in its links');
+        self::assertSame($form, $parts->getAddForm());
+        self::assertNull($contacts->getAddForm());
+        self::assertTrue($form->isUnderSublist());
+        self::assertFalse($alone->isUnderSublist(), 'no sublist on its property: a brick of the tab, as in 1.x');
+    }
+
+    public function testTheBricksOfANestedTabConfigGoBackToTheOuterTab(): void
+    {
+        $sub = $this->createStub(CrudConfigInterface::class);
+        $inner = SublistConfig::new('order', $sub);
+        $innerForm = FormConfig::new();
+        $nested = TabConfig::new()->adds('tab.parts', [$inner, $innerForm]);
+        $outerForm = FormConfig::new()->setSublist('order');
+        TabConfig::new()->adds('tab.lines', [$nested, $outerForm]);
+
+        // one ?tab= in the address, read by both levels: the outer tab, else the outer tabs would open their first one
+        self::assertSame('lines', $inner->getTab());
+        self::assertSame('lines', $innerForm->getTab());
+        self::assertSame('tab.parts', $inner->getTabLabel(), 'its title: the label of its own tab');
+        self::assertNull($inner->getAddForm(), 'the outer form is not linked to a sublist of a nested tab: TabFactory would not render it there');
+        self::assertFalse($outerForm->isUnderSublist(), 'a brick of its tab, as in 1.x');
+    }
+
+    public function testATabHasACounterOfItsOwnOnlyWhenSet(): void
+    {
+        self::assertFalse(Tab::new('tab.parts')->hasCount(), 'the counter of its first sublist then');
+        self::assertTrue(Tab::new('tab.parts')->setCount(null)->hasCount(), 'setCount(null): no counter, as in lot 3.3.b');
+        self::assertNull(Tab::new('tab.parts')->setCount(null)->getCount((object) []));
+        self::assertTrue(Tab::new('tab.parts')->setCount(fn () => null)->hasCount());
+        self::assertFalse(TabConfig::new()->adds('tab.parts', [])->getTabs()[0]->hasCount(), 'adds() without count: the counter of its first sublist');
     }
 }

@@ -11,6 +11,8 @@ use App\Form\ClientBatchType;
 use App\Form\ClientEditType;
 use App\Form\ClientNotesType;
 use App\Form\ClientType;
+use App\Form\InterventionQuickType;
+use App\Form\ReferredClientType;
 use App\Security\AllowAllVoter;
 use Lle\CruditBundle\Brick\FormBrick\FormConfig;
 use Lle\CruditBundle\Brick\SublistBrick\SublistConfig;
@@ -19,6 +21,7 @@ use Lle\CruditBundle\Brick\TemplateBrick\TemplateConfig;
 use Lle\CruditBundle\Contracts\CrudConfigInterface;
 use Lle\CruditBundle\Crud\AbstractCrudConfig;
 use Lle\CruditBundle\Dto\Action\DropdownAction;
+use Lle\CruditBundle\Dto\Action\EditAction;
 use Lle\CruditBundle\Dto\Action\ItemAction;
 use Lle\CruditBundle\Dto\Action\ListAction;
 use Lle\CruditBundle\Dto\Action\PrintAction;
@@ -29,6 +32,7 @@ use Lle\CruditBundle\Field\ChoiceField;
 use Lle\CruditBundle\Field\ColorField;
 use Lle\CruditBundle\Field\MarkdownField;
 use Lle\CruditBundle\Field\TelephoneField;
+use Lle\CruditBundle\Field\WorkflowField;
 
 /**
  * The clients. The actions show each kind of lot 3.1.a: primary, secondary, a DropdownAction, a print, the menu
@@ -38,7 +42,7 @@ use Lle\CruditBundle\Field\TelephoneField;
  */
 class ClientCrudConfig extends AbstractCrudConfig
 {
-    public function __construct(ClientDatasource $datasource)
+    public function __construct(ClientDatasource $datasource, private InterventionCrudConfig $interventions)
     {
         $this->datasource = $datasource;
     }
@@ -185,6 +189,10 @@ class ClientCrudConfig extends AbstractCrudConfig
      * The tabs of the record (lot 3.3.b): a free content with a counter, a form (back to its tab once saved), a
      * sublist (the clients it referred: its pager and its sorting keep the tab), a tab with a role nobody has
      * (AllowAllVoter::NOBODY: not rendered).
+     * Lot 3.3.c: the sublist of the referred clients with its total, the action "Edit", the link to the list filtered
+     * on the client and the form to add one under it (the counter of the tab is its number of clients); the
+     * interventions of the client, with a link to the page that creates one; the planning, a form under the sublist of
+     * the interventions (another CRUD than the record: back to the client once added, not to the intervention).
      */
     public function getTabs(): array
     {
@@ -198,9 +206,44 @@ class ClientCrudConfig extends AbstractCrudConfig
                 // of validation
                 ->setClientValidation(false)
                 ->setSuccessRedirectPath($this->getPath(CrudConfigInterface::SHOW)),
-            'tab.referred' => SublistConfig::new('referrer', $this)->setFields([Field::new('name'), Field::new('email')->setEditable()]),
+            'tab.referred' => Tab::new('tab.referred', [
+                SublistConfig::new('referrer', $this)
+                    ->setFields([Field::new('name'), Field::new('email')->setEditable(), Field::new('amount')])
+                    ->setActions([EditAction::new('action.edit', $this->getPath(CrudConfigInterface::EDIT))])
+                    ->setListLink(),
+                FormConfig::new(['horizontalForm' => true])
+                    ->setForm(ReferredClientType::class)
+                    ->setSublist('referrer')
+                    ->setTitle('client.form.add_referred'),
+            ]),
+            'tab.interventions' => Tab::new('tab.interventions', [
+                // a sublist refused (its role): not shown, not counted
+                SublistConfig::new('referrer', $this)
+                    ->setFields([Field::new('name')])
+                    ->setRole(AllowAllVoter::NOBODY),
+                SublistConfig::new('client', $this->interventions)
+                    ->setFields([Field::new('reference'), Field::new('status', WorkflowField::class)])
+                    ->setAddPath($this->interventions->getPath(CrudConfigInterface::NEW), 'intervention.new'),
+            ]),
+            'tab.planning' => Tab::new('tab.planning', [
+                SublistConfig::new('client', $this->interventions)
+                    ->setFields([Field::new('reference'), Field::new('technician')]),
+                FormConfig::new(['horizontalForm' => true])
+                    ->setForm(InterventionQuickType::class)
+                    ->setDataSource($this->interventions->getDatasource())
+                    ->setSublist('client')
+                    ->setTitle('client.form.plan_intervention'),
+            ]),
             'tab.accounting' => Tab::new('tab.accounting', [TemplateConfig::new(['template' => 'client/_tab_accounting.html.twig'])])
                 ->setRole(AllowAllVoter::NOBODY),
+        ];
+    }
+
+    /** The total of the sublist of the referred clients (lot 3.3.c). */
+    public function getSublistTotalFields(): array
+    {
+        return [
+            'amount' => ['type' => CrudConfigInterface::SUM, 'field' => Field::new('amount', 'currency')],
         ];
     }
 
