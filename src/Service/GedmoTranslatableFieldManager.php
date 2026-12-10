@@ -19,7 +19,7 @@ class GedmoTranslatableFieldManager implements ResetInterface
     public const GEDMO_PERSONAL_TRANSLATIONS_SET = 'addTranslation';
 
     private bool $listenerLocaleChanged = false;
-    private ?string $listenerLocale = null;
+    private string $listenerLocale = '';
 
     public function __construct(
         protected EntityManagerInterface $em,
@@ -37,7 +37,7 @@ class GedmoTranslatableFieldManager implements ResetInterface
         }
 
         $this->listenerLocaleChanged = false;
-        $this->listenerLocale = null;
+        $this->listenerLocale = '';
     }
 
     public function getTranslationRepository(object $entity): EntityRepository
