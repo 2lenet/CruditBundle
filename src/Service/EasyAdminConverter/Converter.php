@@ -376,6 +376,8 @@ class Converter
     {
         if (!isset($config['design']['menu'])) {
             yield;
+
+            return;
         }
 
         $items = [];

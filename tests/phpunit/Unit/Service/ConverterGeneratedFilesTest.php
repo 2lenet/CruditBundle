@@ -2,21 +2,15 @@
 
 namespace phpunit\Unit\Service;
 
-use Lle\CruditBundle\Maker\MakeCrudit;
 use Lle\CruditBundle\Service\EasyAdminConverter\Converter;
 use PHPUnit\Framework\TestCase;
-use Symfony\Bundle\MakerBundle\Doctrine\DoctrineHelper;
-use Symfony\Bundle\MakerBundle\Generator;
 
 class ConverterGeneratedFilesTest extends TestCase
 {
     private function converter(): Converter
     {
-        return new Converter(
-            $this->createMock(Generator::class),
-            $this->createMock(MakeCrudit::class),
-            $this->createMock(DoctrineHelper::class),
-        );
+        // MakeCrudit is final and getGeneratedFiles() uses no dependency
+        return (new \ReflectionClass(Converter::class))->newInstanceWithoutConstructor();
     }
 
     public function testFormAndFilterFilesFollowTheConfiguration(): void

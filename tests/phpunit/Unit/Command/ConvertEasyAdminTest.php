@@ -3,11 +3,8 @@
 namespace phpunit\Unit\Command;
 
 use Lle\CruditBundle\Command\ConvertEasyAdmin;
-use Lle\CruditBundle\Maker\MakeCrudit;
 use Lle\CruditBundle\Service\EasyAdminConverter\Converter;
 use PHPUnit\Framework\TestCase;
-use Symfony\Bundle\MakerBundle\Doctrine\DoctrineHelper;
-use Symfony\Bundle\MakerBundle\Generator;
 use Symfony\Component\Console\Tester\CommandTester;
 use Symfony\Component\Filesystem\Filesystem;
 use Symfony\Component\HttpKernel\KernelInterface;
@@ -46,11 +43,7 @@ class ConvertEasyAdminTest extends TestCase
         $kernel = $this->createMock(KernelInterface::class);
         $kernel->method('getProjectDir')->willReturn($this->dir);
         $converter = $this->getMockBuilder(Converter::class)
-            ->setConstructorArgs([
-                $this->createMock(Generator::class),
-                $this->createMock(MakeCrudit::class),
-                $this->createMock(DoctrineHelper::class),
-            ])
+            ->disableOriginalConstructor()
             ->onlyMethods(['convert'])
             ->getMock();
         $converter->method('convert')->willReturn([]);
