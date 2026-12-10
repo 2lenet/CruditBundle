@@ -196,4 +196,4 @@ Your users may notice these changes, but your code does not have to change.
   `createTempPath()` for their temporary file.
 
 **Cron expression widget**
-- The scripts of the `cron-expression-input` widget (loaded from `unpkg.com`, version 1.2.7) now have an `integrity` hash (SRI) and `crossorigin="anonymous"`. If your Content-Security-Policy or your template overrides the widget, update the hash when you change the version.
+- The scripts of the `cron-expression-input` widget (loaded from `unpkg.com`, version 1.2.7) now have an `integrity` hash (SRI) and `crossorigin="anonymous"`. If your project overrides the template `form/_cron_expression_widget.html.twig` (for example to use another version of the library), the hashes of your copy must match the files you load.
