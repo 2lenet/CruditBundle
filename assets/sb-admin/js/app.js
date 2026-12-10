@@ -1,5 +1,4 @@
 import './action';
-import './markdown_textarea';
 import './flash';
 import './form';
 import './scroll-to-top';

@@ -39,7 +39,7 @@ class RichTextTest extends AppTestCase
 
     private function editor(): Crawler
     {
-        return $this->client->request('GET', '/client/edit/' . $this->idOf('Alice'))->filter('main form.crudit-form__form .crudit-ui-rich-text');
+        return $this->client->request('GET', '/client/edit/' . $this->idOf('Alice'))->filter('main form.crudit-form__form .crudit-ui-rich-text:not(.crudit-ui-rich-text--markdown)');
     }
 
     public function testTheTextareaIsTheFieldAndTheEditorIsHiddenWithoutJavaScript(): void
