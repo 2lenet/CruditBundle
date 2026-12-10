@@ -8,6 +8,7 @@ use Lle\CruditBundle\Contracts\CrudConfigInterface;
 use Lle\CruditBundle\Datasource\DatasourceParams;
 use Lle\CruditBundle\Dto\Field\Field;
 use Lle\CruditBundle\Dto\FieldView;
+use Lle\CruditBundle\Exception\ExportLimitException;
 use Lle\CruditBundle\Exporter\Exporter;
 use Lle\CruditBundle\Filter\FilterState;
 use Lle\CruditBundle\Resolver\ResourceResolver;
@@ -312,6 +313,14 @@ trait TraitCrudController
         $datasource = $this->config->getDatasource();
         $dsParams = $this->config->getDatasourceParams($request);
 
+        $format = $request->query->get("format", "csv");
+        $params = $this->config->getExportParams($format);
+
+        // refused before loading anything
+        if ($params->getMaxRows() > 0 && $datasource->count($dsParams) > $params->getMaxRows()) {
+            return $this->exportLimitResponse($request);
+        }
+
         // we request all of the filtered resources, so no limit
         $dsParams->setLimit(0);
         // Get all ressources i.e ask export on page 2 you also need the results from page 1
@@ -352,15 +361,16 @@ trait TraitCrudController
             }
         }
 
-        $format = $request->query->get("format", "csv");
-        $params = $this->config->getExportParams($format);
-
-        $path = $exporter->export(
-            $generator(),
-            $format,
-            $params,
-            $totals,
-        );
+        try {
+            $path = $exporter->export(
+                $generator(),
+                $format,
+                $params,
+                $totals,
+            );
+        } catch (ExportLimitException) {
+            return $this->exportLimitResponse($request);
+        }
 
         $response = new BinaryFileResponse($path);
         $response->deleteFileAfterSend();
@@ -376,6 +386,13 @@ trait TraitCrudController
         $response->headers->set('Content-Type', $contentType);
 
         return $response;
+    }
+
+    private function exportLimitResponse(Request $request): Response
+    {
+        $this->addFlash('danger', 'crudit.flash.error.export_limit');
+
+        return $this->redirectToReferrer($request, $this->generateUrl($this->config->getRootRoute() . '_index'));
     }
 
     #[Route('/workflow/{id}', methods: ['POST'])]

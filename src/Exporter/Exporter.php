@@ -3,6 +3,7 @@
 namespace Lle\CruditBundle\Exporter;
 
 use Lle\CruditBundle\Contracts\ExporterInterface;
+use Lle\CruditBundle\Exception\ExportLimitException;
 use Lle\CruditBundle\Exception\ExporterException;
 
 class Exporter
@@ -18,7 +19,24 @@ class Exporter
 
     public function export(iterable $resources, string $format, ExportParams $params, array $totals = []): string
     {
-        return $this->getExporter($format)->export($resources, $params, $totals);
+        return $this->getExporter($format)->export($this->limit($resources, $params), $params, $totals);
+    }
+
+    /**
+     * Refuses an export of more than ExportParams::getMaxRows() rows, whatever the exporter: the exception is thrown
+     * while the exporter reads the rows, so that its own cleanup applies.
+     */
+    private function limit(iterable $resources, ExportParams $params): iterable
+    {
+        $max = $params->getMaxRows();
+        $count = 0;
+        foreach ($resources as $key => $resource) {
+            if ($max > 0 && ++$count > $max) {
+                throw new ExportLimitException(sprintf('The export has more than %d rows.', $max));
+            }
+
+            yield $key => $resource;
+        }
     }
 
     public function getContentType(string $format): string

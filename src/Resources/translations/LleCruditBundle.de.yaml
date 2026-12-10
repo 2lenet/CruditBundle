@@ -104,6 +104,7 @@ crudit:
                 access_denied: "Sie dürfen diesen Wert nicht ändern."
                 bad_request: "Sie versuchen, einen nicht existierenden Wert zu ändern."
             delete: "Dieses Objekt kann nicht gelöscht werden."
+            export_limit: "Der Export enthält zu viele Zeilen: Filter verfeinern und erneut versuchen."
             resource_not_found: "Die Ressource wurde nicht gefunden."
             workflow_transition: "Dieser Übergang ist nicht möglich."
             csrf: "Die Seite ist abgelaufen, die Aktion wurde nicht ausgeführt. Bitte versuchen Sie es erneut."

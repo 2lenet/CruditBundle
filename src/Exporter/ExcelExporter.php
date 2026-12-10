@@ -10,7 +10,7 @@ use Lle\CruditBundle\Field\DateField;
 use Lle\CruditBundle\Field\DateTimeField;
 use Lle\CruditBundle\Field\IntegerField;
 use Lle\CruditBundle\Field\NumberField;
-use Lle\CruditBundle\Exception\ExporterException;
+use Lle\CruditBundle\Exception\ExportLimitException;
 use Lle\CruditBundle\Field\TextAreaField;
 use PhpOffice\PhpSpreadsheet\Cell\Coordinate;
 use PhpOffice\PhpSpreadsheet\Cell\DataType;
@@ -20,9 +20,23 @@ use Symfony\Contracts\Translation\TranslatorInterface;
 
 class ExcelExporter extends AbstractExporter
 {
+    // limits of the .xls format
+    private const XLS_MAX_ROWS = 65536;
+    private const XLS_MAX_COLUMNS = 256;
+
     public function __construct(
         protected TranslatorInterface $translator,
     ) {
+    }
+
+    protected function getMaxRowsOfFormat(): int
+    {
+        return self::XLS_MAX_ROWS;
+    }
+
+    protected function getMaxColumnsOfFormat(): int
+    {
+        return self::XLS_MAX_COLUMNS;
     }
 
     public function getSupportedFormat(): string
@@ -46,17 +60,33 @@ class ExcelExporter extends AbstractExporter
         $sheet = $spreadsheet->getActiveSheet();
         $headersAdded = false;
         $row = 1;
+        $rowCount = 0;
 
         // used to limit the width of large columns
         $largeColumns = [];
 
         /** @var ResourceView $resource */
         foreach ($resources as $resource) {
+            if (++$rowCount + ($params->getIncludeHeaders() ? 1 : 0) > $this->getMaxRowsOfFormat()) {
+                throw new ExportLimitException(sprintf(
+                    'The Excel format (.xls) is limited to %d rows, headers included.',
+                    $this->getMaxRowsOfFormat()
+                ));
+            }
+
+            if ($rowCount === 1 && count($resource->getFields()) > $this->getMaxColumnsOfFormat()) {
+                throw new ExportLimitException(sprintf(
+                    'The Excel format (.xls) is limited to %d columns.',
+                    $this->getMaxColumnsOfFormat()
+                ));
+            }
+
             if ($params->getIncludeHeaders() && !$headersAdded) {
                 $headers = $this->getHeaders($resource->getFields());
                 foreach ($headers as $j => $header) {
                     $cell = Coordinate::stringFromColumnIndex($j + 1) . $row;
-                    $sheet->setCellValue($cell, $header);
+                    // explicit string: a header starting with "=" must not become a formula
+                    $sheet->setCellValueExplicit($cell, $header, DataType::TYPE_STRING);
                 }
                 $row++;
                 $headersAdded = true;
@@ -118,13 +148,15 @@ class ExcelExporter extends AbstractExporter
             }
         }
 
-        $path = tempnam(sys_get_temp_dir(), Exporter::EXCEL);
-        if ($path === false) {
-            throw new ExporterException('Unknown EXCEL exporter error');
-        }
+        $path = $this->createTempPath(Exporter::EXCEL);
 
-        $writer = new Xls($spreadsheet);
-        $writer->save($path);
+        try {
+            (new Xls($spreadsheet))->save($path);
+        } catch (\Throwable $e) {
+            unlink($path);
+
+            throw $e;
+        }
 
         return $path;
     }

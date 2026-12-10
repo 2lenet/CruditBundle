@@ -5,7 +5,6 @@ namespace Lle\CruditBundle\Exporter;
 use Lle\CruditBundle\Dto\Field\Field;
 use Lle\CruditBundle\Dto\FieldView;
 use Lle\CruditBundle\Dto\ResourceView;
-use Lle\CruditBundle\Exception\ExporterException;
 use Lle\CruditBundle\Exporter\Pdf\PdfWriter;
 use Lle\CruditBundle\Field\BooleanField;
 use Lle\CruditBundle\Field\CurrencyField;
@@ -66,17 +65,20 @@ class PdfExporter extends AbstractExporter
             $rows[] = $row;
         }
 
-        $path = tempnam(sys_get_temp_dir(), Exporter::PDF);
-        if ($path === false) {
-            throw new ExporterException('Unknown PDF exporter error');
-        }
+        $path = $this->createTempPath(Exporter::PDF);
 
-        file_put_contents($path, $this->createWriter($pdfParams)->write(
-            $params->getIncludeHeaders() ? $headers : [],
-            $rows,
-            $this->getTotalsRow($headers, $totals, $pdfParams),
-            $alignments
-        ));
+        try {
+            file_put_contents($path, $this->createWriter($pdfParams)->write(
+                $params->getIncludeHeaders() ? $headers : [],
+                $rows,
+                $this->getTotalsRow($headers, $totals, $pdfParams),
+                $alignments
+            ));
+        } catch (\Throwable $e) {
+            unlink($path);
+
+            throw $e;
+        }
 
         return $path;
     }
