@@ -28,6 +28,17 @@ The menu registry will consolidate the menu.
 
 The id is automaticaly build with the label without the "menu.". You can force the id with setId().
 
+### Roles of the menu
+
+A link without `setRole()` gets a default role (1.24.0), so it is no longer shown to every logged in user:
+
+- a link to a route of a crud requires the role of this route: `Path::new('app_crudit_book_index')` requires
+  `ROLE_BOOK_INDEX` (also `_NEW`, `_SHOW`, `_EDIT`, `_DELETE`, `_EXPORT`);
+- any other link, and the parent of a menu, requires `ROLE_MENU_<ID>`: the id of the element in upper case,
+  letters and digits only, without its `menu` prefix (`menu-settings` gives `ROLE_MENU_SETTINGS`).
+
+A role set with `setRole()` always wins. The other elements (titles, separators, user...) are still open to every logged in user.
+
 **2. External links**
 
 An external link can be created by adding ExternalLinkElement object to the menu.

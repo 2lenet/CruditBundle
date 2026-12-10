@@ -5,12 +5,16 @@ declare(strict_types=1);
 namespace Lle\CruditBundle\Builder;
 
 use Lle\CruditBundle\Brick\FormBrick\FormConfig;
+use Lle\CruditBundle\Brick\LinksBrick\LinksConfig;
+use Lle\CruditBundle\Brick\ListBrick\ListConfig;
+use Lle\CruditBundle\Brick\SublistBrick\SublistConfig;
 use Lle\CruditBundle\Brick\TabBrick\TabConfig;
 use Lle\CruditBundle\Contracts\BrickConfigInterface;
 use Lle\CruditBundle\Contracts\CrudConfigInterface;
 use Lle\CruditBundle\Dto\BrickView;
 use Lle\CruditBundle\Exception\UnsupportedBrickConfigurationException;
 use Lle\CruditBundle\Provider\BrickProvider;
+use Lle\CruditBundle\Security\DefaultRoleGenerator;
 use Lle\CruditBundle\Security\RoleGrantedTrait;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\Security\Core\Authorization\AuthorizationCheckerInterface;
@@ -55,10 +59,32 @@ class BrickBuilder
         int $position,
         BrickConfigInterface $brickConfig,
     ): void {
+        // the tabs and bricks of the tabs have a default role, whatever the way the tab config is built
+        if ($brickConfig instanceof TabConfig && $crudConfig->getName()) {
+            DefaultRoleGenerator::applyToTabConfig($crudConfig->getName(), $brickConfig);
+        }
+
         foreach (array_merge([$brickConfig], $brickConfig->getChildren()) as $k => $brick) {
+            $this->applyDefaultActionRoles($crudConfig, $brick);
             $brick->setCrudConfig($crudConfig);
             $brick->setPageKey($pageKey);
             $brick->setId(md5(get_class($crudConfig) . '-' . $pageKey . '-' . $position . '-' . $k));
+        }
+    }
+
+    /** The actions of a brick without role get a default role (the role of the crud of a sublist is its own). */
+    private function applyDefaultActionRoles(CrudConfigInterface $crudConfig, BrickConfigInterface $brick): void
+    {
+        $crudName = $brick instanceof SublistConfig ? $brick->getSubCrudConfig()->getName() : $crudConfig->getName();
+        if (!$crudName) {
+            return;
+        }
+
+        if ($brick instanceof ListConfig) {
+            DefaultRoleGenerator::applyToActions($crudName, $brick->getActions());
+            DefaultRoleGenerator::applyToActions($crudName, $brick->getBatchActions());
+        } elseif ($brick instanceof LinksConfig || $brick instanceof SublistConfig) {
+            DefaultRoleGenerator::applyToActions($crudName, $brick->getActions());
         }
     }
 

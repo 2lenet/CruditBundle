@@ -5,3 +5,9 @@ vendor
 /docker-compose.yaml
 /Dockerfile
 /var/
+/assets/node_modules/
+/composer.lock
+/.phpunit.cache/
+.idea/
+/assets/package-lock.json
+/tests/phpunit/.phpunit.result.cache

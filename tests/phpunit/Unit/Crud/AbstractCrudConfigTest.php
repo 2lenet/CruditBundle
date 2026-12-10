@@ -172,7 +172,7 @@ class EipCrudConfig extends AbstractCrudConfig
         private array $tabs = [],
     ) {
         $this->datasource = $datasource;
-        $this->setParameterBag(new ParameterBag(['lle_crudit.generate_default_role' => false]));
+        $this->setParameterBag(new ParameterBag([]));
     }
 
     public function getFields(string $key): array

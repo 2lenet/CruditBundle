@@ -8,10 +8,6 @@
     {% set params = {id: id}|merge(action.path.params) %}
 {% endif %}
 
-{% if action.modal %}
-    {% include action.modal with {action: action, id: 'modal_' ~ action.id, params: params} %}
-{% endif %}
-
 {% if action.label == constant('Lle\\CruditBundle\\Contracts\\CrudConfigInterface::LABEL_ACTION_LIST') %}
     {% set disabled = action.disabled %}
 {% else %}
@@ -33,4 +29,9 @@
             {% endif %}
         </span>
     {% endblock %}
+
+    {# the modal (url, form, token) is only rendered for an action the user may use #}
+    {% if action.modal and not disabled %}
+        {% include action.modal with {action: action, id: 'modal_' ~ action.id, params: params} %}
+    {% endif %}
 {% endif %}

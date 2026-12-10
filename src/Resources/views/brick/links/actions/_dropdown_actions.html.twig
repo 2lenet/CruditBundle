@@ -44,10 +44,6 @@
                             {% set params = {id: id}|merge(action.path.params) %}
                         {% endif %}
 
-                        {% if action.modal %}
-                            {% include action.modal with {action: action, id: 'modal_' ~ action.id, params: params} %}
-                        {% endif %}
-
                         {% set disabled = action.disabled or not
                             ((action.path.role is null or is_granted(action.path.role, view.data.resource))
                             and (action.role is null or is_granted(action.role, view.data.resource)))
@@ -65,6 +61,10 @@
                                     {% endif %}
                                 </li>
                             {% endblock %}
+
+                            {% if action.modal and not disabled %}
+                                {% include action.modal with {action: action, id: 'modal_' ~ action.id, params: params} %}
+                            {% endif %}
                         {% endif %}
                     {% endfor %}
                 {% endfor %}

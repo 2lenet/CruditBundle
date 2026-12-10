@@ -192,6 +192,22 @@ $actions[CrudConfigInterface::ACTION_SHOW] = ItemAction::new(
     ->setDisplayIfByRequest(fn(Request $request) => $request->query->has('actif'));
 ```
 
+## Default role of an action
+
+An action without `setRole()` gets a default role (1.24.0), so it is no longer shown to every user:
+
+| Action | Role |
+|---|---|
+| action | `ROLE_<CRUD>_ACTION_<ACTION>` |
+| batch action (`setIsBatch()`) | `ROLE_<CRUD>_ACTIONBATCH_<ACTION>` |
+| back to the list (`action.list`) | `ROLE_<CRUD>_INDEX` |
+
+`<ACTION>` is the last part of the label, upper case, letters and digits only:
+`action.book.export_xml` gives `ROLE_BOOK_ACTION_EXPORTXML`.
+The actions of a sublist use the crud of the sublist, and a dropdown has no role of its own: its actions do.
+The standard actions keep their roles (`ROLE_<CRUD>_NEW`, `_EXPORT`, `_SHOW`, `_EDIT`, `_DELETE`).
+A role set with `setRole()` always wins.
+
 You can configure editable conditions on ```lle\src\Dto\Field``` by adding
 ```php
  Field::new()->setEditInPlace(true)->setEditableIf(callback) 
