@@ -76,7 +76,8 @@ class TabConfig extends AbstractBrickConfig
      * Adds the tab with its id: the one given (refused if already taken), else the one of its label (`_2` after an id
      * already taken). Its forms and sublists, and those under its bricks, know their tab (back to it once saved, in the
      * action of the form, in the links of the sublist): a brick added to the Tab after this call does not. Those of a
-     * TabConfig in the tab keep their own tab. A form of a sublist (FormConfig::setSublist(<property>)) of the tab goes
+     * TabConfig in the tab take the id of this one (the address has one ?tab=, read by both levels of tabs) and keep the
+     * label of their own tab. A form of a sublist (FormConfig::setSublist(<property>)) of the tab goes
      * under the first sublist of the tab on that property (lot 3.3.c): bricks of the tab itself, as TabFactory renders
      * them.
      *
@@ -99,13 +100,12 @@ class TabConfig extends AbstractBrickConfig
             } elseif ($brick instanceof SublistConfig) {
                 $sublists[] = $brick;
             }
-            // the bricks of a nested TabConfig have their tab already, from its own addTab()
-            $children = $brick instanceof self ? [] : $brick->getChildren();
-            foreach ([$brick, ...$children] as $config) {
+            foreach ([$brick, ...$brick->getChildren()] as $config) {
                 if ($config instanceof FormConfig) {
                     $config->setTab($id);
                 } elseif ($config instanceof SublistConfig) {
-                    $config->setTab($id, $tab->getLabel());
+                    // a sublist of a nested TabConfig keeps the label of its own tab (its title), set by its addTab()
+                    $config->setTab($id, $config->getTabLabel() ?? $tab->getLabel());
                 }
             }
         }

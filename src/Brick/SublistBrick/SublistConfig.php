@@ -246,6 +246,12 @@ class SublistConfig extends AbstractBrickConfig
         return $this->tab;
     }
 
+    /** The label of the tab that holds the sublist: its title, when it has none of its own. */
+    public function getTabLabel(): ?string
+    {
+        return $this->tabLabel;
+    }
+
     /**
      * The form to add an element, rendered under the sublist behind the button "Add" (set by TabConfig::addTab() for
      * the FormConfig::setSublist(<fieldname>) of the same tab).

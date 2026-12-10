@@ -167,7 +167,7 @@ class TabConfigTest extends TestCase
         self::assertFalse($alone->isUnderSublist(), 'no sublist on its property: a brick of the tab, as in 1.x');
     }
 
-    public function testTheTabsOfANestedTabConfigAreItsOwn(): void
+    public function testTheBricksOfANestedTabConfigGoBackToTheOuterTab(): void
     {
         $sub = $this->createStub(CrudConfigInterface::class);
         $inner = SublistConfig::new('order', $sub);
@@ -176,8 +176,10 @@ class TabConfigTest extends TestCase
         $outerForm = FormConfig::new()->setSublist('order');
         TabConfig::new()->adds('tab.lines', [$nested, $outerForm]);
 
-        self::assertSame('parts', $inner->getTab(), 'the tab of the nested TabConfig (and its label, set with it), not the outer one');
-        self::assertSame('parts', $innerForm->getTab());
+        // one ?tab= in the address, read by both levels: the outer tab, else the outer tabs would open their first one
+        self::assertSame('lines', $inner->getTab());
+        self::assertSame('lines', $innerForm->getTab());
+        self::assertSame('tab.parts', $inner->getTabLabel(), 'its title: the label of its own tab');
         self::assertNull($inner->getAddForm(), 'the outer form is not linked to a sublist of a nested tab: TabFactory would not render it there');
         self::assertFalse($outerForm->isUnderSublist(), 'a brick of its tab, as in 1.x');
     }

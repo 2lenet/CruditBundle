@@ -1548,7 +1548,7 @@ icons of Font Awesome, totals and ruptures made by the template, nor the script 
 - **The role of a sublist** (`setRole()`) is still checked: refused, it is not shown, not queried, not counted. **Its
   form of the tab is not built either** (not shown, a POST is not handled): in 1.x it was shown to everybody. Give the
   role of the sublist to the users who add elements.
-- **`SublistFactory`** takes two more arguments, before none optional: `UrlGeneratorInterface` and
+- **`SublistFactory`** takes two more required arguments: `UrlGeneratorInterface` and
   `AuthorizationCheckerInterface` (`@router`, `@security.authorization_checker`). A project that extends or decorates
   the service with its own arguments must give them.
 - **Fixed on the way**: the `path` of a total used the last row (`line` read outside the loop of the rows): it is not
