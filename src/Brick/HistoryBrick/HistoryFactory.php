@@ -8,7 +8,6 @@ use Doctrine\ORM\EntityManagerInterface;
 use Gedmo\Loggable\Entity\LogEntry;
 use Lle\CruditBundle\Brick\AbstractBasicBrickFactory;
 use Lle\CruditBundle\Contracts\BrickConfigInterface;
-use Lle\CruditBundle\Contracts\CrudConfigInterface;
 use Lle\CruditBundle\Dto\BrickView;
 use Lle\CruditBundle\Provider\ConfigProvider;
 use Lle\CruditBundle\Resolver\ResourceResolver;
@@ -90,13 +89,7 @@ class HistoryFactory extends AbstractBasicBrickFactory
      */
     private function getDeniedProperties(HistoryConfig $config): array
     {
-        $crudConfig = $config->getCrudConfig();
-        $fields = [];
-        foreach (CrudConfigInterface::BASIC_FIELDS_KEYS as $key) {
-            $fields = array_merge($fields, array_values($crudConfig->getFields($key)));
-        }
-
-        return $this->resourceResolver->getDeniedFieldNames($fields);
+        return $this->resourceResolver->getDeniedFieldNamesOfCrud($config->getCrudConfig());
     }
 
     /** @param string[] $deniedProperties */

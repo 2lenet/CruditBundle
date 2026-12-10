@@ -6,7 +6,6 @@ namespace Lle\CruditBundle\Brick\ShowBrick;
 
 use Lle\CruditBundle\Brick\AbstractBasicBrickFactory;
 use Lle\CruditBundle\Contracts\BrickConfigInterface;
-use Lle\CruditBundle\Contracts\CrudConfigInterface;
 use Lle\CruditBundle\Dto\BrickView;
 use Lle\CruditBundle\Dto\Field\Field;
 use Lle\CruditBundle\Dto\ResourceView;
@@ -30,7 +29,10 @@ class ShowFactory extends AbstractBasicBrickFactory
                 'number_field_groups_opened' => $brickConfigurator->getCrudConfig()->getShowNumberFieldGroupsOpened(),
             ];
             // createdBy and the dates are not fields: they follow the role of a field of the same name, if any
-            $denied = $this->resourceResolver->getDeniedFieldNames($this->getFieldsOfAllViews($brickConfigurator));
+            $denied = array_merge(
+                $this->resourceResolver->getDeniedFieldNames(array_values($this->getFields($brickConfigurator))),
+                $this->resourceResolver->getDeniedFieldNamesOfCrud($brickConfigurator->getCrudConfig())
+            );
             if (method_exists($item, "getCreatedAt") && !in_array('createdAt', $denied, true)) {
                 $data["createdAt"] = $item->getCreatedAt();
             }
@@ -56,18 +58,6 @@ class ShowFactory extends AbstractBasicBrickFactory
     private function getFields(ShowConfig $brickConfigurator): array
     {
         return $brickConfigurator->getFields();
-    }
-
-    /** @return array<int, Field|Field[]> */
-    private function getFieldsOfAllViews(ShowConfig $brickConfigurator): array
-    {
-        $crudConfig = $brickConfigurator->getCrudConfig();
-        $fields = array_values($this->getFields($brickConfigurator));
-        foreach ([CrudConfigInterface::SHOW, CrudConfigInterface::INDEX, CrudConfigInterface::EDIT] as $key) {
-            $fields = array_merge($fields, array_values($crudConfig->getFields($key)));
-        }
-
-        return $fields;
     }
 
     private function getResourceView(ShowConfig $brickConfigurator): ?ResourceView

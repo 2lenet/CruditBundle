@@ -330,15 +330,16 @@ trait TraitCrudController
         };
 
         $totals = [];
-        if (count($this->config->getTotalFields()) > 0) {
+        $totalFields = $resolver->filterTotalFields($this->config->getTotalFields());
+        if (count($totalFields) > 0) {
             $dsParams = $this->config->getDatasourceParams($request);
             $dsParams->setCount($this->config->getDatasource()->count($dsParams));
             /** @var array $totalByField */
-            $totalByField = $this->config->getDatasource()->getTotals($dsParams, $this->config->getTotalFields());
+            $totalByField = $this->config->getDatasource()->getTotals($dsParams, $totalFields);
 
             $i = 0;
             $fieldViews = [];
-            foreach ($this->config->getTotalFields() as $field) {
+            foreach ($totalFields as $field) {
                 $i++;
 
                 $fieldView = new FieldView($field['field'], $totalByField[$i]);

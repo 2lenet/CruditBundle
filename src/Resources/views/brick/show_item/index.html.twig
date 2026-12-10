@@ -75,9 +75,10 @@
             {% endfor %}
         </div>
     </div>
-    {% if view.data.createdAt is defined %}
+    {% if view.data.createdAt is defined or view.data.createdBy is defined or view.data.updatedAt is defined or view.data.updatedBy is defined %}
         <div class="card-footer">
-            <small>{{ 'crudit.field.createdAt'|trans({}, 'LleCruditBundle') }} {{ view.data.createdAt|date('d/m/Y H:i:s') }}</small>
+            {% if view.data.createdAt is defined %}
+            <small>{{ 'crudit.field.createdAt'|trans({}, 'LleCruditBundle') }} {{ view.data.createdAt|date('d/m/Y H:i:s') }}</small>{% endif %}
             {% if view.data.createdBy is defined %}
                 <small>{{ 'crudit.field.createdBy'|trans({}, 'LleCruditBundle') }} {{ view.data.createdBy }}</small>{% endif %}
             {% if view.data.updatedAt is defined %}-

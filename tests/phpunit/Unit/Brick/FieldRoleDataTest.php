@@ -6,12 +6,16 @@ use Lle\CruditBundle\Brick\HistoryBrick\HistoryConfig;
 use Lle\CruditBundle\Brick\HistoryBrick\HistoryFactory;
 use Lle\CruditBundle\Brick\ListBrick\ListConfig;
 use Lle\CruditBundle\Brick\ListBrick\ListFactory;
+use Lle\CruditBundle\Brick\RuptureAwareTrait;
 use Lle\CruditBundle\Brick\ShowBrick\ShowConfig;
 use Lle\CruditBundle\Brick\ShowBrick\ShowFactory;
 use Lle\CruditBundle\Contracts\CrudConfigInterface;
 use Lle\CruditBundle\Contracts\DatasourceInterface;
 use Lle\CruditBundle\Datasource\DatasourceParams;
+use Lle\CruditBundle\Contracts\GroupedTotalsInterface;
 use Lle\CruditBundle\Dto\Field\Field;
+use Lle\CruditBundle\Dto\FieldView;
+use Lle\CruditBundle\Dto\ResourceView;
 use Lle\CruditBundle\Provider\ConfigProvider;
 use Lle\CruditBundle\Registry\FieldRegistry;
 use Lle\CruditBundle\Resolver\FieldResolver;
@@ -20,7 +24,6 @@ use Doctrine\ORM\EntityManagerInterface;
 use Doctrine\ORM\EntityRepository;
 use Gedmo\Loggable\Entity\LogEntry;
 use Doctrine\ORM\Mapping\ClassMetadata;
-use phpunit\Unit\Builder\BrickTestHelperTrait;
 use PHPUnit\Framework\TestCase;
 use Symfony\Bundle\SecurityBundle\Security;
 use Symfony\Component\Form\FormFactoryInterface;
@@ -34,8 +37,6 @@ use Symfony\Contracts\Translation\TranslatorInterface;
  */
 class FieldRoleDataTest extends TestCase
 {
-    use BrickTestHelperTrait;
-
     public function testResolverKeepsOnlyTheGrantedFields(): void
     {
         $resolver = $this->createResolver();
@@ -140,11 +141,7 @@ class FieldRoleDataTest extends TestCase
         $showConfig = ShowConfig::new()->setCrudConfig($crudConfig)->setDataSource($datasource)->setId('show');
         $requestStack = new RequestStack();
         $requestStack->push(new Request([], [], ['id' => 1]));
-        $resolver = $this->createStub(ResourceResolver::class);
-        $realResolver = $this->createResolver();
-        $resolver->method('getDeniedFieldNames')->willReturnCallback($realResolver->getDeniedFieldNames(...));
-
-        $data = (new ShowFactory($resolver, $requestStack))->buildView($showConfig)->getData();
+        $data = (new ShowFactory($this->createResolver(), $requestStack))->buildView($showConfig)->getData();
 
         self::assertArrayNotHasKey('createdBy', $data);
         self::assertSame('bob', $data['updatedBy']);
@@ -197,6 +194,56 @@ class FieldRoleDataTest extends TestCase
         self::assertSame(['name'], array_keys($history[0]['data']));
     }
 
+    public function testGroupedTotalsAreEmptyWhenTheRuptureFieldIsHidden(): void
+    {
+        $rupt = Field::new('level')->setRuptGroup(1)->withSubtotals()->setRole('ROLE_SECRET');
+        $datasource = $this->createMock(GroupedDatasourceStub::class);
+        $datasource->expects(self::never())->method('getGroupedTotals');
+        $resolver = $this->createResolver();
+        $totals = ['amount' => ['type' => CrudConfigInterface::SUM, 'field' => Field::new('amount')]];
+
+        $brick = new class {
+            use RuptureAwareTrait {
+                computeGroupedTotals as public;
+            }
+
+            protected FieldRegistry $fieldRegistry;
+            protected TranslatorInterface $translator;
+        };
+
+        self::assertSame([], $brick->computeGroupedTotals(
+            $datasource,
+            new DatasourceParams(10, 0, []),
+            $resolver->filterTotalFields($totals),
+            $resolver->filterFields([$rupt])
+        ));
+    }
+
+    public function testNoGroupHeaderOnLevel2WhenLevel1IsHidden(): void
+    {
+        $resolver = $this->createResolver();
+        $level1 = Field::new('client')->setRuptGroup(1)->setRole('ROLE_SECRET');
+        $level2 = Field::new('status')->setRuptGroup(2);
+        $fields = $resolver->filterFields([$level1, $level2]);
+        $fieldRegistry = $this->createStub(FieldRegistry::class);
+        $translator = $this->createStub(TranslatorInterface::class);
+
+        $brick = new class ($fieldRegistry, $translator) {
+            use RuptureAwareTrait {
+                annotateRuptureBreaks as public;
+            }
+
+            public function __construct(protected FieldRegistry $fieldRegistry, protected TranslatorInterface $translator)
+            {
+            }
+        };
+        $line = new ResourceView('1', new \stdClass(), [new FieldView($fields[0], 'open')]);
+
+        $lines = $brick->annotateRuptureBreaks([$line]);
+
+        self::assertNull($lines[0]->getRuptGroup2());
+    }
+
     private function createResolver(): ResourceResolver
     {
         $security = $this->createStub(Security::class);
@@ -204,4 +251,8 @@ class FieldRoleDataTest extends TestCase
 
         return new ResourceResolver($this->createStub(FieldResolver::class), $security);
     }
+}
+
+interface GroupedDatasourceStub extends DatasourceInterface, GroupedTotalsInterface
+{
 }

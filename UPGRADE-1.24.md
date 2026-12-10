@@ -149,10 +149,14 @@ Your users may notice these changes, but your code does not have to change.
 - The links of the URL field, and the external links of the menu that open in a new tab, get `rel="noopener noreferrer"`: the site opened no longer receives the page as referrer.
 
 **Fields with a role**
-- The role of a field (`Field::setRole()`) is now also applied to what is computed from it: the totals (`getTotalFields()`,
-  `getSublistTotalFields()`) and the rupture sorts of a list or sublist ignore a field the user may not see, and the
-  history of an entity no longer shows the old values of such a field (fields of the INDEX, SHOW, EDIT, NEW, DELETE and EXPORT
-  of the crud of the brick; the history of the entities of `otherEntities` is not filtered).
+- The role of a field (`Field::setRole()`) is now also applied to what is computed from it: the totals of a list, a sublist
+  and of the export (`getTotalFields()`, `getSublistTotalFields()`), the subtotals and the rupture sorts ignore a field the
+  user may not see. A user without the role of a total field no longer sees that total: if you relied on it, give them the role.
+  When the level 1 rupture field is hidden, the level 2 groups are not displayed either (the list is not sorted on them).
+- A field refused in one view is refused everywhere: the history of an entity and the footer of the show brick consider
+  the fields of every view of the crud (INDEX, SHOW, EDIT, NEW, DELETE, EXPORT and `ADDITIONAL_FIELDS_KEYS`).
+  A field with a role in the SHOW only is therefore also hidden from the history.
+- The history is a deny list: a property logged by Gedmo that no view declares as a field is still displayed, and the history
+  of the entities of `otherEntities` is not filtered.
 - `createdAt`, `createdBy`, `updatedAt` and `updatedBy` of the show brick are hidden when the crud declares a field of the
-  same name with a role the user does not have. Without such a field, nothing changes.
-- A user without the role of a total field no longer sees that total: if you relied on it, give the role to the user.
+  same name with a role the user does not have, each one independently. Without such a field, nothing changes.

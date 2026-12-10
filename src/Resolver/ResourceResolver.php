@@ -57,6 +57,9 @@ class ResourceResolver
     }
 
     /**
+     * The keys are kept on purpose: getTotals() and buildTotalFieldViews() read the totals by position,
+     * so do not reindex the result.
+     *
      * @param array $totalFields shape of CrudConfigInterface::getTotalFields()
      */
     public function filterTotalFields(array $totalFields): array
@@ -65,6 +68,22 @@ class ResourceResolver
             $totalFields,
             fn(array $total): bool => !($total['field'] ?? null) instanceof Field || $this->isFieldGranted($total['field'])
         );
+    }
+
+    /**
+     * Names of the fields that the user may not see in any view of the crud (INDEX, SHOW, EDIT...): a field
+     * refused in one view is refused everywhere.
+     *
+     * @return string[]
+     */
+    public function getDeniedFieldNamesOfCrud(CrudConfigInterface $crudConfig): array
+    {
+        $fields = [];
+        foreach (array_merge($crudConfig::BASIC_FIELDS_KEYS, $crudConfig::ADDITIONAL_FIELDS_KEYS) as $key) {
+            $fields = array_merge($fields, array_values($crudConfig->getFields($key)));
+        }
+
+        return $this->getDeniedFieldNames($fields);
     }
 
     /**
@@ -101,10 +120,7 @@ class ResourceResolver
                 }
 
                 foreach ($field as $cardField) {
-                    if (
-                        is_array($fieldViews[$key]) &&
-                        ($cardField->getRole() === null || $this->security->isGranted($cardField->getRole()))
-                    ) {
+                    if (is_array($fieldViews[$key]) && $this->isFieldGranted($cardField)) {
                         $fieldViews[$key][] = $this->fieldResolver->resolveView(
                             $cardField,
                             $resource,
@@ -114,7 +130,7 @@ class ResourceResolver
                     }
                 }
             } else {
-                if ($field->getRole() === null || $this->security->isGranted($field->getRole())) {
+                if ($this->isFieldGranted($field)) {
                     $fieldViews[] = $this->fieldResolver->resolveView($field, $resource, $datasource, $crudConfig);
                 }
             }
