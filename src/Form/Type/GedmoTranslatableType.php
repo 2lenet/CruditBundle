@@ -28,7 +28,7 @@ class GedmoTranslatableType extends AbstractType
     protected GedmoTranslatableFieldManager $translatablefieldmanager;
     private array $locales;
     private string $defaultLocale;
-    private string $currentLocale;
+    private TranslatorInterface $translator;
 
     //the 2eme argument is best if $locales
     public function __construct(
@@ -40,7 +40,7 @@ class GedmoTranslatableType extends AbstractType
         $this->defaultLocale = $defaultLocale;
         $this->locales = (\count($locales) < 1) ? ['fr', 'en', 'de'] : $locales;
         $this->translatablefieldmanager = $translatableFieldManager;
-        $this->currentLocale = $translator->getLocale();
+        $this->translator = $translator;
     }
 
     public function buildForm(FormBuilderInterface $builder, array $options): void
@@ -86,7 +86,7 @@ class GedmoTranslatableType extends AbstractType
         }
         // template vars
         $view->vars['locales'] = $this->locales;
-        $view->vars['currentlocale'] = $this->currentLocale;
+        $view->vars['currentlocale'] = $this->translator->getLocale();
         $view->vars['defaultlocale'] = $this->defaultLocale;
         $view->vars['tablabels'] = $this->getTabLabels();
     }
@@ -110,7 +110,7 @@ class GedmoTranslatableType extends AbstractType
     {
         $tabLabels = [];
         foreach ($this->locales as $locale) {
-            $tabLabels[$locale] = ucfirst(\Locale::getDisplayLanguage($locale, $this->currentLocale));
+            $tabLabels[$locale] = ucfirst(\Locale::getDisplayLanguage($locale, $this->translator->getLocale()));
         }
 
         return $tabLabels;
