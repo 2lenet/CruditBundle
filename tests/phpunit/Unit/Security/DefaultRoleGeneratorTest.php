@@ -202,7 +202,7 @@ class DefaultRoleGeneratorTest extends TestCase
     {
         // Path::setRole() is deprecated but the templates require the role of the path and the role of the action
         $path = Path::new('app_crudit_book_copy');
-        $path->setRole('ROLE_OLD_PATH');
+        $path->setRole('ROLE_OLD_PATH'); // @phpstan-ignore method.deprecated
         $action = ItemAction::new('action.book.copy', $path);
 
         DefaultRoleGenerator::applyToActions('BOOK', [$action]);

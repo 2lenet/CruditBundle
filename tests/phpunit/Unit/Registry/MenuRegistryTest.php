@@ -66,8 +66,10 @@ class MenuRegistryTest extends TestCase
 
     public function testALinkNestedWithAddRequiresARole(): void
     {
-        $child = LinkElement::new('menu.books', Path::new('app_crudit_book_index'))->setId('menu-books');
-        $parent = LinkElement::new('menu.library', null)->setId('menu-library');
+        $child = LinkElement::new('menu.books', Path::new('app_crudit_book_index'));
+        $child->setId('menu-books');
+        $parent = LinkElement::new('menu.library', null);
+        $parent->setId('menu-library');
         $parent->add($child);
 
         $this->createRegistry([$parent])->getElements('');

@@ -74,10 +74,12 @@ class MenuRegistry
         foreach ($this->providers as $k => $provider) {
             if ($provider instanceof MenuProviderInterface) {
                 $entries = $provider->getMenuEntry();
-                $parentIds = array_filter(array_map(
-                    fn(LayoutElementInterface $entry): ?string => $entry->getParent(),
-                    $entries,
-                ));
+                $parentIds = [];
+                foreach ($entries as $entry) {
+                    if ($entry->getParent() !== null) {
+                        $parentIds[] = $entry->getParent();
+                    }
+                }
                 foreach ($entries as $kk => $element) {
                     /** @var LayoutElementInterface $element */
                     $this->applyDefaultRole($element, $parentIds);
