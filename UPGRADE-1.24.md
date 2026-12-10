@@ -2,7 +2,7 @@
 
 Crudit 1.24 gives a default role to the elements that have none, instead of leaving them open to every logged in user
 (`ROLE_USER`). The goal is to secure the applications: an element without `setRole()` now requires a real role,
-named after the element.
+named after the element. It also limits an export to 20 000 rows by default (step 8).
 
 The commands below are run from the root of your project.
 
