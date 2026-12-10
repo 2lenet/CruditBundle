@@ -26,7 +26,7 @@ abstract class AbstractExporter implements ExporterInterface
 
     /**
      * @param int $count the number of rows counted so far, this one included
-     * @param int|null $format own limit of the format, if any
+     * @param int|null $formatLimit own limit of the format, if any
      */
     protected function assertRowLimit(int $count, ExportParams $params, ?int $formatLimit = null): void
     {
