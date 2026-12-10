@@ -62,6 +62,11 @@ The standard actions (`new`, `export`, `show`, `edit`, `delete`) already have on
 `<ACTION>` is the last part of the label, in upper case, without underscore.
 The actions of a sublist use the crud of the sublist. A dropdown has no role of its own, its actions do.
 
+An action to the route of another crud requires the role of this route, but the templates check it with the resource
+of the line, which is an entity of the current crud. If you have a voter on such a role (`ROLE_AUTHOR_SHOW` for an
+action placed in a list of books), it may receive a resource it does not expect: check the type of the subject,
+or keep a `setRole()` on this action.
+
 To keep the role of an action that does not match, keep its `setRole()`.
 Otherwise remove it, rename the role in your rights and grant it again.
 The batch actions of some applications use `ACTION_BATCH_<ACTION>`: the generated form is `ACTIONBATCH_<ACTION>`.
