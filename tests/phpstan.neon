@@ -21,6 +21,7 @@ parameters:
         - '../tests/phpunit/Unit/Controller/WorkflowTransitionTest.php'
         - '../tests/phpunit/Unit/Controller/SortTest.php'
         - '../tests/phpunit/Unit/Controller/ResourceAccessTest.php'
+        - '../tests/phpunit/Unit/Controller/ExportTotalsTest.php'
     ignoreErrors:
         -
             identifier: missingType.iterableValue

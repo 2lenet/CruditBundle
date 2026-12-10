@@ -28,16 +28,21 @@ class ShowFactory extends AbstractBasicBrickFactory
                 'auto_refresh' => $brickConfigurator->getCrudConfig()->getShowAutoRefresh(),
                 'number_field_groups_opened' => $brickConfigurator->getCrudConfig()->getShowNumberFieldGroupsOpened(),
             ];
-            if (method_exists($item, "getCreatedAt")) {
+            // createdBy and the dates are not fields: they follow the role of a field of the same name, if any
+            $denied = array_merge(
+                $this->resourceResolver->getDeniedFieldNames(array_values($this->getFields($brickConfigurator))),
+                $this->resourceResolver->getDeniedFieldNamesOfCrud($brickConfigurator->getCrudConfig())
+            );
+            if (method_exists($item, "getCreatedAt") && !in_array('createdAt', $denied, true)) {
                 $data["createdAt"] = $item->getCreatedAt();
             }
-            if (method_exists($item, "getCreatedBy")) {
+            if (method_exists($item, "getCreatedBy") && !in_array('createdBy', $denied, true)) {
                 $data["createdBy"] = $item->getCreatedBy();
             }
-            if (method_exists($item, "getUpdatedAt")) {
+            if (method_exists($item, "getUpdatedAt") && !in_array('updatedAt', $denied, true)) {
                 $data["updatedAt"] = $item->getUpdatedAt();
             }
-            if (method_exists($item, "getUpdatedBy")) {
+            if (method_exists($item, "getUpdatedBy") && !in_array('updatedBy', $denied, true)) {
                 $data["updatedBy"] = $item->getUpdatedBy();
             }
             $view
