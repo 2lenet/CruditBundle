@@ -166,7 +166,6 @@ crudit:
         createdBy: "Created by"
         updatedAt: "Updated at"
         updatedBy: "Updated by"
-        modification: "{0}has no change|{1} 1 change|]1,Inf[ %count% changes"
         new_tab: "(new tab)"
         count: "{1} %count% item|]1,Inf[ %count% items"
 
@@ -204,11 +203,16 @@ crudit:
     by: "by"
 
     history:
+        label: "History of the changes"
+        author: "Author"
+        anonymous: "Unknown"
+        caption: "Fields changed by %author% on %date%"
+        caption_entity: "%entity%: fields changed by %author% on %date%"
         no_history: "No modification history."
         action:
-            create: "Creating"
-            update: "Updating"
-            remove: "Deleting"
+            create: "Creation"
+            update: "Update"
+            remove: "Deletion"
 
     flash:
         error:

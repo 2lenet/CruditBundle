@@ -6,3 +6,5 @@ stof_doctrine_extensions:
     orm:
         default:
             translatable: true
+            # The history of an intervention (lot 3.3.d)
+            loggable: true

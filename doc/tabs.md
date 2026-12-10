@@ -103,10 +103,31 @@ public function getTabs(): array
 }
 ```
 
+### What it shows
+
+A timeline (the components `Timeline`, `Timeline:Item` and `Diff` of CruditUiBundle), the most recent entry first and
+open. An entry is one log entry of Gedmo: the author (initials and name, "Unknown" without one), the date (relative when
+recent: "today, 9:30 AM"), its action (a creation, a deletion, a transition of a workflow: the property of its marking
+changed), then a button "3 fields" that shows its changes in a table "Field / Before / After". From two authors, a
+filter by author. Printed open. Enable the controller `timeline` of `@2lenet/crudit-ui-bundle` in
+`assets/controllers.json` (`"fetch": "lazy"`) for the filter.
+
+- **The value before**: Gedmo keeps only the new value of a field. The value before is the last one of the field in
+  the previous log entries of the same record: none at the creation, for a field not versioned yet, or when the
+  previous entries were deleted.
+- **The values**: a date or a number in the format of the locale (a decimal with its scale), a boolean "Yes" or "No"
+  (empty without value), a relation its text with a link to its record when its CRUD is known, a state of a workflow
+  its label (`wf.state.<place>`). The label of a field is `field.<property>` in the translation domain of the CRUD. A
+  field empty before and after (without value at the creation) is left out.
+- **Gedmo and DBAL 4**: the `LogEntry` of Gedmo maps its data with the type `array`, removed by DBAL 4. Declare it
+  again in JSON (a `JsonType` named `array` in `doctrine.dbal.types`), or use your own `LogEntry` class, given to
+  `HistoryConfig::setLogEntryClassName()`.
+
 If you need to add custom history (such as additions/deletions in collections), you have to log it yourself by
 creating `LogEntry` entities from Gedmo, for example by implementing your own listener.
 
-If you have some 1-1 relation for an entity you can add some entities to the History tabs
+If you have some 1-1 relation for an entity you can add some entities to the History tabs: their entries are merged
+by date, with the name of their entity in a badge.
 
 Just add a array with the datasource and the getter method to retrieve the entity from the main one.
 

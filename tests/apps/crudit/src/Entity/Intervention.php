@@ -5,13 +5,17 @@ declare(strict_types=1);
 namespace App\Entity;
 
 use Doctrine\ORM\Mapping as ORM;
+use Gedmo\Loggable\Loggable;
+use Gedmo\Mapping\Annotation as Gedmo;
 use Symfony\Component\Validator\Constraints as Assert;
 
 /**
- * An intervention and its state in the workflow "intervention" (config/packages/workflow.yaml, lot 3.4.c).
+ * An intervention and its state in the workflow "intervention" (config/packages/workflow.yaml, lot 3.4.c). Its
+ * history (lot 3.3.d): Gedmo Loggable, the tab "History" added by AbstractCrudConfig::getTabs().
  */
 #[ORM\Entity]
-class Intervention implements \Stringable
+#[Gedmo\Loggable]
+class Intervention implements \Stringable, Loggable
 {
     #[ORM\Id]
     #[ORM\GeneratedValue]
@@ -23,16 +27,20 @@ class Intervention implements \Stringable
 
     // At most 30 characters: a server error of the edition in place (lot 3.4.b)
     #[Assert\Length(max: 30)]
+    #[Gedmo\Versioned]
     #[ORM\Column(length: 120, nullable: true)]
     private ?string $technician = null;
 
+    #[Gedmo\Versioned]
     #[ORM\Column(length: 20, nullable: true)]
     private ?string $status = 'to_plan';
 
     // The record (lot 3.3.a): key information, sections, an alert when it is late, the dates of the header
+    #[Gedmo\Versioned]
     #[ORM\Column(type: 'date', nullable: true)]
     private ?\DateTime $plannedOn = null;
 
+    #[Gedmo\Versioned]
     #[ORM\Column(type: 'decimal', precision: 10, scale: 2, nullable: true)]
     private ?string $amount = null;
 
@@ -52,6 +60,7 @@ class Intervention implements \Stringable
     private ?string $updatedBy = null;
 
     // Lot 3.4.b: a switch, a choice and an entity, edited in place
+    #[Gedmo\Versioned]
     #[ORM\Column(options: ['default' => false])]
     private bool $urgent = false;
 

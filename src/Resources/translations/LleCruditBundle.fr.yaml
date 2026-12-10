@@ -166,7 +166,6 @@ crudit:
         createdBy: "Créé par"
         updatedAt: "Édité le"
         updatedBy: "Édité par"
-        modification: "{0}n'a pas de modification|{1} 1 modification|]1,Inf[ %count% modifications"
         new_tab: "(nouvel onglet)"
         count: "{1} %count% élément|]1,Inf[ %count% éléments"
 
@@ -204,6 +203,11 @@ crudit:
     by: "par"
 
     history:
+        label: "Historique des modifications"
+        author: "Auteur"
+        anonymous: "Inconnu"
+        caption: "Champs modifiés par %author% le %date%"
+        caption_entity: "%entity% : champs modifiés par %author% le %date%"
         no_history: "Aucun historique de modification."
         action:
             create: "Création"
