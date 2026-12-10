@@ -1696,6 +1696,10 @@ without a dependency, see `docs/forms.md` of that bundle) replaces them, in a ne
   it, which turned the `>` of a quote into `&gt;` and an `&` into `&amp;` and so changed the Markdown. The text is cleaned
   every time it is shown (the field `MarkdownField`, the preview), as before. Texts saved by the old editor may hold
   `&gt;` and `&amp;`: look for them if quotes seem lost.
+- **Titles**: the *Style* menu writes `#` (title), `##` (subtitle) and `###` (small title); the field and the preview show
+  them as `h4`, `h5` and `h6`, under the `h1` of the page, in three sizes. A text already saved (written with EasyMDE or by
+  hand) is not changed, but the menu reads the level of a line by its number of `#`: `##` reads *Subtitle*, and `####` and
+  beyond read *Normal* although the page still shows them as titles. Choosing a style rewrites the level of the line.
 - **The options**: `tools` (`undo`, `redo`, `style`, `bold`, `italic`, `link`, `quote`, `code`, `bulleted-list`,
   `numbered-list`, `outdent`, `indent`, `preview`; `'|'` separates two groups; by default all of them) and `preview` (`true`). The constructor
   of `MarkdownType` no longer takes a `SanitizerInterface`: a class that extends it must follow.

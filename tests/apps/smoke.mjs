@@ -2154,7 +2154,7 @@ for (const [width, rtl] of [[1280, false], [1280, true], [360, false]]) {
     // The style menu: a heading level on the line, its name in the button, back to normal
     await page.click('[aria-controls="client_instructions_style"]');
     await page.click('#client_instructions_style [data-value="h2"]');
-    assert.equal(await value(), '## Hello', 'a title is ##');
+    assert.equal(await value(), '# Hello', 'a title is #');
     assert.equal(await page.$eval('[aria-controls="client_instructions_style"]', (e) => e.textContent.replace(/\s+/g, ' ').trim()), 'Style: Title', 'the button of the menu says the style at the caret');
     await page.click('[aria-controls="client_instructions_style"]');
     await page.click('#client_instructions_style [data-value="p"]');

@@ -68,6 +68,18 @@
             color: var(--c-text-muted);
         }
 
+        // Markdown: a # is shown as an h4, ## as an h5 and ### as an h6 (under the h1 of the page); three sizes, as the style
+        // menu of the editor and its preview
+        &.crudit-value--markdown {
+            h4 {
+                font-size: var(--font-size-xl);
+            }
+
+            h5 {
+                font-size: var(--font-size-lg);
+            }
+        }
+
         code {
             padding: 0 var(--space-1);
             border-radius: var(--radius-sm);
