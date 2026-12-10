@@ -5,8 +5,12 @@ declare(strict_types=1);
 namespace phpunit\Unit\Security;
 
 use Lle\CruditBundle\Brick\HistoryBrick\HistoryConfig;
+use Lle\CruditBundle\Brick\LinksBrick\LinksConfig;
+use Lle\CruditBundle\Brick\ListBrick\ListConfig;
+use Lle\CruditBundle\Brick\SublistBrick\SublistConfig;
 use Lle\CruditBundle\Brick\TabBrick\TabConfig;
 use Lle\CruditBundle\Brick\TemplateBrick\TemplateConfig;
+use Lle\CruditBundle\Contracts\CrudConfigInterface;
 use Lle\CruditBundle\Contracts\DatasourceInterface;
 use Lle\CruditBundle\Dto\Action\DropdownAction;
 use Lle\CruditBundle\Dto\Action\EditAction;
@@ -131,6 +135,67 @@ class DefaultRoleGeneratorTest extends TestCase
         // a route that is not one of a crud, a crud that is not known
         $this->assertSame('ROLE_AUTHOR_ACTION_COPY', $other->getRole());
         $this->assertSame('ROLE_AUTHOR_ACTION_SEE', $unknown->getRole());
+    }
+
+    public function testBrickActionsAreTheActionsAndTheBatchActionsOfAList(): void
+    {
+        $item = ItemAction::new('action.book.copy', Path::new('app_crudit_book_copy'));
+        $batch = ListAction::new('action.book.print', Path::new('app_crudit_book_print'))->setIsBatch();
+        $list = ListConfig::new()->setActions([$item])->setBatchActions([$batch]);
+
+        $this->assertSame([$item, $batch], DefaultRoleGenerator::brickActions($list));
+    }
+
+    public function testBrickActionsAreTheActionsOfALinksAndOfASublist(): void
+    {
+        $link = ListAction::new('action.book.import', Path::new('app_crudit_book_import'));
+        $unlink = ItemAction::new('action.author.unlink', Path::new('app_crudit_author_unlink'));
+
+        $this->assertSame([$link], DefaultRoleGenerator::brickActions(LinksConfig::new()->setActions([$link])));
+        $sublist = SublistConfig::new('authors', $this->createCrud('AUTHOR'))->setActions([$unlink]);
+        $this->assertSame([$unlink], DefaultRoleGenerator::brickActions($sublist));
+    }
+
+    public function testABrickWithoutActionHasNoBrickAction(): void
+    {
+        $this->assertSame([], DefaultRoleGenerator::brickActions(TemplateConfig::new()));
+        $this->assertSame([], DefaultRoleGenerator::brickActions(HistoryConfig::new()));
+    }
+
+    public function testTheCrudOfASublistIsItsOwn(): void
+    {
+        $book = $this->createCrud('BOOK');
+        $author = $this->createCrud('AUTHOR');
+
+        $this->assertSame('AUTHOR', DefaultRoleGenerator::brickCrudName($book, SublistConfig::new('authors', $author)));
+        $this->assertSame('BOOK', DefaultRoleGenerator::brickCrudName($book, LinksConfig::new()));
+    }
+
+    public function testApplyToBrickActionsUsesTheCrudOfTheBrick(): void
+    {
+        $unlink = ItemAction::new('action.author.unlink', Path::new('app_crudit_author_unlink'));
+        $link = ListAction::new('action.book.import', Path::new('app_crudit_book_import'));
+        $print = ListAction::new('action.book.print', Path::new('app_crudit_book_print'))->setIsBatch();
+        $book = $this->createCrud('BOOK');
+
+        DefaultRoleGenerator::applyToBrickActions(
+            $book,
+            SublistConfig::new('authors', $this->createCrud('AUTHOR'))->setActions([$unlink]),
+        );
+        $list = ListConfig::new()->setActions([$link])->setBatchActions([$print]);
+        DefaultRoleGenerator::applyToBrickActions($book, $list);
+
+        $this->assertSame('ROLE_AUTHOR_ACTION_UNLINK', $unlink->getRole());
+        $this->assertSame('ROLE_BOOK_ACTION_IMPORT', $link->getRole());
+        $this->assertSame('ROLE_BOOK_ACTIONBATCH_PRINT', $print->getRole());
+    }
+
+    private function createCrud(string $name): CrudConfigInterface
+    {
+        $crud = $this->createStub(CrudConfigInterface::class);
+        $crud->method('getName')->willReturn($name);
+
+        return $crud;
     }
 
     public function testAnActionWhoseRoleIsOnThePathGetsNoRole(): void
