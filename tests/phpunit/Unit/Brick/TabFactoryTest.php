@@ -78,7 +78,7 @@ class TabFactoryTest extends TestCase
         $form = FormConfig::new()->setSublist('order');
         $config = TabConfig::new()
             ->adds('tab.parts', [$sublist, $form])
-            ->adds('tab.other', [SublistConfig::new('order', $this->createStub(CrudConfigInterface::class))], count: fn () => null);
+            ->addTab(Tab::new('tab.other', [SublistConfig::new('order', $this->createStub(CrudConfigInterface::class))])->setCount(null));
 
         $tabs = $this->tabs($config, [], (object) [], $built);
 
@@ -90,6 +90,24 @@ class TabFactoryTest extends TestCase
         self::assertNull($formView->getData()['title'], 'its title is the heading of the section of the sublist');
         self::assertSame('form.add_part', $formView->getData()['add_title']);
         self::assertSame(5, $formView->getData()['section_level']);
+    }
+
+    public function testTheCounterIgnoresASublistNotGranted(): void
+    {
+        $built = [];
+        $config = TabConfig::new()
+            ->adds('tab.parts', [
+                SublistConfig::new('order', $this->createStub(CrudConfigInterface::class))->setRole('ROLE_NOBODY'),
+            ])
+            ->adds('tab.lines', [
+                SublistConfig::new('order', $this->createStub(CrudConfigInterface::class))->setRole('ROLE_NOBODY'),
+                SublistConfig::new('order', $this->createStub(CrudConfigInterface::class))->setRole('ROLE_LINES'),
+            ]);
+
+        $tabs = $this->tabs($config, ['ROLE_LINES'], (object) [], $built);
+
+        self::assertNull($tabs[0]->getCount(), 'a sublist refused is not counted');
+        self::assertSame(5, $tabs[1]->getCount(), 'the first sublist granted');
     }
 
     /**

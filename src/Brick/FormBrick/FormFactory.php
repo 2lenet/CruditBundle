@@ -9,6 +9,7 @@ use Lle\CruditBundle\Brick\BrickResponse\FlashBrickResponse;
 use Lle\CruditBundle\Brick\BrickResponse\RedirectBrickResponse;
 use Lle\CruditBundle\Brick\BrickResponse\StatusBrickResponse;
 use Lle\CruditBundle\Brick\BrickResponseCollector;
+use Lle\CruditBundle\Builder\ListLinkQuery;
 use Lle\CruditBundle\Contracts\BrickConfigInterface;
 use Lle\CruditBundle\Contracts\CrudConfigInterface;
 use Lle\CruditBundle\Dto\BrickView;
@@ -29,9 +30,6 @@ use Symfony\Component\Security\Core\Authorization\AuthorizationCheckerInterface;
 
 class FormFactory extends AbstractBasicBrickFactory
 {
-    /** In the address of the record after an element is added under a sublist: its form is shown open again (lot 3.3.c). */
-    public const ADDED_PARAM = 'crudit_add';
-
     public function __construct(
         ResourceResolver $resourceResolver,
         RequestStack $requestStack,
@@ -353,7 +351,7 @@ class FormFactory extends AbstractBasicBrickFactory
 
         // an element added under a sublist: its form open again for the next one (lot 3.3.c)
         if ($brickConfig->isUnderSublist() && null !== $brickConfig->getAssocProperty()) {
-            return [...$params, 'tab' => $tab, self::ADDED_PARAM => $brickConfig->getAssocProperty()];
+            return [...$params, 'tab' => $tab, ListLinkQuery::ADDED_PARAM => $brickConfig->getAssocProperty()];
         }
 
         return [...$params, 'tab' => $tab];

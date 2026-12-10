@@ -23,6 +23,8 @@ class Tab
 
     /** @var callable|null fn (object $resource): ?int */
     private $count = null;
+    /** setCount() was called: the tab has a counter of its own (none with null), not the one of its first sublist */
+    private bool $countSet = false;
 
     private ?string $role = null;
 
@@ -90,20 +92,21 @@ class Tab
     }
 
     /**
-     * A counter after the label, computed on the record: fn (object $resource): ?int (null: no counter). Without it, the
-     * counter of a tab is the number of elements of its first sublist; `fn () => null` removes it.
+     * A counter after the label, computed on the record: fn (object $resource): ?int. `setCount(null)`: no counter.
+     * Without a call, the counter of a tab is the number of elements of its first sublist granted (TabFactory).
      */
     public function setCount(?callable $count): self
     {
         $this->count = $count;
+        $this->countSet = true;
 
         return $this;
     }
 
-    /** A counter of its own, set by setCount() (else the one of its first sublist, TabFactory). */
+    /** A counter of its own, set by setCount(), even null (else the one of its first sublist, TabFactory). */
     public function hasCount(): bool
     {
-        return null !== $this->count;
+        return $this->countSet;
     }
 
     public function getCount(?object $resource): ?int

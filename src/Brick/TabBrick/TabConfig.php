@@ -59,14 +59,17 @@ class TabConfig extends AbstractBrickConfig
         ?string $id = null,
         ?callable $count = null,
     ): self {
-        return $this->addTab(
-            Tab::new($label, $bricksConfig)
-                ->setRole($role)
-                ->setDisplayIf($displayIf)
-                ->setDisplayIfByRequest($displayIfByRequest)
-                ->setId($id)
-                ->setCount($count)
-        );
+        $tab = Tab::new($label, $bricksConfig)
+            ->setRole($role)
+            ->setDisplayIf($displayIf)
+            ->setDisplayIfByRequest($displayIfByRequest)
+            ->setId($id);
+        // no count given: the counter of its first sublist (a Tab with setCount(null) for none)
+        if (null !== $count) {
+            $tab->setCount($count);
+        }
+
+        return $this->addTab($tab);
     }
 
     /**

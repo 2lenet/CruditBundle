@@ -51,7 +51,7 @@ class PagerViewBuilder
             'perPageChoices' => $choices,
             'path' => $request?->getBaseUrl() . $request?->getPathInfo(),
             // the tab of a sublist kept, the marker of an element just added dropped
-            'query' => TableViewBuilder::query($request, $config['tab'] ?? null),
+            'query' => ListLinkQuery::of($request, $config['tab'] ?? null),
             'pageParam' => $name . '_offset',
             'mode' => 'offset',
             'limitParam' => $name . '_limit',

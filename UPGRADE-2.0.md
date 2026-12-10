@@ -1537,10 +1537,12 @@ icons of Font Awesome, totals and ruptures made by the template, nor the script 
   the path), for an element that has its own full form (the page is opened as it is: the element is not
   linked to the record, and once saved it does not come back to it, see doc/sublist.md);
   `setListLink(?filter, ?label)`, "Open in the list", the list filtered on the record (with `ROLE_<CRUD>_INDEX`;
-  the filter must exist in the filterset, else a `CruditException`);
+  the filter must exist in the filterset, else no link and a warning in the log);
   `setAddLabel()`, `setEmptyText()`.
-- **The counter of a tab** without `setCount()` is the number of elements of its first sublist (all pages):
-  `setCount(fn () => null)` for no counter.
+- **The counter of a tab** without `setCount()` is the number of elements of its first sublist granted (all pages):
+  `Tab::setCount(null)` for no counter (the argument `count` of `add()` / `adds()` left null keeps the counter of the
+  sublist).
+- **The role of a sublist** (`setRole()`) is still checked: refused, it is not shown, not queried, not counted.
 - **Fixed on the way**: the `path` of a total used the last row (`line` read outside the loop of the rows): it is not
   a link any more, as in the list; the sort of a column used the name of the field, not its `sortProperty`; the totals
   are computed after the rows, so that they always have the filter on the record.

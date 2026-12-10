@@ -9,8 +9,9 @@
  # controller `sublist` gives the focus to its first field, Cancel closes it and gives the focus back to the button);
  # it is open on a page sent back with its errors, and after an element is added (?crudit_add=<fieldname>), for the
  # next one. Without a form, setAddPath(): a link to the page that creates the element.
- # Block kept for the projects: before (above the table).
+ # Block kept for the projects: before (above the table). Shown only with its role (SublistConfig::setRole()).
  #}
+{% if view.role is not defined or not view.role or is_granted(view.role) %}
 {% set config = view.config %}
 {% set domain = config.translation_domain ?? null %}
 {% set base = view.id %}
@@ -82,3 +83,4 @@
         </section>
     {% endif %}
 </div>
+{% endif %}

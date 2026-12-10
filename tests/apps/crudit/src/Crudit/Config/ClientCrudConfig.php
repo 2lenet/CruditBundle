@@ -215,9 +215,15 @@ class ClientCrudConfig extends AbstractCrudConfig
                     ->setTitle('client.form.add_referred'),
             ]),
             'tab.interventions' => Tab::new('tab.interventions', [
+                // a sublist refused (its role): not shown, not counted
+                SublistConfig::new('referrer', $this)
+                    ->setFields([Field::new('name')])
+                    ->setRole(AllowAllVoter::NOBODY),
                 SublistConfig::new('client', $this->interventions)
                     ->setFields([Field::new('reference'), Field::new('status', WorkflowField::class)])
-                    ->setAddPath($this->interventions->getPath(CrudConfigInterface::NEW), 'intervention.new'),
+                    ->setAddPath($this->interventions->getPath(CrudConfigInterface::NEW), 'intervention.new')
+                    // the filterset of the interventions has no such filter: no link (a warning is logged)
+                    ->setListLink('missing'),
             ]),
             'tab.accounting' => Tab::new('tab.accounting', [TemplateConfig::new(['template' => 'client/_tab_accounting.html.twig'])])
                 ->setRole(AllowAllVoter::NOBODY),

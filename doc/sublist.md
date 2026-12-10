@@ -76,8 +76,8 @@ SublistConfig::new('client', $this->interventionCrudConfig)
 ```
 
 The filter is the `fieldname` of the sublist by default: an `EntityFilterType` of the filterset of that CRUD with that
-id. Without such a filter, a `CruditException` is thrown (the link would show every element): add the filter, or give
-the id of another one.
+id. Without such a filter, there is no link and a warning is logged (the link would show every element): add the
+filter, or give the id of another one.
 
 ## Sub-lists forms
 
@@ -146,4 +146,4 @@ the element or in its form type. Coming back to the record is up to the project.
 ## The counter of the tab
 
 In a tab without a counter of its own (`Tab::setCount()`), the counter after the label is the number of elements of
-its first sublist, all pages. `Tab::setCount(fn () => null)` removes it. See [tabs.md](tabs.md#a-counter).
+its first sublist granted (its role), all pages. `Tab::setCount(null)` removes it. See [tabs.md](tabs.md#a-counter).

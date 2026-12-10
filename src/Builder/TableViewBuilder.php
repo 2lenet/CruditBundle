@@ -6,7 +6,6 @@ namespace Lle\CruditBundle\Builder;
 
 use Lle\CruditBundle\Action\ActionView;
 use Lle\CruditBundle\Action\PageActionsBuilder;
-use Lle\CruditBundle\Brick\FormBrick\FormFactory;
 use Lle\CruditBundle\Dto\Action\AbstractAction;
 use Lle\CruditBundle\Dto\Action\DeleteAction;
 use Lle\CruditBundle\Dto\BrickView;
@@ -203,7 +202,7 @@ class TableViewBuilder
         $sorted = $sortField === $property;
         $url = null;
         if ($field->isSortable()) {
-            $query = array_merge(self::query($this->request(), $tab), [
+            $query = array_merge(ListLinkQuery::of($this->request(), $tab), [
                 $name . '_sort' => $property,
                 $name . '_sort_order' => $sorted && $sortDir === 'asc' ? 'desc' : 'asc',
             ]);
@@ -523,23 +522,6 @@ class TableViewBuilder
     private function text(string $html): string
     {
         return trim(preg_replace('/\s+/', ' ', html_entity_decode(strip_tags($html), ENT_QUOTES | ENT_HTML5)) ?? '');
-    }
-
-    /**
-     * The query of the links of a list: the one of the request, with the tab of a sublist (its tab is not in the address
-     * of a record opened on its default tab), without the marker of an element just added (the form would open again).
-     *
-     * @return array<string, mixed>
-     */
-    public static function query(?Request $request, ?string $tab): array
-    {
-        $query = $request?->query->all() ?? [];
-        unset($query[FormFactory::ADDED_PARAM]);
-        if (null !== $tab) {
-            $query['tab'] = $tab;
-        }
-
-        return $query;
     }
 
     private function request(): ?Request

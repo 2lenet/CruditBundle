@@ -170,6 +170,9 @@ class TabConfigTest extends TestCase
     public function testATabHasACounterOfItsOwnOnlyWhenSet(): void
     {
         self::assertFalse(Tab::new('tab.parts')->hasCount(), 'the counter of its first sublist then');
-        self::assertTrue(Tab::new('tab.parts')->setCount(fn () => null)->hasCount(), 'a tab without counter');
+        self::assertTrue(Tab::new('tab.parts')->setCount(null)->hasCount(), 'setCount(null): no counter, as in lot 3.3.b');
+        self::assertNull(Tab::new('tab.parts')->setCount(null)->getCount((object) []));
+        self::assertTrue(Tab::new('tab.parts')->setCount(fn () => null)->hasCount());
+        self::assertFalse(TabConfig::new()->adds('tab.parts', [])->getTabs()[0]->hasCount(), 'adds() without count: the counter of its first sublist');
     }
 }

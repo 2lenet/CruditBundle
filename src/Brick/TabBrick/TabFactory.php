@@ -7,9 +7,9 @@ namespace Lle\CruditBundle\Brick\TabBrick;
 use Lle\CruditBundle\Brick\AbstractBasicBrickFactory;
 use Lle\CruditBundle\Brick\FormBrick\FormConfig;
 use Lle\CruditBundle\Brick\SublistBrick\SublistConfig;
-use Lle\CruditBundle\Datasource\DatasourceParams;
 use Lle\CruditBundle\Builder\BrickBuilder;
 use Lle\CruditBundle\Contracts\BrickConfigInterface;
+use Lle\CruditBundle\Datasource\DatasourceParams;
 use Lle\CruditBundle\Dto\BrickView;
 use Lle\CruditBundle\Resolver\ResourceResolver;
 use Symfony\Component\HttpFoundation\RequestStack;
@@ -18,7 +18,7 @@ use Symfony\Component\Security\Core\Authorization\AuthorizationCheckerInterface;
 /**
  * The tabs of a record: only the tabs granted (their role, checked here: the bricks of a tab not granted are not built,
  * its form is not bound) and shown (displayIf, displayIfByRequest), each with its counter computed on the record (else the
- * number of elements of its first sublist). A form of a tab knows its tab from TabConfig::addTab(); a form of a sublist
+ * number of elements of its first sublist granted). A form of a tab knows its tab from TabConfig::addTab(); a form of a sublist
  * (FormConfig::isUnderSublist()) is rendered by its sublist (`data.add_form`), not as a brick of the tab.
  */
 class TabFactory extends AbstractBasicBrickFactory
@@ -84,9 +84,17 @@ class TabFactory extends AbstractBasicBrickFactory
                         $sublistView->setData([...$sublistView->getData(), 'add_form' => $formView]);
                     }
                 }
-                if (!$tab->hasCount() && [] !== $sublistViews) {
-                    $params = $sublistViews[0][1]->getConfig()['datasource_params'] ?? null;
-                    $count = $params instanceof DatasourceParams ? $params->getCount() : null;
+                if (!$tab->hasCount()) {
+                    foreach ($sublistViews as [$sublist, $sublistView]) {
+                        // a sublist refused is not shown (its template checks its role): not counted
+                        $sublistRole = $sublist->getRole();
+                        if (null !== $sublistRole && !$this->authorizationChecker->isGranted($sublistRole)) {
+                            continue;
+                        }
+                        $params = $sublistView->getConfig()['datasource_params'] ?? null;
+                        $count = $params instanceof DatasourceParams ? $params->getCount() : null;
+                        break;
+                    }
                 }
                 $view->setCount($count);
                 $tabs[] = $view;

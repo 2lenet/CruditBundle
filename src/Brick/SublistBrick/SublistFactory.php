@@ -5,10 +5,11 @@ declare(strict_types=1);
 namespace Lle\CruditBundle\Brick\SublistBrick;
 
 use Lle\CruditBundle\Brick\AbstractBasicBrickFactory;
-use Lle\CruditBundle\Brick\FormBrick\FormFactory;
 use Lle\CruditBundle\Brick\RuptureAwareTrait;
+use Lle\CruditBundle\Builder\ListLinkQuery;
 use Lle\CruditBundle\Contracts\BrickConfigInterface;
 use Lle\CruditBundle\Contracts\CrudConfigInterface;
+use Lle\CruditBundle\Contracts\FilterTypeInterface;
 use Lle\CruditBundle\Datasource\DatasourceFilter;
 use Lle\CruditBundle\Datasource\DatasourceParams;
 use Lle\CruditBundle\Dto\BrickView;
@@ -16,9 +17,9 @@ use Lle\CruditBundle\Dto\Field\Field;
 use Lle\CruditBundle\Dto\Path;
 use Lle\CruditBundle\Dto\ResourceView;
 use Lle\CruditBundle\Exception\CruditException;
-use Lle\CruditBundle\Contracts\FilterTypeInterface;
 use Lle\CruditBundle\Registry\FieldRegistry;
 use Lle\CruditBundle\Resolver\ResourceResolver;
+use Psr\Log\LoggerInterface;
 use Symfony\Component\HttpFoundation\RequestStack;
 use Symfony\Component\Routing\Generator\UrlGeneratorInterface;
 use Symfony\Component\Security\Core\Authorization\AuthorizationCheckerInterface;
@@ -36,8 +37,9 @@ class SublistFactory extends AbstractBasicBrickFactory
         RequestStack $requestStack,
         FieldRegistry $fieldRegistry,
         TranslatorInterface $translator,
-        private ?UrlGeneratorInterface $urlGenerator = null,
-        private ?AuthorizationCheckerInterface $authorizationChecker = null,
+        private UrlGeneratorInterface $urlGenerator,
+        private AuthorizationCheckerInterface $authorizationChecker,
+        private ?LoggerInterface $logger = null,
     ) {
         parent::__construct($resourceResolver, $requestStack);
         $this->fieldRegistry = $fieldRegistry;
@@ -54,6 +56,14 @@ class SublistFactory extends AbstractBasicBrickFactory
         $view = new BrickView($brickConfigurator);
         if ($brickConfigurator instanceof SublistConfig) {
             $config = $brickConfigurator->getConfig($this->getRequest());
+            // refused: not shown (its template checks the role too), no query
+            $role = $brickConfigurator->getRole();
+            if (null !== $role && !$this->authorizationChecker->isGranted($role)) {
+                return $view
+                    ->setTemplate($brickConfigurator->getTemplate() ?? '@LleCrudit/brick/sublist_items')
+                    ->setConfig($config)
+                    ->setData(['add_form' => null]);
+            }
             $resource = $this->getResource($brickConfigurator);
             // the lines first: they add the filter on the record that the totals need
             $lines = $this->getLines($brickConfigurator);
@@ -73,7 +83,7 @@ class SublistFactory extends AbstractBasicBrickFactory
                     // set by TabFactory: the view of the form of the tab that adds an element (FormConfig::setSublist())
                     'add_form' => null,
                     // an element was just added by that form: shown open again for the next one
-                    'added' => $brickConfigurator->getFieldname() === $this->getRequest()->query->get(FormFactory::ADDED_PARAM),
+                    'added' => $brickConfigurator->getFieldname() === $this->getRequest()->query->get(ListLinkQuery::ADDED_PARAM),
                     'add_url' => $this->getAddUrl($brickConfigurator, $resource),
                     'list_url' => $this->getListUrl($brickConfigurator),
                 ]);
@@ -177,10 +187,10 @@ class SublistFactory extends AbstractBasicBrickFactory
     private function getAddUrl(SublistConfig $brickConfigurator, object $resource): ?string
     {
         $path = $brickConfigurator->getAddPath($resource);
-        if (null === $path || null === $this->urlGenerator) {
+        if (null === $path) {
             return null;
         }
-        if (null !== $path->getRole() && !$this->authorizationChecker?->isGranted($path->getRole())) {
+        if (null !== $path->getRole() && !$this->authorizationChecker->isGranted($path->getRole())) {
             return null;
         }
 
@@ -189,33 +199,35 @@ class SublistFactory extends AbstractBasicBrickFactory
 
     /**
      * The list of the sub-CRUD filtered on the record (SublistConfig::setListLink()), as its filters send it
-     * (FilterState), on page 1; null without the right to see the list.
-     *
-     * @throws CruditException if the list has no such filter: the link would show every element
+     * (FilterState), on page 1; null without the right to see the list, or without the filter in its filterset (the
+     * link would show every element: a warning is logged).
      */
     private function getListUrl(SublistConfig $brickConfigurator): ?string
     {
         $filter = $brickConfigurator->getListLinkFilter();
         $id = $this->getRequest()->attributes->get('id');
-        if (null === $filter || null === $this->urlGenerator || !$id) {
+        if (null === $filter || !$id) {
             return null;
         }
         $crud = $brickConfigurator->getSubCrudConfig();
         $filterset = $crud->getFilterset();
         $found = false;
         foreach ($filterset?->getFilters() ?? [] as $filterType) {
-            $found = $found || $filterType->getId() === $filter;
+            if ($filterType->getId() === $filter) {
+                $found = true;
+                break;
+            }
         }
         if (null === $filterset || !$found) {
-            throw new CruditException(sprintf(
-                'The link to the list of the sublist "%s" needs the filter "%s" in the filterset of %s: add it, or give the id of another filter to setListLink().',
-                $brickConfigurator->getFieldname(),
-                $filter,
-                $crud::class,
-            ));
+            $this->logger?->warning(
+                'No link to the list for the sublist "{sublist}": the filterset of {crud} has no filter "{filter}". Add it, or give the id of another filter to setListLink().',
+                ['sublist' => $brickConfigurator->getFieldname(), 'filter' => $filter, 'crud' => $crud::class],
+            );
+
+            return null;
         }
         $role = sprintf('ROLE_%s_%s', $crud->getName(), CrudConfigInterface::INDEX);
-        if (null !== $this->authorizationChecker && !$this->authorizationChecker->isGranted($role)) {
+        if (!$this->authorizationChecker->isGranted($role)) {
             return null;
         }
         $key = 'filter_' . $filterset->getId() . '_' . $filter;

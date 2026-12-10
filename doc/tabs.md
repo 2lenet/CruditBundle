@@ -34,7 +34,8 @@ A counter after the label ("Parts 3"), computed on the record: give a `Tab` as t
 label (not the key of the array) gives its id and its roles.
 
 **Without `setCount()`, a tab that has a sublist counts its elements**: the counter is the number of elements of its
-first sublist, all pages (the count its pager already makes, no other query). `setCount(fn () => null)` removes it.
+first **granted** sublist, all pages (the count its pager already makes, no other query). `setCount(null)` removes it
+(on a `Tab`; the argument `count` of `add()` / `adds()` left null keeps the counter of the sublist).
 
 The counter is computed at each display of the record, for each tab shown: count without loading a collection. Map
 the association with `fetch: 'EXTRA_LAZY'` (`->count()` is then a `COUNT` query), or count in a repository.

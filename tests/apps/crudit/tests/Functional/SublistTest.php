@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Tests\Functional;
 
 use App\Entity\Client;
+use App\Entity\Intervention;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Component\DomCrawler\Crawler;
 
@@ -146,7 +147,22 @@ class SublistTest extends AppTestCase
         self::assertSame('New intervention', trim($link->text()));
         self::assertSame('/intervention/new', $link->attr('href'));
         self::assertCount(0, $sublist->filter('[aria-expanded], form'), 'no form under it');
-        self::assertCount(0, $sublist->filter('.crudit-sublist__list-link'), 'no link to the list: not asked');
+        self::assertCount(0, $sublist->filter('.crudit-sublist__list-link'), 'no link to the list: its filter is missing, the record is still shown');
+    }
+
+    public function testASublistRefusedIsNeitherShownNorCounted(): void
+    {
+        $bob = $this->client('Bob');
+        $crawler = $this->client->request('GET', '/client/show/' . $bob->getId() . '?tab=interventions');
+
+        self::assertResponseIsSuccessful();
+        // the panel has only the sublist granted (sublist() asserts one), the referred clients (role NOBODY) are not there
+        $this->sublist($crawler, 'interventions');
+        $interventions = $this->em()->getRepository(Intervention::class)->count(['client' => $bob]);
+        $referred = $this->em()->getRepository(Client::class)->count(['referrer' => $bob]);
+        self::assertNotSame($interventions, $referred, 'the two sublists must differ for this test');
+        $tab = $crawler->filter('.crudit-show-tabs [role="tab"]')->reduce(fn (Crawler $tab) => str_contains($tab->text(), 'Interventions'));
+        self::assertSame((string) $interventions, trim($tab->filter('.crudit-ui-tabs__count')->text()), 'the counter of the sublist granted');
     }
 
     private function sublist(Crawler $crawler, string $tab): Crawler
