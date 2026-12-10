@@ -147,3 +147,12 @@ Your users may notice these changes, but your code does not have to change.
 **URL field**
 - A value that is not an `http(s)` URL (`mailto:`, `ftp:`, `www.example.com`, a relative path...) is displayed as text, no longer as a link: use an `EmailField` for an email address, saved without `mailto:`.
 - The links of the URL field, and the external links of the menu that open in a new tab, get `rel="noopener noreferrer"`: the site opened no longer receives the page as referrer.
+
+**Fields with a role**
+- The role of a field (`Field::setRole()`) is now also applied to what is computed from it: the totals (`getTotalFields()`,
+  `getSublistTotalFields()`) and the rupture sorts of a list or sublist ignore a field the user may not see, and the
+  history of an entity no longer shows the old values of such a field (fields of the INDEX, SHOW, EDIT, NEW, DELETE and EXPORT
+  of the crud of the brick; the history of the entities of `otherEntities` is not filtered).
+- `createdAt`, `createdBy`, `updatedAt` and `updatedBy` of the show brick are hidden when the crud declares a field of the
+  same name with a role the user does not have. Without such a field, nothing changes.
+- A user without the role of a total field no longer sees that total: if you relied on it, give the role to the user.

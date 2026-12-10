@@ -8,6 +8,7 @@ use Doctrine\ORM\EntityManagerInterface;
 use Gedmo\Loggable\Entity\LogEntry;
 use Lle\CruditBundle\Brick\AbstractBasicBrickFactory;
 use Lle\CruditBundle\Contracts\BrickConfigInterface;
+use Lle\CruditBundle\Contracts\CrudConfigInterface;
 use Lle\CruditBundle\Dto\BrickView;
 use Lle\CruditBundle\Provider\ConfigProvider;
 use Lle\CruditBundle\Resolver\ResourceResolver;
@@ -58,7 +59,7 @@ class HistoryFactory extends AbstractBasicBrickFactory
         $item = $mainDatasource->get($mainId);
         $logs = [];
         if ($brickConfigurator instanceof HistoryConfig) {
-            $logs = $this->getLogEntriesDatasource($item, $brickConfigurator);
+            $logs = $this->getLogEntriesDatasource($item, $brickConfigurator, $this->getDeniedProperties($brickConfigurator));
             $options = $brickConfigurator->getOptions();
             if (array_key_exists('otherEntities', $options)) {
                 foreach ($options['otherEntities'] as $ds) {
@@ -81,7 +82,25 @@ class HistoryFactory extends AbstractBasicBrickFactory
         return $logs;
     }
 
-    private function getLogEntriesDatasource(object $item, HistoryConfig $config): array
+    /**
+     * Properties the user may not see: the history must not give back the old values of a field
+     * that the other screens hide with its role.
+     *
+     * @return string[]
+     */
+    private function getDeniedProperties(HistoryConfig $config): array
+    {
+        $crudConfig = $config->getCrudConfig();
+        $fields = [];
+        foreach (CrudConfigInterface::BASIC_FIELDS_KEYS as $key) {
+            $fields = array_merge($fields, array_values($crudConfig->getFields($key)));
+        }
+
+        return $this->resourceResolver->getDeniedFieldNames($fields);
+    }
+
+    /** @param string[] $deniedProperties */
+    private function getLogEntriesDatasource(object $item, HistoryConfig $config, array $deniedProperties = []): array
     {
         /** @var LogEntry $item */
 
@@ -99,6 +118,9 @@ class HistoryFactory extends AbstractBasicBrickFactory
                 $objectClass = $log->getObjectClass();
                 $metadata = $this->em->getClassMetadata($objectClass);
                 foreach ($log->getData() as $property => $value) {
+                    if (in_array($property, $deniedProperties, true)) {
+                        continue;
+                    }
                     if (is_array($value) && isset($value['date'], $value['timezone'])) {
                         // since DBAL4 dropped the "array" type, LogEntry::$data is stored as JSON:
                         // the \DateTime Gedmo puts in it are read back as arrays

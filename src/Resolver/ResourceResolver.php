@@ -39,6 +39,54 @@ class ResourceResolver
         );
     }
 
+    public function isFieldGranted(Field $field): bool
+    {
+        return $field->getRole() === null || $this->security->isGranted($field->getRole());
+    }
+
+    /**
+     * Keeps the fields the user may see, so that nothing is computed from a field hidden by its role
+     * (rupture sorts, totals).
+     *
+     * @param Field[] $fields
+     * @return Field[]
+     */
+    public function filterFields(array $fields): array
+    {
+        return array_values(array_filter($fields, fn(Field $field): bool => $this->isFieldGranted($field)));
+    }
+
+    /**
+     * @param array $totalFields shape of CrudConfigInterface::getTotalFields()
+     */
+    public function filterTotalFields(array $totalFields): array
+    {
+        return array_filter(
+            $totalFields,
+            fn(array $total): bool => !($total['field'] ?? null) instanceof Field || $this->isFieldGranted($total['field'])
+        );
+    }
+
+    /**
+     * Names of the fields of a crud that the user may not see.
+     *
+     * @param array<int|string, Field|Field[]> $fields
+     * @return string[]
+     */
+    public function getDeniedFieldNames(array $fields): array
+    {
+        $denied = [];
+        foreach ($fields as $field) {
+            foreach (is_array($field) ? $field : [$field] as $f) {
+                if (!$this->isFieldGranted($f)) {
+                    $denied[] = $f->getName();
+                }
+            }
+        }
+
+        return $denied;
+    }
+
     private function getFieldViews(
         array $fields,
         object $resource,

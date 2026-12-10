@@ -86,7 +86,7 @@ class SublistFactory extends AbstractBasicBrickFactory
         $dsParams->setEnableFilters(false);
         $dsParams->setFilters(array_merge($dsParams->getFilters(), [$fkFilter]));
         $dsParams->setCount($brickConfigurator->getDatasource()->count($dsParams));
-        $this->prependRuptureSorts($dsParams, $brickConfigurator->getFields());
+        $this->prependRuptureSorts($dsParams, $this->resourceResolver->filterFields($brickConfigurator->getFields()));
         $resources = $brickConfigurator->getDatasource()->list($dsParams);
 
         foreach ($resources as $resource) {
@@ -124,14 +124,16 @@ class SublistFactory extends AbstractBasicBrickFactory
         /** @var CrudConfigInterface $crudConfig */
         $crudConfig = $brickConfigurator->getSubCrudConfig();
 
-        if (count($crudConfig->getSublistTotalFields()) > 0) {
+        $totalFields = $this->resourceResolver->filterTotalFields($crudConfig->getSublistTotalFields());
+
+        if (count($totalFields) > 0) {
             /** @var DatasourceParams $dsParams */
             $dsParams = $brickConfigurator->getDatasourceParams();
             $dsParams->setCount($brickConfigurator->getDatasource()->count($dsParams));
             /** @var array $totalByField */
-            $totalByField = $brickConfigurator->getDatasource()->getTotals($dsParams, $crudConfig->getSublistTotalFields());
+            $totalByField = $brickConfigurator->getDatasource()->getTotals($dsParams, $totalFields);
 
-            return $this->buildTotalFieldViews($crudConfig->getSublistTotalFields(), $totalByField);
+            return $this->buildTotalFieldViews($totalFields, $totalByField);
         }
 
         return [];
@@ -145,8 +147,8 @@ class SublistFactory extends AbstractBasicBrickFactory
         return $this->computeGroupedTotals(
             $brickConfigurator->getDatasource(),
             $brickConfigurator->getDatasourceParams(),
-            $crudConfig->getSublistTotalFields(),
-            $brickConfigurator->getFields()
+            $this->resourceResolver->filterTotalFields($crudConfig->getSublistTotalFields()),
+            $this->resourceResolver->filterFields($brickConfigurator->getFields())
         );
     }
 
