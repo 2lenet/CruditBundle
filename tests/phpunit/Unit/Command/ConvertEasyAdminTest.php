@@ -102,7 +102,7 @@ class ConvertEasyAdminTest extends TestCase
         $tester->execute(['--delete' => true]);
 
         $this->assertSame(1, $tester->getStatusCode());
-        $this->assertStringContainsString('short "Name: Class" syntax', $tester->getDisplay());
+        $this->assertStringContainsString('must be a mapping', $tester->getDisplay());
         $this->assertFileExists($this->dir . '/src/Controller/Crudit/OrderController.php');
     }
 
