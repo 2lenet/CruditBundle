@@ -10,7 +10,6 @@ use Lle\CruditBundle\Field\DateField;
 use Lle\CruditBundle\Field\DateTimeField;
 use Lle\CruditBundle\Field\IntegerField;
 use Lle\CruditBundle\Field\NumberField;
-use Lle\CruditBundle\Exception\ExporterException;
 use Lle\CruditBundle\Exception\ExportLimitException;
 use Lle\CruditBundle\Field\TextAreaField;
 use PhpOffice\PhpSpreadsheet\Cell\Coordinate;
@@ -51,14 +50,26 @@ class ExcelExporter extends AbstractExporter
         $sheet = $spreadsheet->getActiveSheet();
         $headersAdded = false;
         $row = 1;
-        $count = 0;
+        $rowCount = 0;
 
         // used to limit the width of large columns
         $largeColumns = [];
 
         /** @var ResourceView $resource */
         foreach ($resources as $resource) {
-            $this->assertRowLimit(++$count, $params, self::XLS_MAX_ROWS - ($params->getIncludeHeaders() ? 1 : 0));
+            if (++$rowCount + ($params->getIncludeHeaders() ? 1 : 0) > self::XLS_MAX_ROWS) {
+                throw new ExportLimitException(sprintf(
+                    'The Excel format (.xls) is limited to %d rows, headers included.',
+                    self::XLS_MAX_ROWS
+                ));
+            }
+
+            if ($rowCount === 1 && count($resource->getFields()) > self::XLS_MAX_COLUMNS) {
+                throw new ExportLimitException(sprintf(
+                    'The Excel format (.xls) is limited to %d columns.',
+                    self::XLS_MAX_COLUMNS
+                ));
+            }
 
             if ($params->getIncludeHeaders() && !$headersAdded) {
                 $headers = $this->getHeaders($resource->getFields());
@@ -69,13 +80,6 @@ class ExcelExporter extends AbstractExporter
                 }
                 $row++;
                 $headersAdded = true;
-            }
-
-            if (count($resource->getFields()) > self::XLS_MAX_COLUMNS) {
-                throw new ExportLimitException(sprintf(
-                    'The Excel format (.xls) is limited to %d columns.',
-                    self::XLS_MAX_COLUMNS
-                ));
             }
 
             /** @var FieldView $field */
@@ -134,10 +138,7 @@ class ExcelExporter extends AbstractExporter
             }
         }
 
-        $path = tempnam(sys_get_temp_dir(), Exporter::EXCEL);
-        if ($path === false) {
-            throw new ExporterException('Unknown EXCEL exporter error');
-        }
+        $path = $this->createTempPath(Exporter::EXCEL);
 
         try {
             (new Xls($spreadsheet))->save($path);

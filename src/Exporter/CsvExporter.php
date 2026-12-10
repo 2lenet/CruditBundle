@@ -31,11 +31,7 @@ class CsvExporter extends AbstractExporter
 
     public function export(iterable $resources, ExportParams $params, array $total = []): string
     {
-        $path = tempnam(sys_get_temp_dir(), Exporter::CSV);
-
-        if ($path === false) {
-            throw new ExporterException("Unknown CSV exporter error");
-        }
+        $path = $this->createTempPath(Exporter::CSV);
 
         $file = fopen($path, "w");
         if ($file === false) {
@@ -46,12 +42,9 @@ class CsvExporter extends AbstractExporter
 
         try {
             $headersAdded = false;
-            $count = 0;
 
             /** @var ResourceView $resource */
             foreach ($resources as $resource) {
-                $this->assertRowLimit(++$count, $params);
-
                 if ($params->getIncludeHeaders() && !$headersAdded) {
                     $this->writeLine($file, $this->getHeaders($resource->getFields()), $params);
                     $headersAdded = true;

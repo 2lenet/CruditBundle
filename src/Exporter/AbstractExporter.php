@@ -5,7 +5,7 @@ namespace Lle\CruditBundle\Exporter;
 use Doctrine\Common\Collections\Collection;
 use Lle\CruditBundle\Contracts\ExporterInterface;
 use Lle\CruditBundle\Dto\FieldView;
-use Lle\CruditBundle\Exception\ExportLimitException;
+use Lle\CruditBundle\Exception\ExporterException;
 use Lle\CruditBundle\Field\CurrencyField;
 use Lle\CruditBundle\Field\DoctrineEntityField;
 
@@ -13,31 +13,37 @@ abstract class AbstractExporter implements ExporterInterface
 {
     /**
      * Neutralizes a text that a spreadsheet would run as a formula (CSV injection): a text starting with
-     * =, +, -, @, a tab or a carriage return is prefixed with an apostrophe. A number (-12.5) is left as is.
+     * =, @, a tab or a carriage return is prefixed with an apostrophe, and so is a text starting with + or -
+     * unless it is a number (-12.5, -12,50, +1 234,5 €, +33 6 12 34 56 78).
      */
     protected function neutralizeFormula(string $value): string
     {
-        if ($value === '' || !str_contains("=+-@\t\r", $value[0]) || is_numeric($value)) {
+        if ($value === '' || !str_contains("=+-@\t\r", $value[0])) {
+            return $value;
+        }
+
+        if ($value[0] !== '=' && $this->isNumber($value)) {
             return $value;
         }
 
         return "'" . $value;
     }
 
-    /**
-     * @param int $count the number of rows counted so far, this one included
-     * @param int|null $formatLimit own limit of the format, if any
-     */
-    protected function assertRowLimit(int $count, ExportParams $params, ?int $formatLimit = null): void
+    private function isNumber(string $value): bool
     {
-        $limit = $params->getMaxRows();
-        if ($formatLimit !== null) {
-            $limit = $limit > 0 ? min($limit, $formatLimit) : $formatLimit;
+        $compact = preg_replace('/[\s\x{00A0}\x{202F}]+/u', '', $value);
+
+        return $value[0] !== '@' && preg_match('/^[+-]\d+(?:[.,\']\d+)*(?:[€$£%])?$/u', (string)$compact) === 1;
+    }
+
+    protected function createTempPath(string $prefix): string
+    {
+        $path = tempnam(sys_get_temp_dir(), $prefix);
+        if ($path === false) {
+            throw new ExporterException(sprintf('Unknown %s exporter error', strtoupper($prefix)));
         }
 
-        if ($limit > 0 && $count > $limit) {
-            throw new ExportLimitException(sprintf('The export has more than %d rows.', $limit));
-        }
+        return $path;
     }
 
     protected function getValue(FieldView $field): string

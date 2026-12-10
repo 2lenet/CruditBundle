@@ -6,7 +6,7 @@ use PhpOffice\PhpSpreadsheet\Worksheet\PageSetup;
 
 class ExportParams
 {
-    public const DEFAULT_MAX_ROWS = 100000;
+    public const DEFAULT_MAX_ROWS = 20000;
 
     protected ?string $filename = null;
     protected string $separator = ";";
@@ -79,7 +79,7 @@ class ExportParams
     /**
      * Maximum number of exported rows, headers not included (0: no limit). Beyond it, the export is refused
      * with an ExportLimitException instead of loading everything in memory.
-     * The Excel format (.xls) is also limited to 65 535 rows by the format itself.
+     * The Excel format (.xls) is also limited to 65 536 rows (headers included) by the format itself.
      *
      * Supported by: CSV, Excel, PDF
      */

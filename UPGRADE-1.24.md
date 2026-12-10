@@ -164,12 +164,18 @@ Your users may notice these changes, but your code does not have to change.
   same name with a role the user does not have, each one independently. Without such a field, nothing changes.
 
 **Exports**
-- An export is limited to 100 000 rows (`ExportParams::setMaxRows()`, `0` for no limit): above it, the user goes back to the list
-  with an error message instead of waiting for a file that may exhaust the memory. Raise or remove the limit in
-  `getExportParams()` if you export more. The `.xls` format is also limited to 65 535 rows and 256 columns, with the same message.
-- In the CSV export, a text starting with `=`, `+`, `-` or `@` (or a tab) is prefixed with an apostrophe, so that a spreadsheet
-  does not run it as a formula. A number (`-12.5`) is left as is. The CSV no longer escapes `\` (the escape character of
-  `fputcsv` is now empty), as the CSV standard does not know it.
+- An export is limited to 20 000 rows (`ExportParams::setMaxRows()`, `0` for no limit), for every format and every exporter, custom
+  ones included: above it, nothing is loaded, and the user goes back to the list with an error message instead of waiting for a file
+  that may exhaust the memory. Raise or remove the limit in `getExportParams()` if you export more. The `.xls` format is also
+  limited to 65 536 rows (headers included) and 256 columns, with the same message.
+- In the CSV export, a text starting with `=`, `@`, a tab or a carriage return, and a text starting with `+` or `-` that is not a number,
+  is prefixed with an apostrophe, so that a spreadsheet does not run it as a formula. Numbers are left as is, whatever the decimal
+  separator (`-12.5`, `-12,50`, `+1 234,5 €`), and so are phone numbers made of digits and spaces: Excel may still show
+  `+33612345678` without its `+`, as before.
+- The CSV changes its escape character: `fputcsv` is now called with an empty one, as the CSV standard has none (and the default
+  is deprecated since PHP 8.4). A `\` followed by a quote is no longer read as an escaped quote: if you read these files with
+  `fgetcsv` and its default escape, pass `escape: ''` too.
 - The headers of the Excel export are written as text: a label starting with `=` is no longer a formula.
 - The temporary file of an export that fails is deleted.
-- Custom exporters extending `AbstractExporter` can use `neutralizeFormula()` and `assertRowLimit()`.
+- Custom exporters extending `AbstractExporter` can use `neutralizeFormula()` for the cells of a text format and
+  `createTempPath()` for their temporary file.

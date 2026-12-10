@@ -316,9 +316,13 @@ trait TraitCrudController
         $format = $request->query->get("format", "csv");
         $params = $this->config->getExportParams($format);
 
-        // we request all of the filtered resources, so no limit, except the one of the export:
-        // one more row than the maximum is enough for the exporter to refuse it
-        $dsParams->setLimit($params->getMaxRows() > 0 ? $params->getMaxRows() + 1 : 0);
+        // refused before loading anything
+        if ($params->getMaxRows() > 0 && $datasource->count($dsParams) > $params->getMaxRows()) {
+            return $this->exportLimitResponse($request);
+        }
+
+        // we request all of the filtered resources, so no limit
+        $dsParams->setLimit(0);
         // Get all ressources i.e ask export on page 2 you also need the results from page 1
         $dsParams->setOffset(0);
         $resources = $datasource->list($dsParams);
@@ -365,9 +369,7 @@ trait TraitCrudController
                 $totals,
             );
         } catch (ExportLimitException) {
-            $this->addFlash('danger', 'crudit.flash.error.export_limit');
-
-            return $this->redirectToReferrer($request, $this->generateUrl($this->config->getRootRoute() . '_index'));
+            return $this->exportLimitResponse($request);
         }
 
         $response = new BinaryFileResponse($path);
@@ -384,6 +386,13 @@ trait TraitCrudController
         $response->headers->set('Content-Type', $contentType);
 
         return $response;
+    }
+
+    private function exportLimitResponse(Request $request): Response
+    {
+        $this->addFlash('danger', 'crudit.flash.error.export_limit');
+
+        return $this->redirectToReferrer($request, $this->generateUrl($this->config->getRootRoute() . '_index'));
     }
 
     #[Route('/workflow/{id}', methods: ['POST'])]

@@ -8,6 +8,7 @@ use Lle\CruditBundle\Dto\ResourceView;
 use Lle\CruditBundle\Exception\ExportLimitException;
 use Lle\CruditBundle\Exporter\CsvExporter;
 use Lle\CruditBundle\Exporter\ExcelExporter;
+use Lle\CruditBundle\Exporter\Exporter;
 use Lle\CruditBundle\Exporter\ExportParams;
 use Lle\CruditBundle\Exporter\PdfExporter;
 use PHPUnit\Framework\TestCase;
@@ -37,8 +38,14 @@ class ExportHardeningTest extends TestCase
         $resources = [
             $this->resource('=HYPERLINK("http://evil")', '=1+1'),
             $this->resource('x', '@SUM(A1)'),
+            $this->resource('x', '-2+3'),
+            $this->resource('x', "+cmd|' /C calc'!A0"),
+            $this->resource('x', '=-12.5'),
             $this->resource('x', '-12.5'),
-            $this->resource('x', "+33 1 23 45 67 89"),
+            $this->resource('x', '-12,50'),
+            $this->resource('x', "-1\u{202F}234,50"),
+            $this->resource('x', '+1 234,5 €'),
+            $this->resource('x', '+33 1 23 45 67 89'),
             $this->resource('x', 'normal'),
         ];
 
@@ -50,8 +57,14 @@ class ExportHardeningTest extends TestCase
             '"\'=HYPERLINK(""http://evil"")"',
             '\'=1+1',
             '\'@SUM(A1)',
+            '\'-2+3',
+            '"\'+cmd|\' /C calc\'!A0"',
+            '\'=-12.5',
             '-12.5',
-            '"\'+33 1 23 45 67 89"',
+            '-12,50',
+            "-1\u{202F}234,50",
+            '"+1 234,5 €"',
+            '"+33 1 23 45 67 89"',
             'normal',
         ], $lines);
     }
@@ -68,45 +81,80 @@ class ExportHardeningTest extends TestCase
         self::assertSame("\"a\\\"\"b\"\n", $content);
     }
 
-    public function testCsvRefusesTooManyRowsAndRemovesItsFile(): void
+    public function testCsvRemovesItsFileWhenTheExportFails(): void
     {
-        $before = glob(sys_get_temp_dir() . '/csv*') ?: [];
-        $resources = [$this->resource('c', 1), $this->resource('c', 2), $this->resource('c', 3)];
+        $exporter = new class ($this->translator()) extends CsvExporter {
+            public ?string $path = null;
+
+            protected function createTempPath(string $prefix): string
+            {
+                return $this->path = parent::createTempPath($prefix);
+            }
+        };
+        $first = $this->resource('c', 1);
+        $resources = (static function () use ($first) {
+            yield $first;
+            throw new \RuntimeException('failure');
+        })();
 
         try {
-            (new CsvExporter($this->translator()))->export($resources, ExportParams::new()->setMaxRows(2));
-            self::fail('The limit was not applied.');
-        } catch (ExportLimitException) {
-            self::assertSame($before, glob(sys_get_temp_dir() . '/csv*') ?: []);
+            $exporter->export($resources, ExportParams::new());
+            self::fail('The exception was swallowed.');
+        } catch (\RuntimeException) {
+            self::assertNotNull($exporter->path);
+            self::assertFileDoesNotExist($exporter->path);
         }
+    }
+
+    /**
+     * @return iterable<string, array{string}>
+     */
+    public static function formats(): iterable
+    {
+        yield 'csv' => [Exporter::CSV];
+        yield 'xls' => [Exporter::EXCEL];
+        yield 'pdf' => [Exporter::PDF];
+    }
+
+    #[\PHPUnit\Framework\Attributes\DataProvider('formats')]
+    public function testExporterRefusesTooManyRowsForEveryFormat(string $format): void
+    {
+        $exporter = new Exporter([
+            new CsvExporter($this->translator()),
+            new ExcelExporter($this->translator()),
+            new PdfExporter($this->translator()),
+        ]);
+        $resources = [$this->resource('c', 1), $this->resource('c', 2), $this->resource('c', 3)];
+
+        $this->expectException(ExportLimitException::class);
+        $exporter->export($resources, $format, ExportParams::new()->setMaxRows(2));
     }
 
     public function testMaxRowsIsAcceptedAtTheLimitAndZeroMeansNoLimit(): void
     {
+        $exporter = new Exporter([new CsvExporter($this->translator())]);
         $resources = [$this->resource('c', 1), $this->resource('c', 2)];
-        $exporter = new CsvExporter($this->translator());
 
         foreach ([2, 0] as $max) {
-            $path = $exporter->export($resources, ExportParams::new()->setMaxRows($max));
+            $path = $exporter->export($resources, Exporter::CSV, ExportParams::new()->setMaxRows($max));
             self::assertFileExists($path);
             unlink($path);
         }
+        self::assertSame(20000, ExportParams::DEFAULT_MAX_ROWS);
         self::assertSame(ExportParams::DEFAULT_MAX_ROWS, ExportParams::new()->getMaxRows());
         self::assertSame(0, ExportParams::new()->setMaxRows(-5)->getMaxRows());
     }
 
-    public function testPdfAndExcelRefuseTooManyRows(): void
+    public function testExcelRefusesMoreRowsThanTheFormatHeadersIncluded(): void
     {
-        $resources = [$this->resource('c', 1), $this->resource('c', 2)];
-
-        foreach ([new PdfExporter($this->translator()), new ExcelExporter($this->translator())] as $exporter) {
-            try {
-                $exporter->export($resources, ExportParams::new()->setMaxRows(1));
-                self::fail($exporter::class . ': the limit was not applied.');
-            } catch (ExportLimitException) {
-                $this->addToAssertionCount(1);
+        $resources = (function () {
+            for ($i = 0; $i < 65536; $i++) {
+                yield $this->resource('c', 1);
             }
-        }
+        })();
+
+        $this->expectException(ExportLimitException::class);
+        (new ExcelExporter($this->translator()))->export($resources, ExportParams::new()->setMaxRows(0));
     }
 
     public function testExcelHeaderStartingWithEqualIsNotAFormula(): void
