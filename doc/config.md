@@ -83,7 +83,7 @@ Only the pages of the application's own host (the scheme and port are not compar
 they are the targets of the redirections (after a form, a delete, a workflow transition) and of the "Cancel"
 and "Back" buttons.
 
-#### Behavior change (1.23.0)
+#### Behavior change (1.24.0)
 
 - A link from another site (a subdomain included) is no longer kept as the page to go back to:
   after a form, "Cancel" and "Back", the user goes to the list. The entries of another host already in session are ignored.

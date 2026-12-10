@@ -124,3 +124,26 @@ use `$this->requestStack->getMainRequest()`.
 ```bash
 grep -rn "extends FileType\|extends FilterState\|extends GedmoTranslatableType" src/
 ```
+
+### 7. Check that your reverse proxy forwards the `Host` header
+
+The pages kept for "Back", "Cancel" and the redirections after a form must be on the host of the application
+(the scheme and port are not compared). Behind a reverse proxy that does not forward the `Host` header of the browser,
+every page is rejected and these buttons always go to the list, without any error.
+With nginx, check `proxy_set_header Host $host;`; with another proxy, see
+[Symfony behind a reverse proxy](https://symfony.com/doc/current/deployment/proxies.html).
+This is a configuration of the server, not of the project: there is nothing to grep.
+
+See [the navigation session](doc/config.md).
+
+## Behavior changes without action
+
+Your users may notice these changes, but your code does not have to change.
+
+**Navigation**
+- A link from another site (a subdomain included) is no longer kept as the page to go back to: after a form, "Cancel" and "Back", the user goes to the list.
+- The navigation stack is no longer updated on sub-requests, nor on a request without session cookie (for example the first page after a "remember me" login).
+
+**URL field**
+- A value that is not an `http(s)` URL (`mailto:`, `ftp:`, `www.example.com`, a relative path...) is displayed as text, no longer as a link: use an `EmailField` for an email address, saved without `mailto:`.
+- The links of the URL field, and the external links of the menu that open in a new tab, get `rel="noopener noreferrer"`: the site opened no longer receives the page as referrer.

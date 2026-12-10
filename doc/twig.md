@@ -43,7 +43,7 @@ Example :
 The template of the URL field (`UrlField`, Doctrine type `url`) does this.
 Crudit only checks the value when it is displayed: to refuse it when it is saved, add `Assert\Url` on your entity.
 
-### Behavior change (1.23.0)
+### Behavior change (1.24.0)
 
 The URL field displays a value that is not an `http(s)` URL (`ftp:`, `mailto:`, `www.example.com`, a relative path...)
 as text, no longer as a link. The links of the URL field and the external links of the menu that open
