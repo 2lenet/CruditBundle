@@ -188,13 +188,13 @@ class FormFactory extends AbstractBasicBrickFactory
 
     /**
      * The creation form of the CRUD with the query of the request (a creation under a sublist, a prefilled filter…),
-     * without the tab of the record: the creation page has none. Null: the CRUD has no creation page.
+     * without the tab of the record nor the marker of an element added under a sublist: the creation page has none. Null: the CRUD has no creation page.
      */
     private function generateNewPath(FormConfig $brickConfig): ?string
     {
         $path = $brickConfig->getCrudConfig()->getPath(CrudConfigInterface::NEW);
         $query = $this->getRequest()->query->all();
-        unset($query['tab']);
+        unset($query['tab'], $query[ListLinkQuery::ADDED_PARAM]);
         try {
             return $this->urlGenerator->generate($path->getRoute(), [...$query, ...$path->getParams()]);
         } catch (RouteNotFoundException) {
@@ -308,7 +308,8 @@ class FormFactory extends AbstractBasicBrickFactory
         }
         $request = $this->getRequest();
 
-        return $request->getBaseUrl() . $request->getPathInfo() . '?' . http_build_query([...$request->query->all(), 'tab' => $tab]);
+        // without the marker of an element just added under a sublist: it would open its form again after this one
+        return $request->getBaseUrl() . $request->getPathInfo() . '?' . http_build_query(ListLinkQuery::of($request, $tab));
     }
 
     private function getRedirectPath(FormConfig $brickConfig, mixed $resource): string

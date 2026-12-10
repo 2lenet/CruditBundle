@@ -1325,7 +1325,7 @@ const tabState = () => page.evaluate(() => ({
     focus: document.activeElement?.getAttribute('role'),
 }));
 let tabsNow = await tabState();
-assert.deepEqual(tabsNow.tabs, [['Tags', 'true'], ['Notes', 'false'], ['Referred', 'false'], ['Interventions', 'false']], `tabs: the tabs granted, the first selected (${JSON.stringify(tabsNow)})`);
+assert.deepEqual(tabsNow.tabs, [['Tags', 'true'], ['Notes', 'false'], ['Referred', 'false'], ['Interventions', 'false'], ['Planning', 'false']], `tabs: the tabs granted, the first selected (${JSON.stringify(tabsNow)})`);
 // Not a named region (read a third time after the heading and the tablist)
 assert.equal(await page.$eval('.crudit-show-tabs', (s) => s.hasAttribute('aria-labelledby') || s.hasAttribute('aria-label')), false, 'tabs: the section is not a named region');
 assert.equal(await page.$eval('.crudit-show-tabs [role="tablist"]', (l) => l.getAttribute('aria-label')), 'Related information');
@@ -1339,7 +1339,7 @@ assert.deepEqual([tabsNow.shown, tabsNow.tab, tabsNow.focus], [['tags'], 'tags',
 await page.keyboard.press('End');
 await page.reload({waitUntil: 'networkidle0'});
 tabsNow = await tabState();
-assert.deepEqual([tabsNow.shown, tabsNow.tabs[3][1]], [['interventions'], 'true'], `tabs: a reload does not keep the tab (${JSON.stringify(tabsNow)})`);
+assert.deepEqual([tabsNow.shown, tabsNow.tabs[4][1]], [['planning'], 'true'], `tabs: a reload does not keep the tab (${JSON.stringify(tabsNow)})`);
 await page.click('.crudit-show-tabs [role="tab"]:nth-child(2)');
 await shot(page, 'record-tabs');
 await axe(page, 'record with tabs');
@@ -2241,8 +2241,9 @@ for (const [width, rtl] of [[1280, false], [1280, true], [360, false]]) {
 ok('Markdown editor: connected, tools, list, link, preview from the server, keyboard, RTL, phone');
 
 // ---------- Sublist of a record (lot 3.3.c): the Table of the list in the tab "Referred", the button "Add" that opens
-// the form under it (focus on its first field), an element added (the form open again, the focus on its first field,
-// the counter of the tab and the table updated), Cancel that closes it (the focus back on the button), the cards and no
+// the form under it (rendered open for the pages without JavaScript, closed by the controller; focus on its first
+// field), an element added (the form open again, the focus on its first field, the counter of the tab and the table
+// updated), Cancel and Escape that close it (the focus back on the button), the cards and no
 // horizontal scroll on a phone, axe in light, in dark and right to left. The tab "Interventions": a link to the page
 // that creates one. At the end: it adds a client, the sections above count them.
 page = await open(1440, clientPath + '?tab=referred');
@@ -2284,6 +2285,12 @@ await page.click('.crudit-show-tabs [role="tabpanel"]:not([hidden]) section.crud
 sublistNow = await sublistState();
 assert.deepEqual([sublistNow.expanded, sublistNow.formShown], ['false', false], `sublist: Cancel closes the form without leaving (${JSON.stringify(sublistNow)})`);
 assert.ok(await page.evaluate(() => document.activeElement?.matches('.crudit-sublist__toolbar button[aria-controls]')), 'sublist: the focus back on the button');
+// Escape from a field of the form closes it too
+await page.click('.crudit-show-tabs [role="tabpanel"]:not([hidden]) .crudit-sublist__toolbar button[aria-controls]');
+await page.keyboard.press('Escape');
+sublistNow = await sublistState();
+assert.deepEqual([sublistNow.expanded, sublistNow.formShown], ['false', false], `sublist: Escape closes the form (${JSON.stringify(sublistNow)})`);
+assert.ok(await page.evaluate(() => document.activeElement?.matches('.crudit-sublist__toolbar button[aria-controls]')), 'sublist: Escape gives the focus back to the button');
 await shot(page, 'record-sublist');
 await axe(page, 'sublist');
 await page.setViewport({width: 360, height: 800});

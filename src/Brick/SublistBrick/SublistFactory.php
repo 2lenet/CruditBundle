@@ -17,9 +17,9 @@ use Lle\CruditBundle\Dto\Field\Field;
 use Lle\CruditBundle\Dto\Path;
 use Lle\CruditBundle\Dto\ResourceView;
 use Lle\CruditBundle\Exception\CruditException;
+use Lle\CruditBundle\Filter\FilterType\EntityFilterType;
 use Lle\CruditBundle\Registry\FieldRegistry;
 use Lle\CruditBundle\Resolver\ResourceResolver;
-use Psr\Log\LoggerInterface;
 use Symfony\Component\HttpFoundation\RequestStack;
 use Symfony\Component\Routing\Generator\UrlGeneratorInterface;
 use Symfony\Component\Security\Core\Authorization\AuthorizationCheckerInterface;
@@ -39,7 +39,6 @@ class SublistFactory extends AbstractBasicBrickFactory
         TranslatorInterface $translator,
         private UrlGeneratorInterface $urlGenerator,
         private AuthorizationCheckerInterface $authorizationChecker,
-        private ?LoggerInterface $logger = null,
     ) {
         parent::__construct($resourceResolver, $requestStack);
         $this->fieldRegistry = $fieldRegistry;
@@ -83,7 +82,7 @@ class SublistFactory extends AbstractBasicBrickFactory
                     // set by TabFactory: the view of the form of the tab that adds an element (FormConfig::setSublist())
                     'add_form' => null,
                     // an element was just added by that form: shown open again for the next one
-                    'added' => $brickConfigurator->getFieldname() === $this->getRequest()->query->get(ListLinkQuery::ADDED_PARAM),
+                    'added' => $this->isAdded($brickConfigurator),
                     'add_url' => $this->getAddUrl($brickConfigurator, $resource),
                     'list_url' => $this->getListUrl($brickConfigurator),
                 ]);
@@ -183,6 +182,18 @@ class SublistFactory extends AbstractBasicBrickFactory
         return $brickConfigurator->getFields();
     }
 
+    /**
+     * An element was just added under this sublist (?crudit_add=<fieldname>): the same property, in the same tab (two
+     * tabs may each have a sublist with a form on the same property).
+     */
+    private function isAdded(SublistConfig $brickConfigurator): bool
+    {
+        $query = $this->getRequest()->query;
+
+        return $brickConfigurator->getFieldname() === $query->get(ListLinkQuery::ADDED_PARAM)
+            && $brickConfigurator->getTab() === $query->get('tab');
+    }
+
     /** The page that creates an element (SublistConfig::setAddPath()), if the user may open it. */
     private function getAddUrl(SublistConfig $brickConfigurator, object $resource): ?string
     {
@@ -199,8 +210,10 @@ class SublistFactory extends AbstractBasicBrickFactory
 
     /**
      * The list of the sub-CRUD filtered on the record (SublistConfig::setListLink()), as its filters send it
-     * (FilterState), on page 1; null without the right to see the list, or without the filter in its filterset (the
-     * link would show every element: a warning is logged).
+     * (FilterState), on page 1; null without the right to see the list.
+     *
+     * @throws CruditException if the filter is not an EntityFilterType of the filterset of the sub-CRUD (the link would
+     *                         show every element)
      */
     private function getListUrl(SublistConfig $brickConfigurator): ?string
     {
@@ -211,20 +224,22 @@ class SublistFactory extends AbstractBasicBrickFactory
         }
         $crud = $brickConfigurator->getSubCrudConfig();
         $filterset = $crud->getFilterset();
-        $found = false;
-        foreach ($filterset?->getFilters() ?? [] as $filterType) {
-            if ($filterType->getId() === $filter) {
-                $found = true;
+        $filterType = null;
+        foreach ($filterset?->getFilters() ?? [] as $candidate) {
+            if ($candidate->getId() === $filter) {
+                $filterType = $candidate;
                 break;
             }
         }
-        if (null === $filterset || !$found) {
-            $this->logger?->warning(
-                'No link to the list for the sublist "{sublist}": the filterset of {crud} has no filter "{filter}". Add it, or give the id of another filter to setListLink().',
-                ['sublist' => $brickConfigurator->getFieldname(), 'filter' => $filter, 'crud' => $crud::class],
-            );
-
-            return null;
+        if (null === $filterset || !$filterType instanceof EntityFilterType) {
+            throw new CruditException(sprintf(
+                'The link to the list of the sublist "%s" needs the filter "%s" in the filterset of %s, an %s (%s): add it, or give the id of another one to setListLink().',
+                $brickConfigurator->getFieldname(),
+                $filter,
+                $crud::class,
+                EntityFilterType::class,
+                null === $filterType ? 'not found' : $filterType::class . ' given',
+            ));
         }
         $role = sprintf('ROLE_%s_%s', $crud->getName(), CrudConfigInterface::INDEX);
         if (!$this->authorizationChecker->isGranted($role)) {

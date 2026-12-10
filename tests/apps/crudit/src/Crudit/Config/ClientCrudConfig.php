@@ -11,6 +11,7 @@ use App\Form\ClientBatchType;
 use App\Form\ClientEditType;
 use App\Form\ClientNotesType;
 use App\Form\ClientType;
+use App\Form\InterventionQuickType;
 use App\Form\ReferredClientType;
 use App\Security\AllowAllVoter;
 use Lle\CruditBundle\Brick\FormBrick\FormConfig;
@@ -190,7 +191,8 @@ class ClientCrudConfig extends AbstractCrudConfig
      * (AllowAllVoter::NOBODY: not rendered).
      * Lot 3.3.c: the sublist of the referred clients with its total, the action "Edit", the link to the list filtered
      * on the client and the form to add one under it (the counter of the tab is its number of clients); the
-     * interventions of the client, with a link to the page that creates one.
+     * interventions of the client, with a link to the page that creates one; the planning, a form under the sublist of
+     * the interventions (another CRUD than the record: back to the client once added, not to the intervention).
      */
     public function getTabs(): array
     {
@@ -221,9 +223,16 @@ class ClientCrudConfig extends AbstractCrudConfig
                     ->setRole(AllowAllVoter::NOBODY),
                 SublistConfig::new('client', $this->interventions)
                     ->setFields([Field::new('reference'), Field::new('status', WorkflowField::class)])
-                    ->setAddPath($this->interventions->getPath(CrudConfigInterface::NEW), 'intervention.new')
-                    // the filterset of the interventions has no such filter: no link (a warning is logged)
-                    ->setListLink('missing'),
+                    ->setAddPath($this->interventions->getPath(CrudConfigInterface::NEW), 'intervention.new'),
+            ]),
+            'tab.planning' => Tab::new('tab.planning', [
+                SublistConfig::new('client', $this->interventions)
+                    ->setFields([Field::new('reference'), Field::new('technician')]),
+                FormConfig::new(['horizontalForm' => true])
+                    ->setForm(InterventionQuickType::class)
+                    ->setDataSource($this->interventions->getDatasource())
+                    ->setSublist('client')
+                    ->setTitle('client.form.plan_intervention'),
             ]),
             'tab.accounting' => Tab::new('tab.accounting', [TemplateConfig::new(['template' => 'client/_tab_accounting.html.twig'])])
                 ->setRole(AllowAllVoter::NOBODY),

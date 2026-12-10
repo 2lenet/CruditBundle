@@ -80,10 +80,12 @@ class SublistTest extends AppTestCase
         $sublist = $this->sublist($crawler, 'referred');
         $button = $sublist->filter('.crudit-sublist__toolbar button[aria-controls]');
         self::assertSame('Add', trim($button->text()));
-        self::assertSame('false', $button->attr('aria-expanded'));
+        // rendered open, as in 1.x without JavaScript: the controller closes it (open value false)
+        self::assertSame('true', $button->attr('aria-expanded'));
         $section = $sublist->filter('#' . $button->attr('aria-controls'));
         self::assertSame('section', $section->nodeName());
-        self::assertNotNull($section->attr('hidden'), 'closed until the button opens it');
+        self::assertNull($section->attr('hidden'), 'reachable without the controller');
+        self::assertSame('false', $sublist->attr('data-2lenet--crudit-bundle--sublist-open-value'), 'the controller closes it');
         self::assertSame('Add a referred client', $section->filter('h4')->text(), 'the title of the form names its section');
         self::assertSame($section->filter('h4')->attr('id'), $section->attr('aria-labelledby'));
         // The form is in the sublist, not a brick of its own in the tab
@@ -108,10 +110,42 @@ class SublistTest extends AppTestCase
         self::assertSame('true', $sublist->attr('data-2lenet--crudit-bundle--sublist-open-value'));
         self::assertCount(2, $sublist->filter('tbody tr'));
         self::assertSame('Referred 2', trim($crawler->filter('.crudit-show-tabs [role="tab"][aria-selected="true"]')->text()));
-        // The links of the sublist do not open the form again
+        // The links of the sublist do not open the form again, nor the other forms of the record once sent
         foreach ($sublist->filter('thead a')->each(fn (Crawler $a) => (string) $a->attr('href')) as $href) {
             self::assertStringNotContainsString('crudit_add', $href);
         }
+        $actions = $crawler->filter('form[action]')->each(fn (Crawler $form) => (string) $form->attr('action'));
+        self::assertContains('/client/show/' . $bob->getId() . '?tab=notes', $actions, 'the form of the notes, sent to its tab');
+        foreach ($actions as $action) {
+            self::assertStringNotContainsString('crudit_add', $action);
+        }
+        // The form under the sublist of the same property in another tab is not opened
+        self::assertSame('false', $this->sublist($crawler, 'planning')->attr('data-2lenet--crudit-bundle--sublist-open-value'));
+    }
+
+    public function testTheFormOfAnElementOfAnotherCrud(): void
+    {
+        $bob = $this->client('Bob');
+        $before = $this->em()->getRepository(Intervention::class)->count(['client' => $bob]);
+        $crawler = $this->client->request('GET', '/client/show/' . $bob->getId() . '?tab=planning');
+
+        $section = $this->sublist($crawler, 'planning')->filter('section.crudit-sublist__form');
+        self::assertSame('Plan an intervention', $section->filter('h4')->text());
+        self::assertSame('/client/show/' . $bob->getId() . '?tab=planning', $section->filter('.crudit-ui-form-actions__cancel')->attr('href'), 'Cancel: back to the client, not to the interventions');
+        $form = $section->filter('form')->form();
+        $form->setValues([$this->fieldName($section, 'reference') => 'INT-PLAN-1', $this->fieldName($section, 'technician') => 'Eve']);
+        $this->client->submit($form);
+
+        // back to the record of the client, not to the intervention (whose id would be another one)
+        self::assertResponseRedirects('/client/show/' . $bob->getId() . '?tab=planning&crudit_add=client');
+        $added = $this->em()->getRepository(Intervention::class)->findOneBy(['reference' => 'INT-PLAN-1']);
+        self::assertNotNull($added);
+        self::assertSame($bob->getId(), $added->getClient()?->getId(), 'linked to the record');
+        $crawler = $this->client->followRedirect();
+        $sublist = $this->sublist($crawler, 'planning');
+        self::assertSame('true', $sublist->attr('data-2lenet--crudit-bundle--sublist-open-value'));
+        self::assertCount($before + 1, $sublist->filter('tbody tr'));
+        self::assertStringContainsString('INT-PLAN-1', $sublist->filter('tbody')->text());
     }
 
     public function testAFormSentBackWithItsErrorsIsOpen(): void
@@ -147,7 +181,6 @@ class SublistTest extends AppTestCase
         self::assertSame('New intervention', trim($link->text()));
         self::assertSame('/intervention/new', $link->attr('href'));
         self::assertCount(0, $sublist->filter('[aria-expanded], form'), 'no form under it');
-        self::assertCount(0, $sublist->filter('.crudit-sublist__list-link'), 'no link to the list: its filter is missing, the record is still shown');
     }
 
     public function testASublistRefusedIsNeitherShownNorCounted(): void

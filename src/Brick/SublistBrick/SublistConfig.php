@@ -300,7 +300,8 @@ class SublistConfig extends AbstractBrickConfig
 
     /**
      * A link "Open in the list": the list of the sub-CRUD filtered on the record, by its filter `$filter` (an
-     * EntityFilterType of its filterset; the fieldname of the sublist by default), on page 1.
+     * EntityFilterType of its filterset, else a CruditException when the record is shown; the fieldname of the sublist
+     * by default), on page 1.
      *
      * @param string|null $label translated in the domain of the CRUD, `crudit.sublist.list_link` by default
      */

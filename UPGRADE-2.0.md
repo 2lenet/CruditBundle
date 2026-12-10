@@ -1506,8 +1506,9 @@ Bootstrap (`nav-tabs`, `data-bs-toggle="tab"`, `tab-content`, `tab-pane`), and t
   longer computed from the label by `getId()`.
 - **`setDisplayIfByRequest()` on a tab is applied** (the fifth argument of `add()` / `adds()`): it was never read in
   1.x, the tab was always shown. Check the conditions you gave to a tab.
-- **Not changed**: `getTabs()` (`['tab.x' => brick | bricks]`), `TabConfig::add()` / `adds()` / `addTab()`, the role
-  generated (`ROLE_<CRUD>_TAB_<LABEL>`), `setDisplayIf()`.
+- **Not changed**: `getTabs()` (`['tab.x' => brick | bricks]`), the signatures of `TabConfig::add()` / `adds()` /
+  `addTab()` (new optional arguments only), the role generated (`ROLE_<CRUD>_TAB_<LABEL>`), `setDisplayIf()`. The counter
+  of a tab with a sublist changes with lot 3.3.c (see [The sublist of a record](#the-sublist-of-a-record-lot-33c)).
 
 ### The sublist of a record *(lot 3.3.c)*
 
@@ -1527,17 +1528,19 @@ icons of Font Awesome, totals and ruptures made by the template, nor the script 
   An empty sublist says "No items." (`setEmptyText()` for your own); it said nothing.
 - **A form of the tab goes under its sublist**: a `FormConfig::setSublist(<fieldname>)` in the same tab as a sublist
   of that fieldname is no longer a brick under the sublist, but behind its button "Add" (closed by default, opened with
-  the focus on its first field, "Cancel" closes it). Once an element is added, the record comes back on the tab, the form
+  the focus on its first field, "Cancel" or Escape closes it). Once an element is added, the record comes back on the tab, the form
   open (`?tab=<id>&crudit_add=<fieldname>`): `setSuccessRedirectPath($this->getPath(SHOW))` is no longer needed. A
   `setSuccessRedirectPath()` elsewhere still wins. Its title (`setTitle()`) is an `<h4>`. Nothing to change in your
   `getTabs()`.
 - **Enable the controller `sublist`** of `@2lenet/crudit-bundle` in your `assets/controllers.json`
-  (`"sublist": {"enabled": true, "fetch": "eager"}`): without it, the button "Add" does not open the form.
+  (`"sublist": {"enabled": true, "fetch": "eager"}`): it closes the form and opens it with the button "Add". Without
+  it, the form stays open under the sublist, as in 1.x (the button does nothing).
 - **New**: `setAddPath(Path|callable, ?label)`, a link to the page that creates an element (shown with the role of
   the path), for an element that has its own full form (the page is opened as it is: the element is not
   linked to the record, and once saved it does not come back to it, see doc/sublist.md);
   `setListLink(?filter, ?label)`, "Open in the list", the list filtered on the record (with `ROLE_<CRUD>_INDEX`;
-  the filter must exist in the filterset, else no link and a warning in the log);
+  the filter must be an `EntityFilterType` of the filterset of the CRUD of the elements, else a `CruditException`
+  when the record is shown);
   `setAddLabel()`, `setEmptyText()`.
 - **The counter of a tab** without `setCount()` is the number of elements of its first sublist granted (all pages):
   `Tab::setCount(null)` for no counter (the argument `count` of `add()` / `adds()` left null keeps the counter of the
@@ -1545,6 +1548,9 @@ icons of Font Awesome, totals and ruptures made by the template, nor the script 
 - **The role of a sublist** (`setRole()`) is still checked: refused, it is not shown, not queried, not counted. **Its
   form of the tab is not built either** (not shown, a POST is not handled): in 1.x it was shown to everybody. Give the
   role of the sublist to the users who add elements.
+- **`SublistFactory`** takes two more arguments, before none optional: `UrlGeneratorInterface` and
+  `AuthorizationCheckerInterface` (`@router`, `@security.authorization_checker`). A project that extends or decorates
+  the service with its own arguments must give them.
 - **Fixed on the way**: the `path` of a total used the last row (`line` read outside the loop of the rows): it is not
   a link any more, as in the list; the sort of a column used the name of the field, not its `sortProperty`; the totals
   are computed after the rows, so that they always have the filter on the record.

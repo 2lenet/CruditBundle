@@ -32,8 +32,8 @@ class TabsTest extends AppTestCase
         self::assertSame('tab', $tabs->attr('data-2lenet--crudit-ui-bundle--tabs-url-param-value'));
         self::assertSame('Related information', $tabs->filter('[role="tablist"]')->attr('aria-label'));
         // The tab with a role nobody has is not rendered; the counter after the label (of a sublist: its elements, 3.3.c)
-        self::assertSame(['Tags 2', 'Notes', 'Referred 0', 'Interventions 0'], $tabs->filter('[role="tab"]')->each(fn (Crawler $tab) => trim($tab->text())));
-        self::assertSame(['true', 'false', 'false', 'false'], $tabs->filter('[role="tab"]')->each(fn (Crawler $tab) => (string) $tab->attr('aria-selected')));
+        self::assertSame(['Tags 2', 'Notes', 'Referred 0', 'Interventions 0', 'Planning 0'], $tabs->filter('[role="tab"]')->each(fn (Crawler $tab) => trim($tab->text())));
+        self::assertSame(['true', 'false', 'false', 'false', 'false'], $tabs->filter('[role="tab"]')->each(fn (Crawler $tab) => (string) $tab->attr('aria-selected')));
         $id = (string) $tabs->attr('id');
         self::assertSame($id . '-panel-tags', $tabs->filter('[role="tab"]')->first()->attr('aria-controls'));
         // All the panels in the page, the selected one shown: the free content, the form
@@ -49,7 +49,7 @@ class TabsTest extends AppTestCase
     {
         $id = $this->idOf('Bob');
         $crawler = $this->client->request('GET', '/client/show/' . $id . '?tab=notes');
-        self::assertSame(['false', 'true', 'false', 'false'], $crawler->filter('.crudit-show-tabs [role="tab"]')->each(fn (Crawler $tab) => (string) $tab->attr('aria-selected')));
+        self::assertSame(['false', 'true', 'false', 'false', 'false'], $crawler->filter('.crudit-show-tabs [role="tab"]')->each(fn (Crawler $tab) => (string) $tab->attr('aria-selected')));
         self::assertSame('Tags 3', trim($crawler->filter('.crudit-show-tabs [role="tab"]')->first()->text()));
 
         // A tab not granted, unknown, or an array in the address: the first one, no error

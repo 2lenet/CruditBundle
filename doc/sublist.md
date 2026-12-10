@@ -76,8 +76,8 @@ SublistConfig::new('client', $this->interventionCrudConfig)
 ```
 
 The filter is the `fieldname` of the sublist by default: an `EntityFilterType` of the filterset of that CRUD with that
-id. Without such a filter, there is no link and a warning is logged (the link would show every element): add the
-filter, or give the id of another one.
+id. Without such a filter, or with a filter of another type, the record is not shown: a `CruditException` says so (the
+link would show every element). Add the filter, or give the id of another one.
 
 ## Sub-lists forms
 
@@ -110,7 +110,7 @@ In setSublist, you pass the ManyToOne property name that represents the main ent
 **The form goes under the sublist of the same tab** whose `fieldname` is that property (the first one, if several):
 
 - it is behind the button "Add" of the sublist (`setAddLabel('…')` for another label), closed by default; the button
-  opens it and gives the focus to its first field, "Cancel" closes it and gives the focus back to the button;
+  opens it and gives the focus to its first field, "Cancel" or Escape closes it and gives the focus back to the button;
 - its title (`setTitle()`) is the `<h4>` of its section, else the label of the button;
 - sent with errors (422), it is shown open with its errors;
 - once an element is added, the record comes back on its tab, the form open again for the next one
@@ -123,7 +123,8 @@ When the sublist is refused (its role, `setRole()`), its form is not built: not 
 A form of a sublist with no sublist of that property in its tab is rendered as before, as a brick of the tab.
 
 Enable the controller `sublist` of `@2lenet/crudit-bundle` in your `assets/controllers.json`
-(`"sublist": {"enabled": true, "fetch": "eager"}`; Flex does it): without it, the button does nothing.
+(`"sublist": {"enabled": true, "fetch": "eager"}`; Flex does it): the page renders the form open, the controller
+closes it. Without it, the form stays open under the sublist, as in 1.x (the button does nothing).
 
 ## A link to add an element
 

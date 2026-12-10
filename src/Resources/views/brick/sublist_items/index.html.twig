@@ -6,9 +6,10 @@
  # Above the table: its title (<h3>: the title of the SublistConfig, else the label of its tab), the link to the list
  # filtered on the record (setListLink()) and the button to add an element. With a form of the tab
  # (FormConfig::setSublist(<fieldname>), view.data.add_form), the button opens it under the table (aria-expanded; the
- # controller `sublist` gives the focus to its first field, Cancel closes it and gives the focus back to the button);
- # it is open on a page sent back with its errors, and after an element is added (?crudit_add=<fieldname>), for the
- # next one. Without a form, setAddPath(): a link to the page that creates the element.
+ # controller `sublist` gives the focus to its first field, Cancel or Escape closes it and gives the focus back to the
+ # button). The form is rendered open: the controller closes it when it connects, unless the page was sent back with
+ # its errors or an element was just added (?crudit_add=<fieldname>, the next one); without the controller it stays
+ # open, as in 1.x. Without a form, setAddPath(): a link to the page that creates the element.
  # Block kept for the projects: before (above the table). Shown only with its role (SublistConfig::setRole()).
  #}
 {% if view.role is not defined or not view.role or is_granted(view.role) %}
@@ -34,7 +35,7 @@
                 {% component 'LleCruditUi:Button' with {
                     size: 'small',
                     icon: 'add',
-                    'aria-expanded': open ? 'true' : 'false',
+                    'aria-expanded': 'true',
                     'aria-controls': base ~ '-add',
                     ('data-' ~ controller ~ '-target'): 'toggle',
                     'data-action': controller ~ '#toggle',
@@ -77,7 +78,7 @@
     {% endfor %}
 
     {% if form_view %}
-        <section class="crudit-sublist__form" id="{{ base }}-add" aria-labelledby="{{ base }}-add-title" data-{{ controller }}-target="panel"{% if not open %} hidden{% endif %}>
+        <section class="crudit-sublist__form" id="{{ base }}-add" aria-labelledby="{{ base }}-add-title" data-{{ controller }}-target="panel">
             <h4 class="crudit-sublist__form-title" id="{{ base }}-add-title">{{ form_view.data.add_title is defined and form_view.data.add_title ? form_view.data.add_title|trans(domain: domain) : add_label }}</h4>
             {% include form_view.indexTemplate with {view: form_view} only %}
         </section>
