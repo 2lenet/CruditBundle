@@ -15,11 +15,12 @@ use Symfony\Component\Security\Csrf\CsrfTokenManagerInterface;
 use Twig\Environment;
 
 /**
- * The preview of the Markdown editor (MarkdownType, controller markdown-editor of CruditUiBundle): POST /crudit/markdown/preview
- * with `markdown` and the CSRF token `_token` (id TOKEN_ID), answers the HTML fragment the page shows for this text
- * (the template of the field MarkdownField: converted, then cleaned by SanitizerInterface). The editor does not convert
- * on its own, so that what it shows is what will be read. Nothing is stored. Imported by the project
- * (`@LleCruditBundle/Resources/config/routes.yaml`, UPGRADE-2.0.md), which covers it by its `access_control`.
+ * The preview of the Markdown editor (MarkdownType, controller markdown-editor of CruditUiBundle):
+ * POST /crudit/markdown/preview with `markdown` and the CSRF token `_token` (id TOKEN_ID),
+ * answers the HTML fragment the page shows for this text (the template of the field MarkdownField: converted, then
+ * cleaned by SanitizerInterface). The editor does not convert on its own, so that what it shows is what will be read.
+ * Nothing is stored. Imported by the project (`@LleCruditBundle/Resources/config/routes.yaml`, UPGRADE-2.0.md), which
+ * covers it by its `access_control`.
  */
 class MarkdownPreviewController
 {

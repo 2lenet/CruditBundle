@@ -58,25 +58,25 @@ class MarkdownType extends AbstractType
         $resolver->setAllowedTypes('preview', 'bool');
         $resolver->setAllowedValues('tools', static function (?array $tools): bool {
             // Known tools only, and at least one: [] or ['|'] would be an empty toolbar
-            return null === $tools || ([] === array_diff($tools, [...self::TOOLS, '|']) && [] !== array_diff($tools, ['|']));
+            return null === $tools
+                || ([] === array_diff($tools, [...self::TOOLS, '|']) && [] !== array_diff($tools, ['|']));
         });
     }
 
     public function buildView(FormView $view, FormInterface $form, array $options): void
     {
         $tools = $options['tools'] ?? self::DEFAULT_TOOLS;
-        $previewToken = null;
-        $previewUrl = null;
+        $previewUrl = $previewToken = null;
         if ($options['preview']) {
             try {
-                $previewUrl = $this->urlGenerator->generate('lle_crudit_markdown_preview');
+                // Both or none: the URL is only kept once the token is there
+                $url = $this->urlGenerator->generate('lle_crudit_markdown_preview');
                 $previewToken = $this->csrfTokenManager->getToken(MarkdownPreviewController::TOKEN_ID)->getValue();
+                $previewUrl = $url;
             } catch (RouteNotFoundException) {
                 // The project has not imported the routes of the bundle: no preview
-                $previewUrl = null;
             } catch (SessionNotFoundException) {
                 // No session to keep the token (stateless firewall, command, mail): no preview
-                $previewUrl = null;
             }
         }
         if (null === $previewUrl) {
@@ -84,7 +84,7 @@ class MarkdownType extends AbstractType
         }
         $view->vars['crudit_markdown_tools'] = $tools;
         $view->vars['crudit_markdown_preview_url'] = $previewUrl;
-        $view->vars['crudit_markdown_preview_token'] = null === $previewUrl ? null : $previewToken;
+        $view->vars['crudit_markdown_preview_token'] = $previewToken;
     }
 
     public function getParent(): string

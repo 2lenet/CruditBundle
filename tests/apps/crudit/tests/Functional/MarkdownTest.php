@@ -8,6 +8,7 @@ use App\Entity\Client;
 use Doctrine\ORM\EntityManagerInterface;
 use Lle\CruditBundle\Controller\MarkdownPreviewController;
 use Lle\CruditBundle\Form\Type\MarkdownType;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Symfony\Component\DomCrawler\Crawler;
 use Symfony\Component\Form\Extension\Core\Type\FormType;
 use Symfony\Component\Form\FormFactoryInterface;
@@ -229,7 +230,7 @@ class MarkdownTest extends AppTestCase
     /**
      * @param list<string> $tools
      */
-    #[\PHPUnit\Framework\Attributes\DataProvider('emptyToolbars')]
+    #[DataProvider('emptyToolbars')]
     public function testAnEmptyToolbarIsRefused(array $tools): void
     {
         $this->expectException(InvalidOptionsException::class);
