@@ -114,9 +114,9 @@ no longer keep the request or the locale of the request they were built in:
   The protected property `FileType::$request` is replaced by `FileType::$requestStack`
   (`FilterState::$request` was private and is replaced the same way).
 - `GedmoTranslatableType` reads the locale of the translator when it renders the form.
-- `BrickResponseCollector` and `GedmoTranslatableFieldManager` implement `ResetInterface`: the kernel resets them
-  between two requests. The pending brick responses are dropped, and the locale of the Gedmo translatable listener
-  is given back.
+- `BrickResponseCollector`, `FilterState` and `GedmoTranslatableFieldManager` implement `ResetInterface`: the kernel
+  resets them between two requests. The pending brick responses and the cached filters of the previous user are
+  dropped, and the locale of the Gedmo translatable listener is given back.
 
 Nothing to do for a standard PHP-FPM application. If a class of yours reads `$this->request` from `FileType`,
 use `$this->requestStack->getMainRequest()`.

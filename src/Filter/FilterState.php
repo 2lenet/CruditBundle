@@ -6,8 +6,9 @@ use Lle\CruditBundle\Contracts\FilterSetInterface;
 use Symfony\Bundle\SecurityBundle\Security;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\RequestStack;
+use Symfony\Contracts\Service\ResetInterface;
 
-class FilterState
+class FilterState implements ResetInterface
 {
     private iterable $filtersets;
     private ?array $filterdata;
@@ -20,6 +21,15 @@ class FilterState
         $this->security = $security;
         $this->filterdata = null;
         $this->requestStack = $requestStack;
+    }
+
+    /**
+     * Called by the kernel between two requests (long-running workers): the filters of a user must not be
+     * served to the next one.
+     */
+    public function reset(): void
+    {
+        $this->filterdata = null;
     }
 
     public function handleRequest(Request $request): void
@@ -93,7 +103,7 @@ class FilterState
     protected function loadData(): void
     {
         $request = $this->requestStack->getMainRequest();
-        if (!$this->filterdata && $request) {
+        if ($this->filterdata === null && $request?->hasSession()) {
             $this->filterdata = $request->getSession()->get('crudit_filters');
         }
     }

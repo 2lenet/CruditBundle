@@ -22,6 +22,8 @@ services:
             - { name: kernel.reset, method: reset }
 
     Lle\CruditBundle\Filter\FilterState:
+        tags:
+            - { name: kernel.reset, method: reset }
         arguments:
             - !tagged_iterator crudit.filterset
             - '@security.helper'

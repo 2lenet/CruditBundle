@@ -26,6 +26,29 @@ class FilterStateRequestTest extends TestCase
         self::assertSame(['value' => 'a'], $filterState->getData('set', 'filter'));
     }
 
+    public function testFiltersOfAUserAreNotServedToTheNextRequest(): void
+    {
+        $requestStack = new RequestStack();
+        $filterState = new FilterState([], $this->createMock(Security::class), $requestStack);
+
+        $requestStack->push($this->requestWithFilters(['set' => ['filter' => ['value' => 'user A']]]));
+        self::assertSame(['value' => 'user A'], $filterState->getData('set', 'filter'));
+        $requestStack->pop();
+
+        // the kernel resets the services between two requests of a worker
+        $filterState->reset();
+
+        $requestStack->push($this->requestWithFilters(['set' => ['filter' => ['value' => 'user B']]]));
+        self::assertSame(['value' => 'user B'], $filterState->getData('set', 'filter'));
+        $requestStack->pop();
+
+        $filterState->reset();
+
+        // a request without session (stateless firewall) gets nothing
+        $requestStack->push(new Request());
+        self::assertNull($filterState->getData('set', 'filter'));
+    }
+
     private function requestWithFilters(array $filters): Request
     {
         $session = new Session(new MockArraySessionStorage());
