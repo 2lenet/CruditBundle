@@ -50,6 +50,48 @@ class Converter
         yield 'warning' => 'Note that the converter is not perfect. Some things were ignored, some things were modified. You need to check all pages.';
     }
 
+    /**
+     * Paths, relative to the project directory, of the files convert() generates for this configuration.
+     * Keep it in step with the make*() methods below (same conditions, same namespaces and suffixes).
+     * The root is "src/" (maker.root_namespace "App").
+     *
+     * @param array<mixed> $config
+     * @return array<string>
+     */
+    public function getGeneratedFiles(array $config): array
+    {
+        $files = [];
+
+        foreach ($config['entities'] ?? [] as $entityConfig) {
+            $namespace = explode('\\', $entityConfig['class']);
+            $name = end($namespace);
+
+            if (isset($entityConfig['filter'])) {
+                $files[] = "src/Crudit/Datasource/Filterset/{$name}FilterSet.php";
+            }
+            $files[] = "src/Crudit/Datasource/{$name}Datasource.php";
+            $files[] = "src/Crudit/Config/{$name}CrudConfig.php";
+            $files[] = "src/Controller/Crudit/{$name}Controller.php";
+
+            if (isset($entityConfig['form']['fields'])) {
+                $files[] = "src/Form/{$name}Type.php";
+            } else {
+                if (isset($entityConfig['edit']['fields'])) {
+                    $files[] = "src/Form/Edit{$name}Type.php";
+                }
+                if (isset($entityConfig['new']['fields'])) {
+                    $files[] = "src/Form/New{$name}Type.php";
+                }
+            }
+        }
+
+        if (isset($config['design']['menu'])) {
+            $files[] = 'src/Crudit/CrudMenu/MenuProvider.php';
+        }
+
+        return $files;
+    }
+
     protected function makeFilterSet(array $entityConfig, string $prefixFilename): iterable
     {
         $entityClass = $entityConfig['class'];
