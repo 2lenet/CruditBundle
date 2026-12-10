@@ -1542,7 +1542,9 @@ icons of Font Awesome, totals and ruptures made by the template, nor the script 
 - **The counter of a tab** without `setCount()` is the number of elements of its first sublist granted (all pages):
   `Tab::setCount(null)` for no counter (the argument `count` of `add()` / `adds()` left null keeps the counter of the
   sublist).
-- **The role of a sublist** (`setRole()`) is still checked: refused, it is not shown, not queried, not counted.
+- **The role of a sublist** (`setRole()`) is still checked: refused, it is not shown, not queried, not counted. **Its
+  form of the tab is not built either** (not shown, a POST is not handled): in 1.x it was shown to everybody. Give the
+  role of the sublist to the users who add elements.
 - **Fixed on the way**: the `path` of a total used the last row (`line` read outside the loop of the rows): it is not
   a link any more, as in the list; the sort of a column used the name of the field, not its `sortProperty`; the totals
   are computed after the rows, so that they always have the filter on the record.

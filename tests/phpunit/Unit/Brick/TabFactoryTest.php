@@ -92,6 +92,21 @@ class TabFactoryTest extends TestCase
         self::assertSame(5, $formView->getData()['section_level']);
     }
 
+    public function testTheFormOfASublistNotGrantedIsNotBuilt(): void
+    {
+        $built = [];
+        $form = FormConfig::new()->setSublist('order');
+        $config = TabConfig::new()->adds('tab.parts', [
+            SublistConfig::new('order', $this->createStub(CrudConfigInterface::class))->setRole('ROLE_NOBODY'),
+            $form,
+        ]);
+
+        $tabs = $this->tabs($config, [], (object) [], $built);
+
+        self::assertNotContains($form, $built, 'not built: not bound to a POST, as it is shown nowhere');
+        self::assertNull($tabs[0]->getViews()[0]->getData()['add_form']);
+    }
+
     public function testTheCounterIgnoresASublistNotGranted(): void
     {
         $built = [];

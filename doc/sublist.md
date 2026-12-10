@@ -118,6 +118,8 @@ In setSublist, you pass the ManyToOne property name that represents the main ent
   is no longer needed for that; give it to go elsewhere (to your new entity:
   `$yourNewEntityCrudConfig->getPath(CrudConfigInterface::SHOW)`).
 
+When the sublist is refused (its role, `setRole()`), its form is not built: not shown, and a POST is not handled.
+
 A form of a sublist with no sublist of that property in its tab is rendered as before, as a brick of the tab.
 
 Enable the controller `sublist` of `@2lenet/crudit-bundle` in your `assets/controllers.json`
