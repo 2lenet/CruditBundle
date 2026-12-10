@@ -1,5 +1,8 @@
 name: PHPStan
 
+permissions:
+    contents: read
+
 on:
     push:
         branches: [main]
@@ -8,7 +11,7 @@ on:
 
 jobs:
     phpstan:
-        name: "PHPStan ${{ matrix.php-version }}"
+        name: "PHPStan ${{ matrix.php_version }}"
 
         runs-on: ubuntu-latest
         strategy:
@@ -16,17 +19,19 @@ jobs:
                 php_version: [8.4]
 
         steps:
-            -   uses: actions/checkout@v7
+            -   uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+                with:
+                    persist-credentials: false
 
             -   name: "Install dependencies with Composer"
-                uses: php-actions/composer@v6
+                uses: php-actions/composer@8a65f0d3c6a1d17ca4800491a40b5756a4c164f3 # v6.1.2
                 with:
                     php_version: ${{ matrix.php_version }}
                     version: 2
                     args: --profile --ignore-platform-reqs
 
             -   name: 'PHPStan Static Analysis'
-                uses: php-actions/phpstan@v3
+                uses: php-actions/phpstan@d8f8887acaac249b05ac11909c4cdbb018f52211 # v3.0.3
                 with:
                     configuration: tests/phpstan.neon
                     memory_limit: 256M
