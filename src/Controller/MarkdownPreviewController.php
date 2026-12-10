@@ -19,7 +19,7 @@ use Twig\Environment;
  * with `markdown` and the CSRF token `_token` (id TOKEN_ID), answers the HTML fragment the page shows for this text
  * (the template of the field MarkdownField: converted, then cleaned by SanitizerInterface). The editor does not convert
  * on its own, so that what it shows is what will be read. Nothing is stored. Imported by the project
- * (`@LleCruditBundle/Resources/config/routes.yaml`, UPGRADE-2.0.md).
+ * (`@LleCruditBundle/Resources/config/routes.yaml`, UPGRADE-2.0.md), which covers it by its `access_control`.
  */
 class MarkdownPreviewController
 {
@@ -40,15 +40,19 @@ class MarkdownPreviewController
         if (!$this->csrf->isTokenValid(new CsrfToken(self::TOKEN_ID, $request->request->getString('_token')))) {
             throw new AccessDeniedHttpException('Invalid CSRF token.');
         }
-        if (!$request->request->has('markdown') || !\is_string($request->request->all()['markdown'])) {
+        if (!$request->request->has('markdown')) {
             throw new BadRequestHttpException('The Markdown text is missing.');
         }
+        // getString() answers a 400 itself when the value is an array
         $markdown = $request->request->getString('markdown');
         if (mb_strlen($markdown) > self::MAX_LENGTH) {
             throw new HttpException(Response::HTTP_REQUEST_ENTITY_TOO_LARGE, 'The Markdown text is too long.');
         }
 
-        $response = new Response($this->twig->render('@LleCrudit/field/_markdown_html.html.twig', ['value' => str_replace(["\r\n", "\r"], "\n", $markdown)]));
+        $html = $this->twig->render('@LleCrudit/field/_markdown_html.html.twig', [
+            'value' => str_replace(["\r\n", "\r"], "\n", $markdown),
+        ]);
+        $response = new Response($html);
         $response->headers->set('Content-Type', 'text/html; charset=UTF-8');
         // What a user typed: neither kept by a shared cache nor by the browser.
         $response->setPrivate();

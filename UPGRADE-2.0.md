@@ -1687,15 +1687,23 @@ without a dependency, see `docs/forms.md` of that bundle) replaces them, in a ne
 - **The preview comes from the server**: import the routes of the bundle (`@LleCruditBundle/Resources/config/routes.yaml`, as
   for the global search and the saved filters). `POST /crudit/markdown/preview` (CSRF token, 200,000 characters at most)
   answers the HTML the page shows for this text, so the preview is what the field will show. Without the route the editor
-  has no preview tool; `'preview' => false` leaves it out on purpose.
+  has no preview tool; `'preview' => false` leaves it out on purpose. The route is **to be covered by the
+  `access_control` of your project**, as the saved filters: the CSRF token (bound to the session) is its only check, it
+  reads and writes no data. The token is kept in the session: a form rendered without one (stateless firewall, command,
+  mail) has no preview tool, it does not fail.
 - **EasyMDE**: remove `easymde` from your `package.json`, `import 'easymde/dist/easymde.min.css'` from your SCSS and
   `assets/sb-admin/js/markdown_textarea.js` from your imports (the file is deleted). The class `markdown-editor` is no longer
   put on the textarea (the editor is the widget `crudit_markdown_widget` of the form theme): a CSS or a script that
   looked for `textarea.markdown-editor` finds nothing.
 - **What is sent is no longer cleaned**: the Markdown is saved as it is typed. The old `MarkdownType` ran the sanitizer on
-  it, which turned the `>` of a quote into `&gt;` and an `&` into `&amp;` and so changed the Markdown. The text is cleaned
-  every time it is shown (the field `MarkdownField`, the preview), as before. Texts saved by the old editor may hold
-  `&gt;` and `&amp;`: look for them if quotes seem lost.
+  it, which turned the `>` of a quote into `&gt;` and an `&` into `&amp;` and so changed the Markdown. This is also a
+  **security** matter: the text in the database is no longer clean. It is cleaned every time the field `MarkdownField` or
+  the preview shows it, but **any other display must go through the `sanitize` filter**: a template of yours with
+  `markdown_to_html|raw`, an export, a PDF, a mail. Write `markdown_to_html|sanitize` (the bundle's `SanitizerInterface`
+  does the same in PHP). Texts saved by the old editor may hold `&gt;` and `&amp;`: find them with
+  `SELECT id FROM my_table WHERE my_column LIKE '%&gt;%' OR my_column LIKE '%&amp;%';` and, if quotes seem lost, restore
+  them with `UPDATE my_table SET my_column = REPLACE(REPLACE(my_column, '&gt;', '>'), '&amp;', '&');` (`&lt;` and the
+  quotes `&quot;`, `&#039;` the same way, after checking what the rows hold).
 - **Titles**: the *Style* menu writes `#` (title), `##` (subtitle) and `###` (small title); the field and the preview show
   them as `h4`, `h5` and `h6`, under the `h1` of the page, in three sizes. A text already saved (written with EasyMDE or by
   hand) is not changed, but the menu reads the level of a line by its number of `#`: `##` reads *Subtitle*, and `####` and
@@ -1703,8 +1711,12 @@ without a dependency, see `docs/forms.md` of that bundle) replaces them, in a ne
 - **The options**: `tools` (`undo`, `redo`, `style`, `bold`, `italic`, `link`, `quote`, `code`, `bulleted-list`,
   `numbered-list`, `outdent`, `indent`, `preview`; `'|'` separates two groups; by default all of them) and `preview` (`true`). The constructor
   of `MarkdownType` no longer takes a `SanitizerInterface`: a class that extends it must follow.
-- **The form theme**: a project theme that overrides `crudit_markdown_widget` (or relied on `textarea_widget` for this type)
-  is replaced by the widget of the bundle; `form/_markdown.html.twig` of CruditUiBundle can be included alone.
+- **The form theme: the block prefix changes.** The old `MarkdownType` defined `getName()`, which Symfony no longer calls,
+  so its prefix was the one computed from the class, `markdown`: the blocks of a project theme were `markdown_widget`,
+  `markdown_row` and `markdown_label`. The prefix is now `crudit_markdown` (`getBlockPrefix()`), so **these blocks are
+  no longer used, without an error**: rename them `crudit_markdown_widget`, `crudit_markdown_row` and
+  `crudit_markdown_label`. The widget of the bundle replaces a project `markdown_widget`; `form/_markdown.html.twig` of
+  CruditUiBundle can be included alone.
 - `doc/markdown.md` is updated: no `npm install easymde` any more.
 
 ## 8. JavaScript

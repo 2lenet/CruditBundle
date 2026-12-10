@@ -2039,7 +2039,8 @@ for (const [width, rtl] of [[1280, false], [1280, true], [360, false]]) {
     assert.equal(await page.evaluate(() => document.querySelector('.crudit-ui-rich-text') === null), true, 'the creation form has no rich text');
     page = await open(width, '/client/', {rtl});
     // The controller is a lazy chunk: its file is rich_text_controller.js with the importmap, a numbered and hashed chunk
-    // with Webpack in production. What tells it is what the script holds (a class of the editor that no other file has).
+    // with Webpack in production. What tells it is what the script holds. 'styleWithCSS' only the rich text controller has:
+    // its marker crudit-ui-rich-text__menu is not enough, the Markdown controller holds that class too.
     page.on('response', async (response) => {
         try {
             if (response.request().resourceType() === 'script' && (await response.text()).includes('styleWithCSS')) {

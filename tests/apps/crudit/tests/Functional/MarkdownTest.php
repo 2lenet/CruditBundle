@@ -34,12 +34,17 @@ class MarkdownTest extends AppTestCase
         return static::getContainer()->get(FormFactoryInterface::class)->createBuilder(FormType::class, null, ['csrf_protection' => false])->add('text', MarkdownType::class, $options)->getForm();
     }
 
-    private function editor(): Crawler
+    private function idOf(string $name): int
     {
-        $client = static::getContainer()->get(EntityManagerInterface::class)->getRepository(Client::class)->findOneBy(['name' => 'Alice']);
+        $client = static::getContainer()->get(EntityManagerInterface::class)->getRepository(Client::class)->findOneBy(['name' => $name]);
         self::assertNotNull($client);
 
-        return $this->client->request('GET', '/client/edit/' . $client->getId())->filter('main form.crudit-form__form .crudit-ui-rich-text--markdown');
+        return (int) $client->getId();
+    }
+
+    private function editor(): Crawler
+    {
+        return $this->client->request('GET', '/client/edit/' . $this->idOf('Alice'))->filter('main form.crudit-form__form .crudit-ui-rich-text--markdown');
     }
 
     /**
@@ -72,7 +77,7 @@ class MarkdownTest extends AppTestCase
 
     public function testTheLabelAndTheHelpStayThoseOfTheRow(): void
     {
-        $crawler = $this->client->request('GET', '/client/edit/1');
+        $crawler = $this->client->request('GET', '/client/edit/' . $this->idOf('Alice'));
 
         self::assertSame('Instructions', trim($crawler->filter('label[for="client_instructions"]')->text()));
         self::assertStringContainsString('Written in Markdown', $crawler->filter('#client_instructions_help')->text());
@@ -200,6 +205,36 @@ class MarkdownTest extends AppTestCase
         self::assertNotContains('preview', $view['text']->vars['crudit_markdown_tools']);
         self::assertNull($view['text']->vars['crudit_markdown_preview_url']);
         self::assertNull($view['text']->vars['crudit_markdown_preview_token']);
+    }
+
+    public function testWithoutASessionThereIsNoPreviewTool(): void
+    {
+        // No request, so no session for the token (a command, a mail): the form is rendered without a preview
+        $view = $this->form()->createView();
+
+        self::assertNotContains('preview', $view['text']->vars['crudit_markdown_tools']);
+        self::assertNull($view['text']->vars['crudit_markdown_preview_url']);
+        self::assertNull($view['text']->vars['crudit_markdown_preview_token']);
+    }
+
+    /**
+     * @return iterable<string, array{list<string>}>
+     */
+    public static function emptyToolbars(): iterable
+    {
+        yield 'none' => [[]];
+        yield 'only a separator' => [['|']];
+    }
+
+    /**
+     * @param list<string> $tools
+     */
+    #[\PHPUnit\Framework\Attributes\DataProvider('emptyToolbars')]
+    public function testAnEmptyToolbarIsRefused(array $tools): void
+    {
+        $this->expectException(InvalidOptionsException::class);
+
+        $this->form(['tools' => $tools]);
     }
 
     public function testAnUnknownToolIsRefused(): void
