@@ -80,6 +80,7 @@ client:
     form:
         title: "Details"
         error: "The client was not saved"
+        add_referred: "Add a referred client"
     priority:
         low: "Low"
         high: "High"
@@ -122,6 +123,7 @@ section:
     internal: "Internal"
     history: "History"
 intervention:
+    new: "New intervention"
     category:
         repair: "Repair"
         maintenance: "Maintenance"
@@ -151,4 +153,5 @@ tab:
     tags: "Tags"
     notes: "Notes"
     referred: "Referred"
+    interventions: "Interventions"
     accounting: "Accounting"

@@ -50,7 +50,8 @@ class PagerViewBuilder
             'perPage' => $params->getLimit(),
             'perPageChoices' => $choices,
             'path' => $request?->getBaseUrl() . $request?->getPathInfo(),
-            'query' => $request?->query->all() ?? [],
+            // the tab of a sublist kept, the marker of an element just added dropped
+            'query' => TableViewBuilder::query($request, $config['tab'] ?? null),
             'pageParam' => $name . '_offset',
             'mode' => 'offset',
             'limitParam' => $name . '_limit',
@@ -60,7 +61,7 @@ class PagerViewBuilder
     /**
      * The plural name of the elements, for the summary ("1 à 30 sur 131 clients"): the translation of
      * `crud.pager.label.<name>`, else the title of the list (`crud.title.list.<name>`) when it is translated, else the
-     * name of the list. The first letter is put in lowercase, except in an acronym ("PDF reçus").
+     * heading of a sublist (its title or the label of its tab), else the name of the list. The first letter is put in lowercase, except in an acronym ("PDF reçus").
      *
      * @param array<string, mixed> $config
      */
@@ -70,7 +71,8 @@ class PagerViewBuilder
         $name = (string) $config['name'];
         // the name of a CrudConfig is in capitals (CLIENT): as a last resort, in lowercase
         $label = strtolower($name);
-        foreach (['crud.pager.label.' . strtolower($name), $config['title'] ?? null] as $key) {
+        // a sublist (lot 3.3.c) has no title of its own by default: its heading is the label of its tab
+        foreach (['crud.pager.label.' . strtolower($name), $config['title'] ?? null, $config['heading'] ?? null] as $key) {
             if (!$key) {
                 continue;
             }

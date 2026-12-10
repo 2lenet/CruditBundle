@@ -26,7 +26,8 @@
     {% set form = view.data.form %}
     {% form_theme form with crudit_form_themes() only %}
     {% set columns = view.data.columns|default(4) %}
-    {% set section_level = view.data.title is defined and view.data.title ? 3 : 2 %}
+    {# under a sublist (lot 3.3.c), the title of the form is the <h4> of its section: section_level 5 #}
+    {% set section_level = view.data.section_level ?? (view.data.title is defined and view.data.title ? 3 : 2) %}
 
     <div class="crudit-form{% if view.data.options.horizontalForm ?? false %} crudit-form--horizontal{% endif %}">
         {% if view.data.title is defined and view.data.title %}

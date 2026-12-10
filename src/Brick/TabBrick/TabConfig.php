@@ -6,6 +6,7 @@ namespace Lle\CruditBundle\Brick\TabBrick;
 
 use Lle\CruditBundle\Brick\AbstractBrickConfig;
 use Lle\CruditBundle\Brick\FormBrick\FormConfig;
+use Lle\CruditBundle\Brick\SublistBrick\SublistConfig;
 use Lle\CruditBundle\Contracts\BrickConfigInterface;
 
 /**
@@ -70,8 +71,9 @@ class TabConfig extends AbstractBrickConfig
 
     /**
      * Adds the tab with its id: the one given (refused if already taken), else the one of its label (`_2` after an id
-     * already taken). Its forms, and the forms under its bricks, know their tab (back to it once saved, in the action
-     * of the form): a brick added to the Tab after this call does not.
+     * already taken). Its forms and sublists, and those under its bricks, know their tab (back to it once saved, in the
+     * action of the form, in the links of the sublist): a brick added to the Tab after this call does not. A form of a
+     * sublist (FormConfig::setSublist(<property>)) goes under the first sublist of the tab on that property (lot 3.3.c).
      *
      * @throws \InvalidArgumentException if the id given is already taken
      */
@@ -84,10 +86,28 @@ class TabConfig extends AbstractBrickConfig
             throw new \InvalidArgumentException(\sprintf('The id "%s" of the tab "%s" is already the one of another tab: give it another one.', $id, $tab->getLabel()));
         }
         $tab->setId($id);
+        $sublists = [];
+        $forms = [];
         foreach ($tab->getBricks() as $brick) {
             foreach ([$brick, ...$brick->getChildren()] as $config) {
                 if ($config instanceof FormConfig) {
                     $config->setTab($id);
+                    $forms[] = $config;
+                } elseif ($config instanceof SublistConfig) {
+                    $config->setTab($id, $tab->getLabel());
+                    $sublists[] = $config;
+                }
+            }
+        }
+        foreach ($forms as $form) {
+            if (!$form->isSublist() || null === $form->getAssocProperty()) {
+                continue;
+            }
+            foreach ($sublists as $sublist) {
+                if (null === $sublist->getAddForm() && $sublist->getFieldname() === $form->getAssocProperty()) {
+                    $sublist->setAddForm($form);
+                    $form->setUnderSublist(true);
+                    break;
                 }
             }
         }

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace phpunit\Unit\Brick;
 
 use Lle\CruditBundle\Brick\FormBrick\FormConfig;
+use Lle\CruditBundle\Brick\SublistBrick\SublistConfig;
 use Lle\CruditBundle\Brick\TabBrick\Tab;
 use Lle\CruditBundle\Brick\TabBrick\TabConfig;
 use Lle\CruditBundle\Brick\TabBrick\TabFactory;
@@ -14,6 +15,7 @@ use Lle\CruditBundle\Builder\BrickBuilder;
 use Lle\CruditBundle\Contracts\BrickConfigInterface;
 use Lle\CruditBundle\Contracts\CrudConfigInterface;
 use Lle\CruditBundle\Contracts\DatasourceInterface;
+use Lle\CruditBundle\Datasource\DatasourceParams;
 use Lle\CruditBundle\Dto\BrickView;
 use Lle\CruditBundle\Resolver\ResourceResolver;
 use PHPUnit\Framework\TestCase;
@@ -69,6 +71,27 @@ class TabFactoryTest extends TestCase
         self::assertNull($tabs[0]->getCount(), 'no record, no counter');
     }
 
+    public function testTheFormOfASublistIsInItsSublistAndTheCounterIsItsNumberOfElements(): void
+    {
+        $built = [];
+        $sublist = SublistConfig::new('order', $this->createStub(CrudConfigInterface::class));
+        $form = FormConfig::new()->setSublist('order');
+        $config = TabConfig::new()
+            ->adds('tab.parts', [$sublist, $form])
+            ->adds('tab.other', [SublistConfig::new('order', $this->createStub(CrudConfigInterface::class))], count: fn () => null);
+
+        $tabs = $this->tabs($config, [], (object) [], $built);
+
+        self::assertSame(5, $tabs[0]->getCount(), 'the number of elements of the sublist');
+        self::assertNull($tabs[1]->getCount(), 'a counter of its own wins, even null');
+        self::assertCount(1, $tabs[0]->getViews(), 'the form is not a brick of the tab');
+        $formView = $tabs[0]->getViews()[0]->getData()['add_form'];
+        self::assertInstanceOf(BrickView::class, $formView);
+        self::assertNull($formView->getData()['title'], 'its title is the heading of the section of the sublist');
+        self::assertSame('form.add_part', $formView->getData()['add_title']);
+        self::assertSame(5, $formView->getData()['section_level']);
+    }
+
     /**
      * @param string[] $roles
      * @param BrickConfigInterface[] $built
@@ -94,7 +117,15 @@ class TabFactoryTest extends TestCase
             $brick->setCrudConfig($crud);
             $brick->setPageKey($pageKey);
 
-            return new BrickView($brick);
+            $view = new BrickView($brick);
+            if ($brick instanceof SublistConfig) {
+                $view->setConfig(['datasource_params' => (new DatasourceParams())->setCount(5)]);
+                $view->setData(['add_form' => null]);
+            } elseif ($brick instanceof FormConfig) {
+                $view->setData(['title' => 'form.add_part']);
+            }
+
+            return $view;
         });
         $checker = $this->createStub(AuthorizationCheckerInterface::class);
         $checker->method('isGranted')->willReturnCallback(fn (mixed $role): bool => \in_array($role, $roles, true));

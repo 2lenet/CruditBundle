@@ -92,6 +92,19 @@ class TableViewBuilderTest extends TestCase
         self::assertSame('Clients, crudit.table.sorted_desc', $table['caption']);
     }
 
+    public function testASublistKeepsItsTabAndItsIdsInTheLinksAndTheRows(): void
+    {
+        $name = Field::new('name');
+        $config = ['dom_prefix' => 'sublist', 'tab' => 'referred', 'heading' => 'tab.referred'];
+        // the record opened on its default tab: no tab in the address; an element just added: crudit_add in it
+        $table = $this->build([$name], [$this->line(7, [[$name, 'Alice']])], request: '/client/show/1?crudit_add=referrer', config: $config);
+
+        self::assertSame('/client/show/1?tab=referred&client_sort=name&client_sort_order=desc', $table['columns'][0]['sortUrl'], 'the tab kept, the form not opened again');
+        self::assertSame('sublist-client-7', $table['rows'][0]['domId'], 'the ids of 1.x (fieldsToUpdate)');
+        self::assertSame('sublist-client-7-name-name', $table['rows'][0]['cells']['name']['id']);
+        self::assertStringStartsWith('tab.referred, ', $table['caption'], 'named by its heading (the label of its tab)');
+    }
+
     public function testNotSortableColumnHasNoLink(): void
     {
         $table = $this->build([Field::new('name')->setSortable(false)], []);
@@ -345,6 +358,7 @@ class TableViewBuilderTest extends TestCase
         bool $sortable = false,
         string $request = '/clients',
         ?DatasourceParams $params = null,
+        array $config = [],
     ): array {
         $crudConfig = $this->createStub(CrudConfigInterface::class);
         $crudConfig->method('getPath')->willReturn(Path::new('app_brick'));
@@ -364,6 +378,7 @@ class TableViewBuilderTest extends TestCase
             'sortable' => $sortable,
             'sort_url' => Path::new('app_sort'),
             'translation_domain' => 'app',
+            ...$config,
         ]);
         $view->setData(['lines' => $lines, 'totals' => $totals, 'grouped_totals' => $groupedTotals]);
 

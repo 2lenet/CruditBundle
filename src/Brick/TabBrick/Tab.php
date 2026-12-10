@@ -90,13 +90,20 @@ class Tab
     }
 
     /**
-     * A counter after the label, computed on the record: fn (object $resource): ?int (null: no counter).
+     * A counter after the label, computed on the record: fn (object $resource): ?int (null: no counter). Without it, the
+     * counter of a tab is the number of elements of its first sublist; `fn () => null` removes it.
      */
     public function setCount(?callable $count): self
     {
         $this->count = $count;
 
         return $this;
+    }
+
+    /** A counter of its own, set by setCount() (else the one of its first sublist, TabFactory). */
+    public function hasCount(): bool
+    {
+        return null !== $this->count;
     }
 
     public function getCount(?object $resource): ?int

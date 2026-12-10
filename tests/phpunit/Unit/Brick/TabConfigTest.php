@@ -5,9 +5,11 @@ declare(strict_types=1);
 namespace phpunit\Unit\Brick;
 
 use Lle\CruditBundle\Brick\FormBrick\FormConfig;
+use Lle\CruditBundle\Brick\SublistBrick\SublistConfig;
 use Lle\CruditBundle\Brick\TabBrick\Tab;
 use Lle\CruditBundle\Brick\TabBrick\TabConfig;
 use Lle\CruditBundle\Brick\TemplateBrick\TemplateConfig;
+use Lle\CruditBundle\Contracts\CrudConfigInterface;
 use Lle\CruditBundle\Crud\AbstractCrudConfig;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
@@ -147,5 +149,27 @@ class TabConfigTest extends TestCase
         self::assertSame(3, $tab->getCount((object) ['parts' => [1, 2, 3]]));
         self::assertNull($tab->getCount(null), 'no record, no counter');
         self::assertNull(Tab::new('tab.none')->getCount((object) []), 'no counter set');
+    }
+
+    public function testTheFormOfASublistGoesUnderTheSublistOfItsProperty(): void
+    {
+        $sub = $this->createStub(CrudConfigInterface::class);
+        $contacts = SublistConfig::new('client', $sub);
+        $parts = SublistConfig::new('order', $sub);
+        $form = FormConfig::new()->setSublist('order');
+        $alone = FormConfig::new()->setSublist('supplier');
+        TabConfig::new()->adds('tab.lines', [$contacts, $parts, $form, $alone]);
+
+        self::assertSame('lines', $parts->getTab(), 'a sublist knows its tab: kept in its links');
+        self::assertSame($form, $parts->getAddForm());
+        self::assertNull($contacts->getAddForm());
+        self::assertTrue($form->isUnderSublist());
+        self::assertFalse($alone->isUnderSublist(), 'no sublist on its property: a brick of the tab, as in 1.x');
+    }
+
+    public function testATabHasACounterOfItsOwnOnlyWhenSet(): void
+    {
+        self::assertFalse(Tab::new('tab.parts')->hasCount(), 'the counter of its first sublist then');
+        self::assertTrue(Tab::new('tab.parts')->setCount(fn () => null)->hasCount(), 'a tab without counter');
     }
 }

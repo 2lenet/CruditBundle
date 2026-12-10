@@ -1,4 +1,9 @@
 crudit:
+    sublist:
+        add: "Add"
+        list_link: "Open in the list"
+        empty: "No items."
+
     title:
         filter: "Filter items"
 
@@ -49,22 +54,6 @@ crudit:
         sorted_asc: "sorted by %column% (ascending)"
         sorted_desc: "sorted by %column% (descending)"
         page: "page %page% of %pages%"
-
-    pagination:
-        first: "First"
-        previous: "Previous"
-        next: "Next"
-        last: "Last"
-        firstPage: "First page"
-        previousPage: "Previous page"
-        nextPage: "Next page"
-        lastPage: "Last page"
-        goToPage: "Go to page nb"
-        items: "Items"
-        to: "to"
-        of: "of"
-        noItem: "No items found"
-        limit: "Number of items"
 
     action:
         save: "Save"

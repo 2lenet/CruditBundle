@@ -6,6 +6,7 @@ namespace Lle\CruditBundle\Builder;
 
 use Lle\CruditBundle\Action\ActionView;
 use Lle\CruditBundle\Action\PageActionsBuilder;
+use Lle\CruditBundle\Brick\FormBrick\FormFactory;
 use Lle\CruditBundle\Dto\Action\AbstractAction;
 use Lle\CruditBundle\Dto\Action\DeleteAction;
 use Lle\CruditBundle\Dto\BrickView;
@@ -42,7 +43,8 @@ use Symfony\Contracts\Translation\TranslatorInterface;
  *   the page; `modal_<id of the action>` for a modal of its own, as in 1.x); `template` replaces the button of the bar
  *   (`setTemplate()`); `total` is the number of results of the list, all pages.
  *
- * Left to the next lots: the pager (3.1.d), the filters (3.1.e).
+ * The sublist (lot 3.3.c) gives `dom_prefix` (`sublist`: the ids of its rows and cells, as in 1.x) and `tab` (its tab,
+ * kept in the links of the sort) in its config.
  */
 class TableViewBuilder
 {
@@ -83,7 +85,7 @@ class TableViewBuilder
 
         $columns = [];
         foreach ($fields as $i => $field) {
-            $columns[] = $this->column($field, $i === 0, $name, $domain, $sortField, $sortDir);
+            $columns[] = $this->column($field, $i === 0, $name, $domain, $sortField, $sortDir, $config['tab'] ?? null);
         }
         $columnIds = array_column($columns, 'id');
 
@@ -195,13 +197,13 @@ class TableViewBuilder
         return null;
     }
 
-    private function column(Field $field, bool $primary, string $name, ?string $domain, ?string $sortField, string $sortDir): array
+    private function column(Field $field, bool $primary, string $name, ?string $domain, ?string $sortField, string $sortDir, ?string $tab = null): array
     {
         $property = $this->sortProperty($field);
         $sorted = $sortField === $property;
         $url = null;
         if ($field->isSortable()) {
-            $query = array_merge($this->request()?->query->all() ?? [], [
+            $query = array_merge(self::query($this->request(), $tab), [
                 $name . '_sort' => $property,
                 $name . '_sort_order' => $sorted && $sortDir === 'asc' ? 'desc' : 'asc',
             ]);
@@ -247,7 +249,7 @@ class TableViewBuilder
     private function row(ResourceView $line, BrickView $view, string $name, ?string $domain, array $shown, array &$modals): array
     {
         $config = $view->getConfig();
-        $domId = 'list-' . $name . '-' . $line->getId();
+        $domId = ($config['dom_prefix'] ?? 'list') . '-' . $name . '-' . $line->getId();
 
         $cells = [];
         $label = null;
@@ -483,7 +485,7 @@ class TableViewBuilder
     /** @param Field[] $fields the visible fields */
     private function caption(array $config, array $fields, ?string $domain, ?string $sortField, string $sortDir): string
     {
-        $title = $config['title'] ?? null;
+        $title = $config['heading'] ?? $config['title'] ?? null;
         $parts = [$title ? $this->translator->trans($title, [], $domain) : (string) $config['name']];
 
         $column = null;
@@ -521,6 +523,23 @@ class TableViewBuilder
     private function text(string $html): string
     {
         return trim(preg_replace('/\s+/', ' ', html_entity_decode(strip_tags($html), ENT_QUOTES | ENT_HTML5)) ?? '');
+    }
+
+    /**
+     * The query of the links of a list: the one of the request, with the tab of a sublist (its tab is not in the address
+     * of a record opened on its default tab), without the marker of an element just added (the form would open again).
+     *
+     * @return array<string, mixed>
+     */
+    public static function query(?Request $request, ?string $tab): array
+    {
+        $query = $request?->query->all() ?? [];
+        unset($query[FormFactory::ADDED_PARAM]);
+        if (null !== $tab) {
+            $query['tab'] = $tab;
+        }
+
+        return $query;
     }
 
     private function request(): ?Request

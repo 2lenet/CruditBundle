@@ -29,6 +29,9 @@ use Symfony\Component\Security\Core\Authorization\AuthorizationCheckerInterface;
 
 class FormFactory extends AbstractBasicBrickFactory
 {
+    /** In the address of the record after an element is added under a sublist: its form is shown open again (lot 3.3.c). */
+    public const ADDED_PARAM = 'crudit_add';
+
     public function __construct(
         ResourceResolver $resourceResolver,
         RequestStack $requestStack,
@@ -150,7 +153,9 @@ class FormFactory extends AbstractBasicBrickFactory
     {
         $tab = $brickConfig->getTab();
         $id = $this->getRequest()->attributes->get('id');
-        if (null === $tab || !$id || $brickConfig->isSublist()) {
+        // a form under a sublist cancels to its tab too (the sublist closes it without going there, with JavaScript);
+        // another form of a sublist (1.x: not linked to a sublist of its tab) has no cancel
+        if (null === $tab || !$id || ($brickConfig->isSublist() && !$brickConfig->isUnderSublist())) {
             return null;
         }
 
@@ -310,7 +315,13 @@ class FormFactory extends AbstractBasicBrickFactory
 
     private function getRedirectPath(FormConfig $brickConfig, mixed $resource): string
     {
-        foreach ([$brickConfig->getSuccessRedirectPath(), $brickConfig->getCrudConfig()->getAfterEditPath()] as $path) {
+        // a form under a sublist: back to the record by default, on its tab, its form open again
+        $paths = [$brickConfig->getSuccessRedirectPath()];
+        if ($brickConfig->isUnderSublist()) {
+            $paths[] = $brickConfig->getCrudConfig()->getPath(CrudConfigInterface::SHOW);
+        }
+        $paths[] = $brickConfig->getCrudConfig()->getAfterEditPath();
+        foreach ($paths as $path) {
             if (null !== $path) {
                 return $this->urlGenerator->generate(
                     $path->getRoute(),
@@ -338,6 +349,11 @@ class FormFactory extends AbstractBasicBrickFactory
         }
         if ($route !== $brickConfig->getCrudConfig()->getPath(CrudConfigInterface::SHOW)->getRoute()) {
             return $params;
+        }
+
+        // an element added under a sublist: its form open again for the next one (lot 3.3.c)
+        if ($brickConfig->isUnderSublist() && null !== $brickConfig->getAssocProperty()) {
+            return [...$params, 'tab' => $tab, self::ADDED_PARAM => $brickConfig->getAssocProperty()];
         }
 
         return [...$params, 'tab' => $tab];

@@ -31,9 +31,9 @@ class TabsTest extends AppTestCase
         $tabs = $section->filter('.crudit-ui-tabs');
         self::assertSame('tab', $tabs->attr('data-2lenet--crudit-ui-bundle--tabs-url-param-value'));
         self::assertSame('Related information', $tabs->filter('[role="tablist"]')->attr('aria-label'));
-        // The tab with a role nobody has is not rendered; the counter after the label
-        self::assertSame(['Tags 2', 'Notes', 'Referred'], $tabs->filter('[role="tab"]')->each(fn (Crawler $tab) => trim($tab->text())));
-        self::assertSame(['true', 'false', 'false'], $tabs->filter('[role="tab"]')->each(fn (Crawler $tab) => (string) $tab->attr('aria-selected')));
+        // The tab with a role nobody has is not rendered; the counter after the label (of a sublist: its elements, 3.3.c)
+        self::assertSame(['Tags 2', 'Notes', 'Referred 0', 'Interventions 0'], $tabs->filter('[role="tab"]')->each(fn (Crawler $tab) => trim($tab->text())));
+        self::assertSame(['true', 'false', 'false', 'false'], $tabs->filter('[role="tab"]')->each(fn (Crawler $tab) => (string) $tab->attr('aria-selected')));
         $id = (string) $tabs->attr('id');
         self::assertSame($id . '-panel-tags', $tabs->filter('[role="tab"]')->first()->attr('aria-controls'));
         // All the panels in the page, the selected one shown: the free content, the form
@@ -49,7 +49,7 @@ class TabsTest extends AppTestCase
     {
         $id = $this->idOf('Bob');
         $crawler = $this->client->request('GET', '/client/show/' . $id . '?tab=notes');
-        self::assertSame(['false', 'true', 'false'], $crawler->filter('.crudit-show-tabs [role="tab"]')->each(fn (Crawler $tab) => (string) $tab->attr('aria-selected')));
+        self::assertSame(['false', 'true', 'false', 'false'], $crawler->filter('.crudit-show-tabs [role="tab"]')->each(fn (Crawler $tab) => (string) $tab->attr('aria-selected')));
         self::assertSame('Tags 3', trim($crawler->filter('.crudit-show-tabs [role="tab"]')->first()->text()));
 
         // A tab not granted, unknown, or an array in the address: the first one, no error
@@ -143,15 +143,23 @@ class TabsTest extends AppTestCase
         $panel = $crawler->filter('.crudit-show-tabs [role="tabpanel"]')->reduce(fn (Crawler $panel) => str_ends_with((string) $panel->attr('id'), '-panel-referred'));
         self::assertNull($panel->attr('hidden'), 'the tab of the address is shown');
         $links = array_merge(
-            $panel->filter('.pagination a')->each(fn (Crawler $a) => (string) $a->attr('href')),
+            $panel->filter('.crudit-ui-pager a')->each(fn (Crawler $a) => (string) $a->attr('href')),
             $panel->filter('thead a')->each(fn (Crawler $a) => (string) $a->attr('href')),
         );
-        self::assertNotEmpty($panel->filter('.pagination a'), 'a pager: 4 clients, 2 per page');
+        self::assertNotEmpty($panel->filter('.crudit-ui-pager a'), 'a pager: 4 clients, 2 per page');
+        self::assertCount(0, $panel->filter('.crudit-ui-pager select'), 'no choice of the rows per page in a sublist');
         self::assertNotEmpty($panel->filter('thead a'), 'the sorting of the columns');
         foreach ($links as $href) {
             parse_str((string) parse_url($href, \PHP_URL_QUERY), $query);
             self::assertSame('referred', $query['tab'] ?? null, $href);
             self::assertStringNotContainsString('#', $href);
+        }
+
+        // Opened on its default tab (no tab in the address), the sublist still gives its tab to its links
+        $crawler = $this->client->request('GET', '/client/show/' . $bob->getId() . '?client_limit=2');
+        foreach ($crawler->filter('.crudit-sublist thead a, .crudit-sublist .crudit-ui-pager a')->each(fn (Crawler $a) => (string) $a->attr('href')) as $href) {
+            parse_str((string) parse_url($href, \PHP_URL_QUERY), $query);
+            self::assertSame('referred', $query['tab'] ?? null, $href);
         }
     }
 

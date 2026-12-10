@@ -1,4 +1,9 @@
 crudit:
+    sublist:
+        add: "Ajouter"
+        list_link: "Ouvrir dans la liste"
+        empty: "Aucun élément."
+
     title:
         filter: "Filtrer les éléments"
 
@@ -49,22 +54,6 @@ crudit:
         sorted_asc: "trié par %column% (croissant)"
         sorted_desc: "trié par %column% (décroissant)"
         page: "page %page% sur %pages%"
-
-    pagination:
-        first: "Première"
-        previous: "Précédente"
-        next: "Suivante"
-        last: "Dernière"
-        firstPage: "Première page"
-        previousPage: "Page précédente"
-        nextPage: "Page suivante"
-        lastPage: "Dernière page"
-        goToPage: "Aller à la page nb"
-        items: "Éléments"
-        to: "à"
-        of: "sur"
-        noItem: "Aucun élément trouvé"
-        limit: "Nombre d'éléments"
 
     action:
         save: "Sauvegarder"

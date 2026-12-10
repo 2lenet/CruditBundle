@@ -52,7 +52,7 @@ class FormBehaviorsTest extends AppTestCase
     {
         // setClientValidation(false): `novalidate` stays (the browser must not check either), the guard stays, the
         // controller of the validation and its messages go
-        $form = $this->client->request('GET', '/client/show/' . $this->idOf('Alice'))->filter('.crudit-show-tabs [role="tabpanel"] form');
+        $form = $this->client->request('GET', '/client/show/' . $this->idOf('Alice'))->filter('.crudit-show-tabs [role="tabpanel"][id$="-panel-notes"] form');
 
         self::assertResponseIsSuccessful();
         self::assertCount(1, $form, 'the form of the tab of the notes');
