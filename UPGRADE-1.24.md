@@ -17,6 +17,9 @@ or the container fails to compile (`Unrecognized option "generate_default_role"`
 grep -rn "generate_default_role" config/
 ```
 
+The public method `AbstractCrudConfig::mustGenerateDefaultRole()` is removed with the option. If your crud configs
+call or override it, remove it too.
+
 ### 2. Grant the roles of the tabs and of their bricks
 
 Before, only the applications with `generate_default_role: true` had roles on their tabs and bricks.
@@ -54,6 +57,7 @@ The standard actions (`new`, `export`, `show`, `edit`, `delete`) already have on
 | action | `ROLE_<CRUD>_ACTION_<ACTION>` | `action.book.export_xml`: `ROLE_BOOK_ACTION_EXPORTXML` |
 | batch action (`setIsBatch()`) | `ROLE_<CRUD>_ACTIONBATCH_<ACTION>` | `action.book.print`: `ROLE_BOOK_ACTIONBATCH_PRINT` |
 | back to the list (`action.list`) | `ROLE_<CRUD>_INDEX` | `ROLE_BOOK_INDEX` |
+| to the route of a crud (even another one) | the role of the route | `app_crudit_author_show` from a book: `ROLE_AUTHOR_SHOW` |
 
 `<ACTION>` is the last part of the label, in upper case, without underscore.
 The actions of a sublist use the crud of the sublist. A dropdown has no role of its own, its actions do.
@@ -73,10 +77,10 @@ See [crud](doc/crud.md#default-role-of-an-action).
 A link of the menu without `setRole()` now requires a role:
 
 - a link to a route of a crud requires the role of the route (`app_crudit_book_index`: `ROLE_BOOK_INDEX`);
-- any other link, and the parent of a menu, requires `ROLE_MENU_<ID>` (`menu-settings`: `ROLE_MENU_SETTINGS`).
+- any other link requires `ROLE_MENU_<ID>` (`menu-settings`: `ROLE_MENU_SETTINGS`);
+- the parent of a menu (no route, has children) has no role: it is displayed when one of its children is.
 
-Before, these links were displayed to every logged in user. A parent of a menu is displayed only if its role is granted
-**and** one of its children is: a user who has the role of a child but not the one of the parent no longer sees the menu.
+Before, these links were displayed to every logged in user.
 
 ```bash
 grep -rn "LinkElement::new\|ExternalLinkElement::new" src/

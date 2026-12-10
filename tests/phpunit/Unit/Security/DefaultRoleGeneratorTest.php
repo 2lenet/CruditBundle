@@ -7,17 +7,21 @@ namespace phpunit\Unit\Security;
 use Lle\CruditBundle\Brick\HistoryBrick\HistoryConfig;
 use Lle\CruditBundle\Brick\TabBrick\TabConfig;
 use Lle\CruditBundle\Brick\TemplateBrick\TemplateConfig;
+use Lle\CruditBundle\Contracts\DatasourceInterface;
 use Lle\CruditBundle\Dto\Action\DropdownAction;
 use Lle\CruditBundle\Dto\Action\EditAction;
 use Lle\CruditBundle\Dto\Action\ItemAction;
 use Lle\CruditBundle\Dto\Action\ListAction;
 use Lle\CruditBundle\Dto\Path;
 use Lle\CruditBundle\Security\DefaultRoleGenerator;
+use phpunit\Unit\Builder\BrickTestHelperTrait;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
 class DefaultRoleGeneratorTest extends TestCase
 {
+    use BrickTestHelperTrait;
+
     #[DataProvider('tabLabels')]
     public function testTabRole(string $label, string $expected): void
     {
@@ -113,6 +117,34 @@ class DefaultRoleGeneratorTest extends TestCase
         $this->assertNull($dropdown->getRole());
     }
 
+    public function testAnActionToTheRouteOfACrudRequiresTheRoleOfTheRoute(): void
+    {
+        $configs = [self::createCrudConfig($this->createStub(DatasourceInterface::class))];
+        $show = ItemAction::new('action.book.see_book', Path::new('app_crudit_book_show'));
+        $other = ItemAction::new('action.author.copy', Path::new('app_crudit_author_copy'));
+        $unknown = ItemAction::new('action.author.see', Path::new('app_crudit_author_show'));
+
+        DefaultRoleGenerator::applyToActions('AUTHOR', [$show, $other, $unknown], $configs);
+
+        // "see the book" from the page of an author
+        $this->assertSame('ROLE_BOOK_SHOW', $show->getRole());
+        // a route that is not one of a crud, a crud that is not known
+        $this->assertSame('ROLE_AUTHOR_ACTION_COPY', $other->getRole());
+        $this->assertSame('ROLE_AUTHOR_ACTION_SEE', $unknown->getRole());
+    }
+
+    public function testAnActionWhoseRoleIsOnThePathGetsNoRole(): void
+    {
+        // Path::setRole() is deprecated but the templates require the role of the path and the role of the action
+        $path = Path::new('app_crudit_book_copy');
+        $path->setRole('ROLE_OLD_PATH');
+        $action = ItemAction::new('action.book.copy', $path);
+
+        DefaultRoleGenerator::applyToActions('BOOK', [$action]);
+
+        $this->assertNull($action->getRole());
+    }
+
     public function testStandardActionsKeepTheirRole(): void
     {
         $edit = EditAction::new('action.edit', Path::new('app_crudit_book_edit'))->setRole('ROLE_BOOK_EDIT');
@@ -127,7 +159,10 @@ class DefaultRoleGeneratorTest extends TestCase
         $this->assertSame('ROLE_MENU_SETTINGS', DefaultRoleGenerator::menu('menu-settings'));
         $this->assertSame('ROLE_MENU_FICHECLIENT', DefaultRoleGenerator::menu('fiche-client'));
         $this->assertSame('ROLE_MENU_MENU', DefaultRoleGenerator::menu('menu'));
-        $this->assertSame('ROLE_BOOK_INDEX', DefaultRoleGenerator::route('book', 'index'));
+        // the separator is required to strip the prefix
+        $this->assertSame('ROLE_MENU_MENUISERIE', DefaultRoleGenerator::menu('menuiserie'));
+        $this->assertSame('ROLE_MENU_MENUSADMIN', DefaultRoleGenerator::menu('menus_admin'));
+        $this->assertSame('ROLE_BOOK_INDEX', DefaultRoleGenerator::route('BOOK', 'index'));
     }
 
     public function testApplyIsIdempotent(): void

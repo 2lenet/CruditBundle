@@ -201,9 +201,13 @@ An action without `setRole()` gets a default role (1.24.0), so it is no longer s
 | action | `ROLE_<CRUD>_ACTION_<ACTION>` |
 | batch action (`setIsBatch()`) | `ROLE_<CRUD>_ACTIONBATCH_<ACTION>` |
 | back to the list (`action.list`) | `ROLE_<CRUD>_INDEX` |
+| to the route of a crud (even another one) | the role of the route, e.g. `ROLE_AUTHOR_SHOW` |
 
 `<ACTION>` is the last part of the label, upper case, letters and digits only:
 `action.book.export_xml` gives `ROLE_BOOK_ACTION_EXPORTXML`.
+Use a translation key as label: the characters that are not letters or digits are removed, so a label such as
+"Générer PDF" gives `GNRERPDF`, and an empty label gives no name.
+An action whose `Path` has a role (`Path::setRole()`, deprecated) gets no default role.
 The actions of a sublist use the crud of the sublist, and a dropdown has no role of its own: its actions do.
 The standard actions keep their roles (`ROLE_<CRUD>_NEW`, `_EXPORT`, `_SHOW`, `_EDIT`, `_DELETE`).
 A role set with `setRole()` always wins.

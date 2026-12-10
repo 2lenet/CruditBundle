@@ -49,7 +49,7 @@ class MenuRegistryTest extends TestCase
         $this->assertSame('ROLE_BOOK_NEW', $new->getRole());
     }
 
-    public function testAParentOfAMenuRequiresARoleNamedAfterItsId(): void
+    public function testAParentOfAMenuHasNoRoleOfItsOwn(): void
     {
         $parent = LinkElement::new('menu.library', null)->setId('menu-library');
         $child = LinkElement::new('menu.books', Path::new('app_crudit_book_index'))
@@ -58,10 +58,34 @@ class MenuRegistryTest extends TestCase
 
         $elements = $this->createRegistry([$parent, $child])->getElements('');
 
-        $this->assertSame('ROLE_MENU_LIBRARY', $parent->getRole());
+        $this->assertFalse($parent->hasRole());
         $this->assertSame('ROLE_BOOK_INDEX', $child->getRole());
         $this->assertSame([$parent], array_values($elements));
         $this->assertSame([$child], $parent->getChildren());
+    }
+
+    public function testALinkNestedWithAddRequiresARole(): void
+    {
+        $child = LinkElement::new('menu.books', Path::new('app_crudit_book_index'))->setId('menu-books');
+        $parent = LinkElement::new('menu.library', null)->setId('menu-library');
+        $parent->add($child);
+
+        $this->createRegistry([$parent])->getElements('');
+
+        $this->assertFalse($parent->hasRole());
+        $this->assertSame('ROLE_BOOK_INDEX', $child->getRole());
+    }
+
+    public function testAParentWithARouteKeepsARole(): void
+    {
+        $parent = LinkElement::new('menu.library', Path::new('home'))->setId('menu-library');
+        $child = LinkElement::new('menu.books', Path::new('app_crudit_book_index'))
+            ->setId('menu-books')
+            ->setParent('menu-library');
+
+        $this->createRegistry([$parent, $child])->getElements('');
+
+        $this->assertSame('ROLE_MENU_LIBRARY', $parent->getRole());
     }
 
     public function testALinkOutsideACrudRequiresARoleNamedAfterItsId(): void

@@ -14,6 +14,7 @@ use Lle\CruditBundle\Contracts\CrudConfigInterface;
 use Lle\CruditBundle\Dto\BrickView;
 use Lle\CruditBundle\Exception\UnsupportedBrickConfigurationException;
 use Lle\CruditBundle\Provider\BrickProvider;
+use Lle\CruditBundle\Provider\ConfigProvider;
 use Lle\CruditBundle\Security\DefaultRoleGenerator;
 use Lle\CruditBundle\Security\RoleGrantedTrait;
 use Symfony\Component\HttpFoundation\Request;
@@ -31,6 +32,7 @@ class BrickBuilder
     public function __construct(
         private readonly BrickProvider $brickProvider,
         ?AuthorizationCheckerInterface $authorizationChecker = null,
+        private readonly ?ConfigProvider $configProvider = null,
     ) {
         if ($authorizationChecker === null) {
             trigger_deprecation(
@@ -80,11 +82,12 @@ class BrickBuilder
             return;
         }
 
+        $configs = $this->configProvider?->getConfigurators() ?? [];
         if ($brick instanceof ListConfig) {
-            DefaultRoleGenerator::applyToActions($crudName, $brick->getActions());
-            DefaultRoleGenerator::applyToActions($crudName, $brick->getBatchActions());
+            DefaultRoleGenerator::applyToActions($crudName, $brick->getActions(), $configs);
+            DefaultRoleGenerator::applyToActions($crudName, $brick->getBatchActions(), $configs);
         } elseif ($brick instanceof LinksConfig || $brick instanceof SublistConfig) {
-            DefaultRoleGenerator::applyToActions($crudName, $brick->getActions());
+            DefaultRoleGenerator::applyToActions($crudName, $brick->getActions(), $configs);
         }
     }
 
