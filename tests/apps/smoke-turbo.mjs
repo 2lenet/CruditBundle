@@ -554,12 +554,14 @@ try {
     // ---------- The rich text editor (lot 3.2.e) under Turbo: the controller connects on a visit, the snapshot kept by the
     // cache is the page without JavaScript (the textarea shown), Back connects it again: one toolbar, the area, the
     // textarea hidden, the editor works; the unsaved typing is kept by the guard of the form.
-    const editor = () => page.evaluate(() => ({
-        toolbars: document.querySelectorAll('.crudit-ui-rich-text [role="toolbar"]:not([hidden])').length,
-        areas: document.querySelectorAll('.crudit-ui-rich-text [role="textbox"]:not([hidden])').length,
+    // The form also has the Markdown editor (same class, `--markdown`): only the rich text editor is counted.
+    const RICH = '.crudit-ui-rich-text:not(.crudit-ui-rich-text--markdown)';
+    const editor = () => page.evaluate((rich) => ({
+        toolbars: document.querySelectorAll(`${rich} [role="toolbar"]:not([hidden])`).length,
+        areas: document.querySelectorAll(`${rich} [role="textbox"]:not([hidden])`).length,
         field: document.getElementById('client_presentation')?.hidden,
         label: document.getElementById('client_presentation_editor')?.getAttribute('aria-labelledby') === document.querySelector('label[for="client_presentation"]')?.id,
-    }));
+    }), RICH);
     await go('/client/edit/1');
     await page.waitForSelector('#client_presentation_editor:not([hidden])', {timeout: 8000});
     assert.deepEqual(await editor(), {toolbars: 1, areas: 1, field: true, label: true}, 'rich text: a visit connects the editor');
