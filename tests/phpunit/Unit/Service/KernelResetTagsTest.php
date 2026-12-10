@@ -7,6 +7,7 @@ namespace phpunit\Unit\Service;
 use Lle\CruditBundle\Brick\BrickResponseCollector;
 use Lle\CruditBundle\Filter\FilterState;
 use Lle\CruditBundle\Service\GedmoTranslatableFieldManager;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\Yaml\Yaml;
 
@@ -28,9 +29,7 @@ class KernelResetTagsTest extends TestCase
         ];
     }
 
-    /**
-     * @dataProvider resettableServices
-     */
+    #[DataProvider('resettableServices')]
     public function testServiceIsTaggedKernelReset(string $class): void
     {
         $tags = [];
