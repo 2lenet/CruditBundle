@@ -4,6 +4,9 @@ declare(strict_types=1);
 
 namespace Lle\CruditBundle\Security;
 
+use Lle\CruditBundle\Brick\LinksBrick\LinksConfig;
+use Lle\CruditBundle\Brick\ListBrick\ListConfig;
+use Lle\CruditBundle\Brick\SublistBrick\SublistConfig;
 use Lle\CruditBundle\Brick\TabBrick\TabConfig;
 use Lle\CruditBundle\Contracts\ActionInterface;
 use Lle\CruditBundle\Contracts\BrickConfigInterface;
@@ -151,6 +154,42 @@ final class DefaultRoleGenerator
             } elseif (!$action->getRole() && !$action->getPath()->getRole()) {
                 $action->setRole(self::action($crudName, $action, $configs));
             }
+        }
+    }
+
+    /** Crud whose name is used for the roles of the actions of a brick: the crud of a sublist is its own. */
+    public static function brickCrudName(CrudConfigInterface $crudConfig, BrickConfigInterface $brick): ?string
+    {
+        return $brick instanceof SublistConfig ? $brick->getSubCrudConfig()->getName() : $crudConfig->getName();
+    }
+
+    /**
+     * Actions added to a brick (list, links, sublist), the batch actions of a list included.
+     *
+     * @return array<ActionInterface|ActionInterface[]>
+     */
+    public static function brickActions(BrickConfigInterface $brick): array
+    {
+        if ($brick instanceof ListConfig) {
+            return array_merge($brick->getActions(), $brick->getBatchActions());
+        }
+
+        return $brick instanceof LinksConfig || $brick instanceof SublistConfig ? $brick->getActions() : [];
+    }
+
+    /**
+     * Sets the default role of the actions added to a brick.
+     *
+     * @param iterable<CrudConfigInterface> $configs see action()
+     */
+    public static function applyToBrickActions(
+        CrudConfigInterface $crudConfig,
+        BrickConfigInterface $brick,
+        iterable $configs = [],
+    ): void {
+        $crudName = self::brickCrudName($crudConfig, $brick);
+        if ($crudName) {
+            self::applyToActions($crudName, self::brickActions($brick), $configs);
         }
     }
 

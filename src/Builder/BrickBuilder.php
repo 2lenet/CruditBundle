@@ -5,9 +5,6 @@ declare(strict_types=1);
 namespace Lle\CruditBundle\Builder;
 
 use Lle\CruditBundle\Brick\FormBrick\FormConfig;
-use Lle\CruditBundle\Brick\LinksBrick\LinksConfig;
-use Lle\CruditBundle\Brick\ListBrick\ListConfig;
-use Lle\CruditBundle\Brick\SublistBrick\SublistConfig;
 use Lle\CruditBundle\Brick\TabBrick\TabConfig;
 use Lle\CruditBundle\Contracts\BrickConfigInterface;
 use Lle\CruditBundle\Contracts\CrudConfigInterface;
@@ -77,18 +74,11 @@ class BrickBuilder
     /** The actions of a brick without role get a default role (the role of the crud of a sublist is its own). */
     private function applyDefaultActionRoles(CrudConfigInterface $crudConfig, BrickConfigInterface $brick): void
     {
-        $crudName = $brick instanceof SublistConfig ? $brick->getSubCrudConfig()->getName() : $crudConfig->getName();
-        if (!$crudName) {
-            return;
-        }
-
-        $configs = $this->configProvider?->getConfigurators() ?? [];
-        if ($brick instanceof ListConfig) {
-            DefaultRoleGenerator::applyToActions($crudName, $brick->getActions(), $configs);
-            DefaultRoleGenerator::applyToActions($crudName, $brick->getBatchActions(), $configs);
-        } elseif ($brick instanceof LinksConfig || $brick instanceof SublistConfig) {
-            DefaultRoleGenerator::applyToActions($crudName, $brick->getActions(), $configs);
-        }
+        DefaultRoleGenerator::applyToBrickActions(
+            $crudConfig,
+            $brick,
+            $this->configProvider?->getConfigurators() ?? [],
+        );
     }
 
     /** @return BrickView[] */
