@@ -12,14 +12,14 @@ class FilterState
     private iterable $filtersets;
     private ?array $filterdata;
     private Security $security;
-    private ?Request $request;
+    private RequestStack $requestStack;
 
     public function __construct(iterable $filtersets, Security $security, RequestStack $requestStack)
     {
         $this->filtersets = $filtersets;
         $this->security = $security;
         $this->filterdata = null;
-        $this->request = $requestStack->getMainRequest();
+        $this->requestStack = $requestStack;
     }
 
     public function handleRequest(Request $request): void
@@ -92,8 +92,9 @@ class FilterState
 
     protected function loadData(): void
     {
-        if (!$this->filterdata && $this->request) {
-            $this->filterdata = $this->request->getSession()->get('crudit_filters');
+        $request = $this->requestStack->getMainRequest();
+        if (!$this->filterdata && $request) {
+            $this->filterdata = $request->getSession()->get('crudit_filters');
         }
     }
 

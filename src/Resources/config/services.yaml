@@ -17,7 +17,9 @@ services:
         arguments:
             - !tagged_iterator crudit.field
 
-    Lle\CruditBundle\Brick\BrickResponseCollector: ~
+    Lle\CruditBundle\Brick\BrickResponseCollector:
+        tags:
+            - { name: kernel.reset, method: reset }
 
     Lle\CruditBundle\Filter\FilterState:
         arguments:
