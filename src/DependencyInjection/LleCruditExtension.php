@@ -47,7 +47,6 @@ class LleCruditExtension extends Extension implements ExtensionInterface
         $container->setParameter('lle_crudit.add_connect_profile_link', $processedConfig['add_connect_profile_link']);
         $container->setParameter('lle_crudit.add_exit_impersonation_button', $processedConfig['add_exit_impersonation_button']);
         $container->setParameter('lle_crudit.exit_impersonation_path', $processedConfig['exit_impersonation_path']);
-        $container->setParameter('lle_crudit.generate_default_role', $processedConfig['generate_default_role']);
         $container->setParameter('lle_crudit.ignore_referer_routes', $processedConfig['ignore_referer_routes']);
         $container->setParameter('lle_crudit.css_class_columns_form', $processedConfig['css_class_columns_form']);
         $container->setParameter('lle_crudit.css_class_columns_show', $processedConfig['css_class_columns_show']);

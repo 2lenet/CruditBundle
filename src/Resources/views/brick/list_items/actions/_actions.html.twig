@@ -2,10 +2,6 @@
 
 {% set params = { 'id': line.resource.id } %}
 
-{% if action.modal %}
-    {% include action.modal with {action: action, id: 'modal_' ~ action.id ~ line.resource.id } %}
-{% endif %}
-
 {% set disabled = action.disabled or not
     ((action.path.role is null or is_granted(action.path.role, line.resource))
     and (action.role is null or is_granted(action.role, line.resource)))
@@ -21,4 +17,9 @@
             {% endif %}
         </span>
     {% endblock %}
+
+    {# the modal (url, form, token) is only rendered for an action the user may use #}
+    {% if action.modal and not disabled %}
+        {% include action.modal with {action: action, id: 'modal_' ~ action.id ~ line.resource.id } %}
+    {% endif %}
 {% endif %}

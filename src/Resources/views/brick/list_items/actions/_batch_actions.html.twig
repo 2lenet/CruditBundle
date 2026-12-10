@@ -14,16 +14,11 @@
                         {% if batch_action.form is not null %}
                             {% set form = batch_action.form %}
                         {% endif %}
-                        {% if
-                            not action.isDisplayed
-                            or ((action.path.role is null or is_granted(action.path.role))
-                            and (action.role is null or is_granted(action.role)))
-                        %}
-                            {% if action.template %}
-                                {% include action.template %}
-                            {% else %}
-                                {% include '@LleCrudit/brick/list_items/actions/_batch_action.html.twig' %}
-                            {% endif %}
+                        {# allowed_actions only holds the actions whose role is granted #}
+                        {% if action.template %}
+                            {% include action.template %}
+                        {% else %}
+                            {% include '@LleCrudit/brick/list_items/actions/_batch_action.html.twig' %}
                         {% endif %}
                     {% endfor %}
                 </ul>
@@ -44,7 +39,7 @@
         {% endif %}
 
         <div class="row mt-2">
-            {% for key, batch_action in view.data.batch_actions %}
+            {% for key, batch_action in allowed_actions %}
                 {% set action = batch_action.action %}
                 {% set params = action.path.params %}
 
@@ -52,14 +47,8 @@
                     {% set form = batch_action.form %}
                 {% endif %}
 
-                {% if
-                    action.isDisplayed
-                    or ((action.path.role is null or is_granted(action.path.role))
-                    and (action.role is null or is_granted(action.role)))
-                %}
-                    {% if action.modal %}
-                        {% include action.modal with {action: action, id: 'modal_' ~ action.id, params: params} %}
-                    {% endif %}
+                {% if action.modal %}
+                    {% include action.modal with {action: action, id: 'modal_' ~ action.id, params: params} %}
                 {% endif %}
 
                 {% if form %}

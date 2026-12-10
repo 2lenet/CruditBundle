@@ -23,16 +23,13 @@ lle_crudit:
     number_cards_per_row: 3
 ```
 
-If you want to have roles on all your bricks (sublist, form, template, etc.), you can add the following configuration:
-- `generate_default_role`
-
-The role of a brick (`setRole()`, or the generated one) is checked before the brick is built:
+Every tab and every brick of a tab has a role: the one set with `setRole()`, or a generated one
+(`ROLE_<CRUD>_TAB_<TAB>` and `ROLE_<CRUD>_<BRICK TYPE>_<TAB>`, see [Tabs](tabs.md#default-roles)).
+The role of a brick is checked before the brick is built:
 a brick whose role is not granted is not built, so its form is not handled nor saved.
 
-**Behavior change (1.23.0):** with `generate_default_role`, every brick of a tab gets a generated role
-(`ROLE_<NAME>_<BRICK TYPE>_<TAB>`, for example `ROLE_BOOK_SHOW_INFOS` for a show brick in the `tab.infos` tab), and this role is now checked for every type of brick (show, list, links, tag, controller...),
-not only for the form, sublist, history and template bricks. Grant these roles to the users who must keep seeing these bricks
-(see [Tabs](tabs.md)).
+**Behavior change (1.24.0):** the `generate_default_role` option is removed, the roles are always generated.
+Delete it from your configuration, see the [upgrade guide](../UPGRADE-1.24.md).
 
 `eip_strict` (default: `true`) makes the `editdata` route refuse the fields that are not declared editable in place
 in the crud config (see [Which fields can be edited in place](crud.md#which-fields-can-be-edited-in-place)).

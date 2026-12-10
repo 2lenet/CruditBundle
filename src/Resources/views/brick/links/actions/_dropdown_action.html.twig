@@ -2,7 +2,7 @@
     <a
         {% block attributes %}
             class="{{ action.cssClass ?? 'dropdown-item crudit-action' }} {% if disabled %}disabled{% endif %}"
-            {% if action.modal %}
+            {% if action.modal and not disabled %}
                 data-bs-toggle="modal" data-bs-target="#modal_{{ action.id }}"
             {% elseif not disabled and (action.method ?? 'GET') == 'POST' %}
                 href="#" data-crudit-post="{{ action.url ?? path(action.path.route, params) }}"

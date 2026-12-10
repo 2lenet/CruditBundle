@@ -3,6 +3,8 @@
 </li>
 {% if element.children %}
     {% for child in element.children %}
-        {% include crudit.template(child.template) with {'element': child} %}
+        {% if is_granted(child.role) %}
+            {% include crudit.template(child.template) with {'element': child} %}
+        {% endif %}
     {% endfor %}
 {% endif %}
