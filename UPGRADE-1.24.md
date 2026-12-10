@@ -194,3 +194,6 @@ Your users may notice these changes, but your code does not have to change.
 - The temporary file of an export that fails is deleted.
 - Custom exporters extending `AbstractExporter` can use `neutralizeFormula()` for the cells of a text format and
   `createTempPath()` for their temporary file.
+
+**Cron expression widget**
+- The scripts of the `cron-expression-input` widget (loaded from `unpkg.com`, version 1.2.7) now have an `integrity` hash (SRI) and `crossorigin="anonymous"`. If your Content-Security-Policy or your template overrides the widget, update the hash when you change the version.

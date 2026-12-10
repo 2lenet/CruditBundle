@@ -1,5 +1,8 @@
 name: PHPUnit
 
+permissions:
+    contents: read
+
 on:
     push:
         branches: [main]
@@ -8,7 +11,7 @@ on:
 
 jobs:
     phpunit:
-        name: "PHPUnit ${{ matrix.php-version }}"
+        name: "PHPUnit ${{ matrix.php_version }}"
 
         runs-on: ubuntu-latest
         strategy:
@@ -16,17 +19,17 @@ jobs:
                 php_version: [8.4]
 
         steps:
-            -   uses: actions/checkout@v7
+            -   uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
             -   name: "Install dependencies with Composer"
-                uses: php-actions/composer@v6
+                uses: php-actions/composer@8a65f0d3c6a1d17ca4800491a40b5756a4c164f3 # v6
                 with:
                     php_version: ${{ matrix.php_version }}
                     version: 2
                     args: --profile --ignore-platform-reqs
 
             -   name: "Run PHPUnit"
-                uses: php-actions/phpunit@v4
+                uses: php-actions/phpunit@1789d1964b1bfda259b1cb42a72b65299c2cae35 # v4
                 with:
                     php_version: ${{ matrix.php_version }}
                     php_extensions: xdebug
