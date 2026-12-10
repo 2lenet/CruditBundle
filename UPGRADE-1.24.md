@@ -197,3 +197,9 @@ Your users may notice these changes, but your code does not have to change.
 
 **Cron expression widget**
 - The scripts of the `cron-expression-input` widget (loaded from `unpkg.com`, version 1.2.7) now have an `integrity` hash (SRI) and `crossorigin="anonymous"`. If your project overrides the template `form/_cron_expression_widget.html.twig` (for example to use another version of the library), the hashes of your copy must match the files you load.
+
+**`lle:crudit:convert-easyadmin --delete`**
+- The option no longer removes `src/Controller`, `src/Crudit` and `src/Form` as a whole: it lists then deletes, after a confirmation (default: no), only the files the converter generates for the entities of the EasyAdmin configuration (controller, datasource, filter set, crud config, form types, `MenuProvider`). Your own files in these directories are kept.
+- The paths are relative to the project directory, not to the current directory.
+- The EasyAdmin configuration is read first: if it is missing or has no `easy_admin` key, the command fails and nothing is deleted.
+- Without a terminal (`--no-interaction`), the confirmation is answered "no": nothing is deleted.
