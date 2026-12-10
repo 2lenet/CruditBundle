@@ -2272,6 +2272,9 @@ await Promise.all([
     page.waitForNavigation({waitUntil: 'networkidle0'}),
     page.$eval('.crudit-show-tabs [role="tabpanel"]:not([hidden]) section.crudit-sublist__form form', (f) => f.requestSubmit()),
 ]);
+// The field takes the focus with the frame that follows the connection of the controller (under Turbo, after the
+// focus that page-title gives to the title on turbo:load, when the navigation is already over for the test)
+await page.waitForFunction(() => /\[name\]$/.test(document.activeElement?.getAttribute('name') ?? ''), {timeout: 2000}).catch(() => null);
 sublistNow = await sublistState();
 assert.deepEqual([sublistNow.expanded, sublistNow.formShown], ['true', true], `sublist: open again after an add (${JSON.stringify(sublistNow)})`);
 assert.match(String(sublistNow.focus), /\[name\]$/, `sublist: the focus on the first field after an add (${JSON.stringify(sublistNow)})`);
