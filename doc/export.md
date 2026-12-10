@@ -56,9 +56,17 @@ public function getExportParams(string $format): ExportParams
     // $format contains Exporter::CSV, Exporter:EXCEL or whatever else you added
     return ExportParams::new()
         ->setFilename($this->getName())
-        ->setSeparator(";");
+        ->setSeparator(";")
+        ->setMaxRows(50000);
 }
 ```
+
+`setMaxRows()` is the maximum number of exported rows (100 000 by default, `0` for no limit). Above it, the export is not
+done and the user goes back to the list with an error message asking to refine the filters. The `.xls` format is also
+limited to 65 535 rows and 256 columns by the format itself.
+
+In the CSV, a text starting with `=`, `+`, `-` or `@` (that a spreadsheet would run as a formula) is prefixed with an
+apostrophe; a number such as `-12.5` is left as is.
 
 ### Extending
 

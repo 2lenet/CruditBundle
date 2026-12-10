@@ -38,14 +38,22 @@ class CsvExporter extends AbstractExporter
         }
 
         $file = fopen($path, "w");
-        $headersAdded = false;
+        if ($file === false) {
+            unlink($path);
 
-        if ($file) {
+            throw new ExporterException("Unknown CSV exporter error");
+        }
+
+        try {
+            $headersAdded = false;
+            $count = 0;
+
             /** @var ResourceView $resource */
             foreach ($resources as $resource) {
+                $this->assertRowLimit(++$count, $params);
+
                 if ($params->getIncludeHeaders() && !$headersAdded) {
-                    $headers = $this->getHeaders($resource->getFields());
-                    fputcsv($file, $headers, $params->getSeparator());
+                    $this->writeLine($file, $this->getHeaders($resource->getFields()), $params);
                     $headersAdded = true;
                 }
 
@@ -56,11 +64,28 @@ class CsvExporter extends AbstractExporter
                     $line[] = $this->getValue($field);
                 }
 
-                fputcsv($file, $line, $params->getSeparator());
+                $this->writeLine($file, $line, $params);
             }
+        } catch (\Throwable $e) {
+            fclose($file);
+            unlink($path);
+
+            throw $e;
         }
 
+        fclose($file);
+
         return $path;
+    }
+
+    /**
+     * @param resource $file
+     * @param string[] $cells
+     */
+    private function writeLine($file, array $cells, ExportParams $params): void
+    {
+        // the empty escape character: "\" is not an escape in CSV (and its default is deprecated since PHP 8.4)
+        fputcsv($file, array_map($this->neutralizeFormula(...), $cells), $params->getSeparator(), '"', '');
     }
 
     protected function getHeaders(array $fields): array

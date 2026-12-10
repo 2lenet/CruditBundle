@@ -5,11 +5,41 @@ namespace Lle\CruditBundle\Exporter;
 use Doctrine\Common\Collections\Collection;
 use Lle\CruditBundle\Contracts\ExporterInterface;
 use Lle\CruditBundle\Dto\FieldView;
+use Lle\CruditBundle\Exception\ExportLimitException;
 use Lle\CruditBundle\Field\CurrencyField;
 use Lle\CruditBundle\Field\DoctrineEntityField;
 
 abstract class AbstractExporter implements ExporterInterface
 {
+    /**
+     * Neutralizes a text that a spreadsheet would run as a formula (CSV injection): a text starting with
+     * =, +, -, @, a tab or a carriage return is prefixed with an apostrophe. A number (-12.5) is left as is.
+     */
+    protected function neutralizeFormula(string $value): string
+    {
+        if ($value === '' || !str_contains("=+-@\t\r", $value[0]) || is_numeric($value)) {
+            return $value;
+        }
+
+        return "'" . $value;
+    }
+
+    /**
+     * @param int $count the number of rows counted so far, this one included
+     * @param int|null $format own limit of the format, if any
+     */
+    protected function assertRowLimit(int $count, ExportParams $params, ?int $formatLimit = null): void
+    {
+        $limit = $params->getMaxRows();
+        if ($formatLimit !== null) {
+            $limit = $limit > 0 ? min($limit, $formatLimit) : $formatLimit;
+        }
+
+        if ($limit > 0 && $count > $limit) {
+            throw new ExportLimitException(sprintf('The export has more than %d rows.', $limit));
+        }
+    }
+
     protected function getValue(FieldView $field): string
     {
         if ($field->getField()->getTemplate()) {

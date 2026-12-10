@@ -104,6 +104,7 @@ crudit:
                 access_denied: "You are not allowed to change this value."
                 bad_request: "You are trying to edit a non-existing value."
             delete: "Impossible to delete this object."
+            export_limit: "The export has too many rows: refine the filters and try again."
             resource_not_found: "The resource has not been found."
             workflow_transition: "This transition is not allowed."
             csrf: "The page has expired, the action was not done. Please try again."

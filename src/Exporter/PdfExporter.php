@@ -53,6 +53,8 @@ class PdfExporter extends AbstractExporter
 
         /** @var ResourceView $resource */
         foreach ($resources as $resource) {
+            $this->assertRowLimit(count($rows) + 1, $params);
+
             if ($headers === []) {
                 $headers = $this->getHeaders($resource->getFields());
             }
@@ -71,12 +73,18 @@ class PdfExporter extends AbstractExporter
             throw new ExporterException('Unknown PDF exporter error');
         }
 
-        file_put_contents($path, $this->createWriter($pdfParams)->write(
-            $params->getIncludeHeaders() ? $headers : [],
-            $rows,
-            $this->getTotalsRow($headers, $totals, $pdfParams),
-            $alignments
-        ));
+        try {
+            file_put_contents($path, $this->createWriter($pdfParams)->write(
+                $params->getIncludeHeaders() ? $headers : [],
+                $rows,
+                $this->getTotalsRow($headers, $totals, $pdfParams),
+                $alignments
+            ));
+        } catch (\Throwable $e) {
+            unlink($path);
+
+            throw $e;
+        }
 
         return $path;
     }

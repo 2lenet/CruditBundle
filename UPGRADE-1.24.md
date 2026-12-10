@@ -162,3 +162,14 @@ Your users may notice these changes, but your code does not have to change.
   of the entities of `otherEntities` is not filtered.
 - `createdAt`, `createdBy`, `updatedAt` and `updatedBy` of the show brick are hidden when the crud declares a field of the
   same name with a role the user does not have, each one independently. Without such a field, nothing changes.
+
+**Exports**
+- An export is limited to 100 000 rows (`ExportParams::setMaxRows()`, `0` for no limit): above it, the user goes back to the list
+  with an error message instead of waiting for a file that may exhaust the memory. Raise or remove the limit in
+  `getExportParams()` if you export more. The `.xls` format is also limited to 65 535 rows and 256 columns, with the same message.
+- In the CSV export, a text starting with `=`, `+`, `-` or `@` (or a tab) is prefixed with an apostrophe, so that a spreadsheet
+  does not run it as a formula. A number (`-12.5`) is left as is. The CSV no longer escapes `\` (the escape character of
+  `fputcsv` is now empty), as the CSV standard does not know it.
+- The headers of the Excel export are written as text: a label starting with `=` is no longer a formula.
+- The temporary file of an export that fails is deleted.
+- Custom exporters extending `AbstractExporter` can use `neutralizeFormula()` and `assertRowLimit()`.

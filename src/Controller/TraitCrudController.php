@@ -8,6 +8,7 @@ use Lle\CruditBundle\Contracts\CrudConfigInterface;
 use Lle\CruditBundle\Datasource\DatasourceParams;
 use Lle\CruditBundle\Dto\Field\Field;
 use Lle\CruditBundle\Dto\FieldView;
+use Lle\CruditBundle\Exception\ExportLimitException;
 use Lle\CruditBundle\Exporter\Exporter;
 use Lle\CruditBundle\Filter\FilterState;
 use Lle\CruditBundle\Resolver\ResourceResolver;
@@ -312,8 +313,12 @@ trait TraitCrudController
         $datasource = $this->config->getDatasource();
         $dsParams = $this->config->getDatasourceParams($request);
 
-        // we request all of the filtered resources, so no limit
-        $dsParams->setLimit(0);
+        $format = $request->query->get("format", "csv");
+        $params = $this->config->getExportParams($format);
+
+        // we request all of the filtered resources, so no limit, except the one of the export:
+        // one more row than the maximum is enough for the exporter to refuse it
+        $dsParams->setLimit($params->getMaxRows() > 0 ? $params->getMaxRows() + 1 : 0);
         // Get all ressources i.e ask export on page 2 you also need the results from page 1
         $dsParams->setOffset(0);
         $resources = $datasource->list($dsParams);
@@ -352,15 +357,18 @@ trait TraitCrudController
             }
         }
 
-        $format = $request->query->get("format", "csv");
-        $params = $this->config->getExportParams($format);
+        try {
+            $path = $exporter->export(
+                $generator(),
+                $format,
+                $params,
+                $totals,
+            );
+        } catch (ExportLimitException) {
+            $this->addFlash('danger', 'crudit.flash.error.export_limit');
 
-        $path = $exporter->export(
-            $generator(),
-            $format,
-            $params,
-            $totals,
-        );
+            return $this->redirectToReferrer($request, $this->generateUrl($this->config->getRootRoute() . '_index'));
+        }
 
         $response = new BinaryFileResponse($path);
         $response->deleteFileAfterSend();
