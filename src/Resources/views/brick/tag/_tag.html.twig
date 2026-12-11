@@ -1,15 +1,19 @@
+{#
+ # A tag of the TagBrick (lot 3.3.e): tag = {id, label, active, url}. Editable: a Tag of CruditUiBundle (toggle button,
+ # aria-pressed) that the controller `tags` sends to tag.url; else a badge (only the tags of the record are given).
+ #}
 {% block tag %}
-    {% set disabled = editRole and not is_granted(editRole) %}
-
-    <label class="crudit-tag d-inline-block me-1 mb-1">
-        <span class="badge bg-{% if tag in currentTags %}primary {% else %}secondary {% endif %}">
-            <input
-                type="checkbox"
-                class="crudit-tag-input"
-                {% if tag in currentTags %}checked{% endif %}
-                {% if disabled %}disabled{% endif %}
-                data-edit-route="{{ path(editRoute, {id: app.request.get('id'), tag: tag.id}) }}"
-            ></input> {{ tag }}
-        </span>
-    </label>
+    {% if editable %}
+        {% component 'LleCruditUi:Tag' with {
+            pressed: tag.active,
+            ('data-' ~ controller ~ '-target'): 'tag',
+            ('data-' ~ controller ~ '-url-param'): tag.url,
+            ('data-' ~ controller ~ '-label-param'): tag.label,
+            'data-action': controller ~ '#toggle',
+        } %}
+            {% block content %}{{ tag.label }}{% endblock %}
+        {% endcomponent %}
+    {% else %}
+        <twig:LleCruditUi:Badge>{{ tag.label }}</twig:LleCruditUi:Badge>
+    {% endif %}
 {% endblock %}

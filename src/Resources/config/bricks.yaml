@@ -45,5 +45,5 @@ services:
         tags: ['crudit.brick']
 
     Lle\CruditBundle\Brick\TagBrick\TagFactory:
-        arguments: ['@Lle\CruditBundle\Resolver\ResourceResolver', '@request_stack']
+        arguments: ['@Lle\CruditBundle\Resolver\ResourceResolver', '@request_stack', '@security.authorization_checker', '@router', '@security.csrf.token_manager']
         tags: ['crudit.brick']

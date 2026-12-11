@@ -48,6 +48,10 @@
             "sublist": {
                 "enabled": true,
                 "fetch": "eager"
+            },
+            "tags": {
+                "enabled": true,
+                "fetch": "eager"
             }
         },
         "@2lenet/crudit-ui-bundle": {

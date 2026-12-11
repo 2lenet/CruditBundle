@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace App\Entity;
 
 use App\Enum\Priority;
+use Doctrine\Common\Collections\ArrayCollection;
+use Doctrine\Common\Collections\Collection;
 use Doctrine\DBAL\Types\Types;
 use Doctrine\ORM\Mapping as ORM;
 use Gedmo\Mapping\Annotation as Gedmo;
@@ -66,6 +68,10 @@ class Client
     #[ORM\ManyToOne(targetEntity: self::class)]
     private ?self $referrer = null;
 
+    /** @var Collection<int, Label> The tags of the client (TagBrick, lot 3.3.e) */
+    #[ORM\ManyToMany(targetEntity: Label::class)]
+    private Collection $labels;
+
     #[ORM\Column(length: 10, nullable: true, enumType: Priority::class)]
     private ?Priority $priority = null;
 
@@ -105,6 +111,7 @@ class Client
     public function __construct()
     {
         $this->createdAt = new \DateTime();
+        $this->labels = new ArrayCollection();
     }
 
     public function getId(): ?int
@@ -403,6 +410,28 @@ class Client
     public function setAttachmentOriginalName(?string $attachmentOriginalName): self
     {
         $this->attachmentOriginalName = $attachmentOriginalName;
+
+        return $this;
+    }
+
+    /** @return Collection<int, Label> */
+    public function getLabels(): Collection
+    {
+        return $this->labels;
+    }
+
+    public function addLabel(Label $label): self
+    {
+        if (!$this->labels->contains($label)) {
+            $this->labels->add($label);
+        }
+
+        return $this;
+    }
+
+    public function removeLabel(Label $label): self
+    {
+        $this->labels->removeElement($label);
 
         return $this;
     }

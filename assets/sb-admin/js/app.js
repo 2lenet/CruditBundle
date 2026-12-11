@@ -3,7 +3,6 @@ import './flash';
 import './form';
 import './scroll-to-top';
 import './sidebar';
-import './tag';
 import './sortable';
 import * as bootstrap from 'bootstrap';
 

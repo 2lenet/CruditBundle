@@ -1,96 +1,110 @@
 ## Tags
 
-First of all, you need to implement the brick in your CrudConfig file, in the `getTabs` method for exemple.
+The brick of tags shows, on a record, toggle buttons that link a tag to the record or unlink it at once, without a
+form: "Lift", "Asbestos area"… A tag of the record is pressed (solid border, check), a free one is not (dashed border,
+"+"). A click shows the new state at once and sends it to a route of your project; if the route refuses, the tag is
+put back as it was and a toast gives the error. Each change is announced to assistive technologies.
 
-To do this, you need to pass 2 parameters, the datasource where you will put the method for retrieving the data and the route that you will use to modify the tags linked to your object.
+### The brick
+
+Put a `TagConfig` in a tab of the record (`getTabs()`), with the datasource that gives the tags and the route that
+saves them:
 
 ```php
 use Lle\CruditBundle\Brick\TagBrick\TagConfig;
 
-// ...
-
 public function getTabs(): array
 {
     return [
-        'tab.tags' => TagConfig::new($this->getDatasource(), 'app_crudit_refuge_addtag'),
+        'tab.tags' => TagConfig::new($this->getDatasource(), 'app_crudit_refuge_tag'),
     ];
 }
 ```
 
-You can pass 2 optionals parameters, which are the role for editing tags and the method of your datasource (1st params) that will be used to retrieve the data (default: `getTags()`).
-
-> This method receive a `id` params who's typed in `int|string`
+Two more arguments, optional: the role to change the tags, and the method of the datasource that gives them
+(`getTags()` by default):
 
 ```php
-public function getTabs(): array
-{
-    return [
-        'tab.tags' => TagConfig::new($this->getDatasource(), 'app_crudit_refuge_addtag', 'ROLE_TOTO', 'getSpecialTags'),
-    ];
-}
+TagConfig::new($this->getDatasource(), 'app_crudit_refuge_tag', 'ROLE_REFUGE_TAG', 'getSpecialTags');
 ```
 
-The next step is to configure the `getTags()` method (or another if you've overridden it) in your datasource to get the data you want.
+Without the role, only the tags of the record are shown, as badges that cannot be clicked ("No tag." when there are
+none).
 
-You need to return an array with 2 keys, `tags` (the list of available tags) and `currentTags` (the tags currently linked to your object).
+Enable the controller `tags` of `@2lenet/crudit-bundle` in your `assets/controllers.json`:
+
+```json
+"tags": {"enabled": true, "fetch": "eager"}
+```
+
+### The tags: the datasource
+
+The method returns an array with 2 keys: `tags`, every tag that may be chosen, and `currentTags`, the tags of the
+record. A tag is an object with an `id` (read by its getter) and a label (`__toString()`). A tag of `currentTags` is
+the same object as in `tags`, or one with the same `id`.
 
 ```php
 public function getTags(object $resource): iterable
 {
-    $tags = $this->entityManager->getRepository(YourTagEntity::class)->findAll();
-    $currentTags = $this->entityManager->getRepository(YourEntity)->findBy(['your_field' => $resource]); // you can also use the getter on your resource
-    
-    return ['tags' => $tags, 'currentTags' => $currentTags];
+    $tags = $this->entityManager->getRepository(Tag::class)->findAll();
+
+    return ['tags' => $tags, 'currentTags' => $resource->getTags()];
 }
 ```
 
-You can also group these tags by category as follows.
+Grouped, the key is the label of the group (shown above its tags, it names them for assistive technologies). Tags
+without a group may come with the groups: they are shown together, where the first of them is.
 
 ```php
 public function getTags(object $resource): iterable
 {
-    $groupedTags = [];
-    $tags = $this->entityManager->getRepository(YourTagEntity::class)->findAll();
-    foreach ($tags as $tag) {        
-        $groupedTags[$tag->getCategory()][] = $tag;
+    $groups = [];
+    foreach ($this->entityManager->getRepository(Tag::class)->findAll() as $tag) {
+        $groups[(string) $tag->getCategory()][] = $tag;
     }
-    
-    // ...
-    
-    return ['tags' => $groupedTags, 'currentTags' => $currentTags]
+
+    return ['tags' => $groups, 'currentTags' => $resource->getTags()];
 }
 ```
 
-Finally, you need to create the route that will be used to save the changes, create a link between your object and the tag or delete it.
+### The route
 
-Two parameters are passed to the route, the id of your object and the id of the tag clicked.
+The route has 2 parameters, `id` (the record) and `tag` (the id of the tag clicked). It is called in **POST**, with
+2 fields:
 
-Like the 'edit in place', this route will be called up asynchronously.
+- `_token`: the CSRF token `crudit_tag` (`TagConfig::TOKEN_ID`). Check it: the route changes data.
+- `active`: `1` to link the tag, `0` to unlink it. Use it rather than switching the tag: a record open in two tabs of
+  the browser would otherwise switch it the wrong way.
+
+A 2xx answer is a success (its body is not read). Any other answer puts the tag back as it was; the `message` of a
+JSON body is added to the toast.
 
 ```php
-#[Route('/add-tag/{id}/{tag}')]
-public function addTag(YourEntity $entity, YourTagEntity $tag): JsonResponse
+use Lle\CruditBundle\Brick\TagBrick\TagConfig;
+
+#[IsGranted('ROLE_REFUGE_TAG')]
+#[Route('/tag/{id}/{tag}', name: 'app_crudit_refuge_tag', methods: ['POST'])]
+public function tag(Request $request, Refuge $refuge, Tag $tag): JsonResponse
 {
-    $link = $this->em->getRepository(LinkedEntity::class)->findOneBy(['your_entity' => $entity, 'tag' => $tag]);
-    if ($link) {
-        $this->em->remove($link);
+    if (!$this->isCsrfTokenValid(TagConfig::TOKEN_ID, $request->request->getString('_token'))) {
+        return new JsonResponse(['message' => 'The page has expired, reload it.'], 403);
+    }
+
+    if ($request->request->getBoolean('active')) {
+        $refuge->addTag($tag);
     } else {
-        $link = new Link();
-        $link
-            ->setYourEntity($entity)
-            ->setTag($tag);
-            
-        $this->em->persist($link);
+        $refuge->removeTag($tag);
     }
-    
     $this->em->flush();
-    
+
     return new JsonResponse();
 }
 ```
 
-This will result in:
+Give the route the same role as `editRole`: the role of the brick only hides the buttons.
 
-![](../img/tags.png)
+### Templates
 
-Now you have an interactive tab with your tags and you can edit them as you like !
+`@LleCrudit/brick/tag/index.html.twig` has the block `group_tags` (a group: `group.label`, `group.tags`) and
+`_tag.html.twig` the block `tag` (a tag: `tag.id`, `tag.label`, `tag.active`, `tag.url`; `editable` says whether it
+is a button). The data of the view: `groups`, `editable`, `token`, `title`.

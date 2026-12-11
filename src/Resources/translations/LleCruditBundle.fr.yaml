@@ -1,4 +1,11 @@
 crudit:
+    tags:
+        none: "Aucune étiquette."
+        added: "Étiquette « %label% » ajoutée."
+        removed: "Étiquette « %label% » retirée."
+        restored: "Échec de l'enregistrement : l'étiquette « %label% » a été rétablie."
+        error: "L'étiquette « %label% » n'a pas pu être enregistrée. Son état a été rétabli."
+
     sublist:
         add: "Ajouter"
         list_link: "Ouvrir dans la liste"
