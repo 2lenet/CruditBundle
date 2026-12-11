@@ -10,7 +10,6 @@ use Lle\CruditBundle\Dto\BrickView;
 use Lle\CruditBundle\Exception\CruditException;
 use Lle\CruditBundle\Resolver\ResourceResolver;
 use Symfony\Component\HttpFoundation\RequestStack;
-use Symfony\Component\PropertyAccess\PropertyAccess;
 use Symfony\Component\PropertyAccess\PropertyAccessorInterface;
 use Symfony\Component\Routing\Generator\UrlGeneratorInterface;
 use Symfony\Component\Security\Core\Authorization\AuthorizationCheckerInterface;
@@ -25,17 +24,15 @@ use Symfony\Component\Security\Csrf\CsrfTokenManagerInterface;
  */
 class TagFactory extends AbstractBasicBrickFactory
 {
-    private PropertyAccessorInterface $propertyAccessor;
-
     public function __construct(
         ResourceResolver $resourceResolver,
         RequestStack $requestStack,
         private AuthorizationCheckerInterface $authorizationChecker,
         private UrlGeneratorInterface $urlGenerator,
         private CsrfTokenManagerInterface $csrfTokenManager,
+        private PropertyAccessorInterface $propertyAccessor,
     ) {
         parent::__construct($resourceResolver, $requestStack);
-        $this->propertyAccessor = PropertyAccess::createPropertyAccessor();
     }
 
     public function support(BrickConfigInterface $brickConfigurator): bool

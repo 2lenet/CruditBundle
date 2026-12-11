@@ -1572,7 +1572,8 @@ to assistive technologies. See [doc/brick/tags.md](doc/brick/tags.md).
   for 1.x must change this check.
 - **`active`** is the state wanted: `1` to add the tag, `0` to remove it. A route that just switches the tag still
   works, but read `active`: a record open twice no longer switches the tag the wrong way.
-- **The answer**: a 2xx is a success (the body is not read). Anything else puts the tag back; the `message` of a JSON
+- **The answer**: a 2xx is a success (the body is not read), not a redirect (an expired session sent to the login
+  page is a failure). Anything else puts the tag back; the `message` of a JSON
   body (`{"message": "…"}`) is added to the toast. In 1.x only a 200 was a success.
 - **Without the role `editRole`**, only the tags of the record are shown, as badges, grouped; "No tag." when there
   are none. In 1.x every tag was shown with a disabled checkbox.
@@ -1582,8 +1583,9 @@ to assistive technologies. See [doc/brick/tags.md](doc/brick/tags.md).
   `crudit-tag-input` and the badges `bg-primary` / `bg-secondary` are removed.
 - **Enable the controller `tags`** of `@2lenet/crudit-bundle` in your `assets/controllers.json`
   (`"tags": {"enabled": true, "fetch": "eager"}`). `assets/sb-admin/js/tag.js` is deleted.
-- **`TagFactory`** takes three more required arguments: `AuthorizationCheckerInterface`, `UrlGeneratorInterface` and
-  `CsrfTokenManagerInterface` (`@security.authorization_checker`, `@router`, `@security.csrf.token_manager`). A
+- **`TagFactory`** takes four more required arguments: `AuthorizationCheckerInterface`, `UrlGeneratorInterface`,
+  `CsrfTokenManagerInterface` and `PropertyAccessorInterface` (`@security.authorization_checker`, `@router`,
+  `@security.csrf.token_manager`, `@property_accessor`). A
   project that extends or decorates the service with its own arguments must give them.
 - **Not changed**: `TagConfig::new($datasource, $editRoute, $editRole, $getTagsMethod)`, the method `getTags()` of
   the datasource and what it returns (`tags`, plain or grouped, and `currentTags`), the two parameters `id` and `tag`

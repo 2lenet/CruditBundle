@@ -8,12 +8,14 @@ use Doctrine\ORM\Mapping as ORM;
 
 /**
  * A tag of a client (TagBrick, lot 3.3.e): grouped by its category, none for a tag without a group. The label
- * FAILING is always refused by the route (ClientController::label()), to show the tag put back, as in the mockup.
+ * FAILING is always refused by the route (ClientController::label()), to show the tag put back, as in the mockup;
+ * EXPIRED is answered by a redirect to the home page, as an expired session sent to the login page: not a save.
  */
 #[ORM\Entity]
 class Label
 {
     public const FAILING = 'Asbestos area';
+    public const EXPIRED = 'Expired session';
 
     #[ORM\Id]
     #[ORM\GeneratedValue]
@@ -40,6 +42,7 @@ class Label
             new self('Scaffold', 'Equipment'),
             new self(self::FAILING, 'Site'),
             new self('Night work', 'Site'),
+            new self(self::EXPIRED, 'Site'),
             new self('Key holder'),
         ];
 

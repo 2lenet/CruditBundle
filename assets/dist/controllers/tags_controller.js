@@ -7,8 +7,9 @@ import { Controller } from '@hotwired/stimulus';
  * A click (or Space, Enter: a real button) switches the tag at once, puts it in loading (aria-busy, aria-disabled: the
  * controller "button" of CruditUiBundle ignores a second click) and sends it in POST to the route of the project:
  * `_token` (the token TagConfig::TOKEN_ID) and `active` (1: to add, 0: to remove; a route may also just switch).
- * - A 2xx answer: the change is announced ("Tag "Lift" added.").
- * - Anything else, or no answer: the tag is put back as it was, the failure is announced, and a toast that stays
+ * - A 2xx answer, not a redirect: the change is announced ("Tag "Lift" added.").
+ * - Anything else (a redirect too: an expired session is sent to the login page, whose 200 is not a save), or no
+ *   answer: the tag is put back as it was, the failure is announced, and a toast that stays
  *   (danger) gives the text of Crudit and the `message` of the JSON of the server, if any.
  * Each tag has its own request: several tags may be saved at the same time. The focus stays on the tag.
  *
@@ -44,6 +45,8 @@ export default class extends Controller {
                 method: 'POST',
                 body,
                 credentials: 'same-origin',
+                // A redirect is not followed: the answer is "opaqueredirect", never ok
+                redirect: 'manual',
                 headers: {Accept: 'application/json', 'X-Requested-With': 'XMLHttpRequest'},
             });
             ok = response.ok;

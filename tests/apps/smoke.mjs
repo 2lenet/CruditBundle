@@ -2349,6 +2349,14 @@ await page.reload({waitUntil: 'networkidle0'});
 assert.equal(await pressed('Night work'), nightNow, 'tags: the state saved');
 await page.click(tagButton('Night work'));
 await page.waitForFunction((panel) => !document.querySelector(`${panel} .crudit-tags [aria-busy="true"]`), {timeout: 3000}, tagsPanel);
+// An expired session: the firewall sends the POST to the login page, a redirect to a page that answers 200 (the route
+// of the test application redirects "Expired session" to the home page). Not a save: the tag is put back, with the
+// toast of error
+const expiredBefore = await pressed('Expired session');
+await page.click(tagButton('Expired session'));
+await page.waitForFunction((panel) => !document.querySelector(`${panel} .crudit-tags [aria-busy="true"]`), {timeout: 3000}, tagsPanel);
+assert.equal(await pressed('Expired session'), expiredBefore, 'tags: a redirect (expired session) is not a save, the tag is put back');
+await page.waitForFunction(() => document.querySelector('#crudit-ui-toasts')?.textContent.includes('The tag "Expired session" could not be saved.'), {timeout: 3000});
 // Refused by the server (the route of the test application always refuses "Asbestos area", 500 and a message): put back,
 // a toast that stays, the failure announced
 const failingBefore = await pressed('Asbestos area');

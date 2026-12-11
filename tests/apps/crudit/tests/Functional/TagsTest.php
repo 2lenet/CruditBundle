@@ -7,7 +7,6 @@ namespace App\Tests\Functional;
 use App\Entity\Client;
 use App\Entity\Label;
 use Doctrine\ORM\EntityManagerInterface;
-use Lle\CruditBundle\Brick\TagBrick\TagConfig;
 use Symfony\Component\DomCrawler\Crawler;
 
 /**
@@ -39,8 +38,8 @@ class TagsTest extends AppTestCase
         self::assertNull($groups->eq(2)->attr('role'));
 
         $buttons = $tags->filter('button.crudit-ui-tag');
-        self::assertSame(['Lift', 'Scaffold', 'Asbestos area', 'Night work', 'Key holder'], $buttons->each(static fn (Crawler $button): string => trim($button->text())));
-        self::assertSame(['true', 'false', 'false', 'false', 'true'], $buttons->each(static fn (Crawler $button): string => (string) $button->attr('aria-pressed')));
+        self::assertSame(['Lift', 'Scaffold', 'Asbestos area', 'Night work', 'Expired session', 'Key holder'], $buttons->each(static fn (Crawler $button): string => trim($button->text())));
+        self::assertSame(['true', 'false', 'false', 'false', 'false', 'true'], $buttons->each(static fn (Crawler $button): string => (string) $button->attr('aria-pressed')));
         self::assertSame('button', $buttons->first()->attr('type'));
         self::assertSame(self::CONTROLLER . '#toggle', $buttons->first()->attr('data-action'));
         self::assertSame(
@@ -90,6 +89,11 @@ class TagsTest extends AppTestCase
         $this->client->request('POST', $url, ['_token' => $token, 'active' => 0]);
         self::assertResponseIsSuccessful();
         self::assertSame([], $this->labelsOf('Bob'));
+
+        // The label "Expired session": a redirect (the JavaScript takes it as a failure), nothing saved
+        $this->client->request('POST', '/client/' . $id . '/label/' . $this->labels[Label::EXPIRED]->getId(), ['_token' => $token, 'active' => 1]);
+        self::assertResponseRedirects('/');
+        self::assertSame([], $this->labelsOf('Bob'));
     }
 
     public function testTheRouteRefusesWithoutTheTokenInGetOrForTheFailingTag(): void
@@ -109,8 +113,6 @@ class TagsTest extends AppTestCase
         self::assertResponseStatusCodeSame(500);
         self::assertSame(['message' => 'The server refused it.'], json_decode((string) $this->client->getResponse()->getContent(), true));
         self::assertSame([], $this->labelsOf('Bob'));
-        // The token is the one of the tags (TagConfig::TOKEN_ID)
-        self::assertSame('crudit_tag', TagConfig::TOKEN_ID);
     }
 
     /** The 2 bricks of tags of the tab "Labels": the one that changes them, then the one without the role. */
@@ -128,7 +130,7 @@ class TagsTest extends AppTestCase
     {
         $crawler = $this->client->request('GET', '/client/show/' . $id);
 
-        return trim($crawler->filter('.crudit-show-tabs [role="tab"]')->last()->text());
+        return trim($crawler->filter('.crudit-show-tabs [role="tab"][id$="-tab-labels"]')->text());
     }
 
     /** @return list<string> */

@@ -12,6 +12,7 @@ use Lle\CruditBundle\Resolver\ResourceResolver;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\RequestStack;
+use Symfony\Component\PropertyAccess\PropertyAccess;
 use Symfony\Component\Routing\Generator\UrlGeneratorInterface;
 use Symfony\Component\Security\Core\Authorization\AuthorizationCheckerInterface;
 use Symfony\Component\Security\Csrf\CsrfToken;
@@ -91,7 +92,7 @@ class TagFactoryTest extends TestCase
         $csrf = $this->createStub(CsrfTokenManagerInterface::class);
         $csrf->method('getToken')->willReturnCallback(static fn (string $id): CsrfToken => new CsrfToken($id, 'token-of-' . $id));
 
-        $factory = new TagFactory($this->createStub(ResourceResolver::class), $requestStack, $checker, $router, $csrf);
+        $factory = new TagFactory($this->createStub(ResourceResolver::class), $requestStack, $checker, $router, $csrf, PropertyAccess::createPropertyAccessor());
 
         $config = TagConfig::new($datasource, 'app_tag', $editRole);
         $config->setCrudConfig($this->createStub(CrudConfigInterface::class));

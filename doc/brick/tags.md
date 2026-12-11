@@ -76,8 +76,11 @@ The route has 2 parameters, `id` (the record) and `tag` (the id of the tag click
 - `active`: `1` to link the tag, `0` to unlink it. Use it rather than switching the tag: a record open in two tabs of
   the browser would otherwise switch it the wrong way.
 
-A 2xx answer is a success (its body is not read). Any other answer puts the tag back as it was; the `message` of a
-JSON body is added to the toast.
+A 2xx answer is a success (its body is not read), but not a redirect: a session that has expired, sent to the login
+page, is a failure. Any other answer puts the tag back as it was; the `message` of a JSON body is added to the toast.
+
+Only the tag clicked changes in the page: the counter of the tab (`setCount()`) and another brick of tags of the
+record show the saved state at the next load.
 
 ```php
 use Lle\CruditBundle\Brick\TagBrick\TagConfig;

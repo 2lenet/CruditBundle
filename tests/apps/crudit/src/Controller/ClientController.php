@@ -53,13 +53,18 @@ class ClientController extends AbstractCrudController
 
     /**
      * The route of the tags of a client (TagBrick, lot 3.3.e), as doc/brick/tags.md writes it: POST, the token
-     * TagConfig::TOKEN_ID, the state wanted in `active`. The label Label::FAILING is always refused (500 and a message).
+     * TagConfig::TOKEN_ID, the state wanted in `active`. The label Label::FAILING is always refused (500 and a message),
+     * Label::EXPIRED is redirected to the home page (an expired session).
      */
     #[Route('/{id}/label/{tag}', name: 'app_client_label', methods: ['POST'])]
-    public function label(Request $request, Client $client, #[MapEntity(id: 'tag')] Label $tag, EntityManagerInterface $em): JsonResponse
+    public function label(Request $request, Client $client, #[MapEntity(id: 'tag')] Label $tag, EntityManagerInterface $em): JsonResponse|RedirectResponse
     {
         if (!$this->isCsrfTokenValid(TagConfig::TOKEN_ID, $request->request->getString('_token'))) {
             return new JsonResponse(['message' => 'The page has expired.'], 403);
+        }
+        // As an expired session: the firewall would send the POST to the login page
+        if (Label::EXPIRED === $tag->getName()) {
+            return $this->redirect('/');
         }
         if (Label::FAILING === $tag->getName()) {
             return new JsonResponse(['message' => 'The server refused it.'], 500);
