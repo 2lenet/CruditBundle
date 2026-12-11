@@ -1,4 +1,11 @@
 crudit:
+    tags:
+        none: "Nessuna etichetta."
+        added: "Etichetta «%label%» aggiunta."
+        removed: "Etichetta «%label%» rimossa."
+        restored: "Salvataggio non riuscito: l'etichetta «%label%» è stata ripristinata."
+        error: "Non è stato possibile salvare l'etichetta «%label%». Il suo stato è stato ripristinato."
+
     sublist:
         add: "Aggiungi"
         list_link: "Apri nella lista"

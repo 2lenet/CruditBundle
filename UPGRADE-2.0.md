@@ -36,6 +36,7 @@ Bootstrap classes that Crudit 1.x used to provide: upgrade both, or load Bootstr
    - [The tabs of a record: the component Tabs, the tab in the address (`?tab=`, no more `#id`), roles checked by the server, a counter, a form back to its tab](#the-tabs-of-a-record-lot-33b) *(lot 3.3.b)*
    - [The sublist of a record: the table of the list, ids `sublist-`, the form of the tab under its button "Add" and open again after an add, `setAddPath()`, `setListLink()`, the tab counts its elements, the controller `sublist` to enable](#the-sublist-of-a-record-lot-33c) *(lot 3.3.c)*
    - [The history of a record: a timeline with "before → after", the creation as an entry, the controller `timeline` to enable, `data` of an entry replaced by `changes`](#the-history-of-a-record-lot-33d) *(lot 3.3.d)*
+   - [The tags of a record: toggle buttons, the route in POST with the token `crudit_tag` and the state `active`, the tags of the record only without the role, the controller `tags` to enable](#the-tags-of-a-record-lot-33e) *(lot 3.3.e)*
    - [Edit in place: a button and a panel, the controller `inline-edit` to enable, `crudit-eip-*` renamed, `eipToUpdate()` no longer needed](#edit-in-place-lot-34b) *(lot 3.4.b)*
    - [The rich text editor: `RichTextType` replaces `CKEditorType`, FOSCKEditorBundle removed, the sanitizer is HtmlSanitizer, the controller `rich-text` to enable](#the-rich-text-editor-lot-32e) *(lot 3.2.e)*
    - [The Markdown editor: `MarkdownType` has a toolbar and a preview from the server, EasyMDE removed, the route and the controller `markdown-editor` to enable](#the-markdown-editor-lot-32e) *(lot 3.2.e)*
@@ -1590,6 +1591,43 @@ shows its changes in a table "Field / Before / After"; a filter by author from t
 - **Not changed**: `HistoryConfig`, `otherEntities`, `setLogEntryClassName()`, the tab added to a `Loggable` entity,
   the role of the brick.
 
+### The tags of a record *(lot 3.3.e)*
+
+The tags (`TagConfig`, `brick/tag/index.html.twig`) are toggle buttons (the `Tag` of CruditUiBundle, `aria-pressed`),
+grouped by the groups of your datasource (each group named by its label), as in the mockup. A click shows the new
+state at once; if the route refuses, the tag is put back as it was, with a toast that stays. Each change is announced
+to assistive technologies. See [doc/brick/tags.md](doc/brick/tags.md).
+
+- **Your tag route is called in POST**, no longer in GET: a route declared with `methods: ['GET']` answers 405. The
+  body holds `_token` and `active`.
+- **Check the CSRF token `crudit_tag`** (`TagConfig::TOKEN_ID`) in the field `_token`, as the edit in place does with
+  its own token:
+  `$this->isCsrfTokenValid(TagConfig::TOKEN_ID, $request->request->getString('_token'))`. It is not the token
+  `crudit` of 1.x, sent in the header `X-CSRF-Token` and checked by `denyAccessUnlessCsrfValid()`: a route written
+  for 1.x must change this check.
+- **`active`** is the state wanted: `1` to add the tag, `0` to remove it. A route that just switches the tag still
+  works, but read `active`: a record open twice no longer switches the tag the wrong way.
+- **The answer**: a 2xx is a success (the body is not read), not a redirect (an expired session sent to the login
+  page is a failure). Anything else puts the tag back; the `message` of a JSON
+  body (`{"message": "…"}`) is added to the toast. In 1.x only a 200 was a success.
+- **Without the role `editRole`**, only the tags of the record are shown, as badges, grouped; "No tag." when there
+  are none. In 1.x every tag was shown with a disabled checkbox.
+- **The templates are written again**: `brick/tag/index.html.twig` keeps the block `group_tags` (a group, `group` =
+  `{label, tags}`) and `_tag.html.twig` the block `tag` (`tag` = `{id, label, active, url}`); the view gives `groups`,
+  `editable` and `token` instead of `tags`, `currentTags`, `editRoute` and `editRole`. The classes `crudit-tag`,
+  `crudit-tag-input` and the badges `bg-primary` / `bg-secondary` are removed.
+- **The title** (`setTitle()`) is an `h3` (it was an `h2`) with the class `crudit-tags__title`; `setTitleCss()` adds
+  its classes to it, it no longer replaces the class of the title.
+- **Enable the controller `tags`** of `@2lenet/crudit-bundle` in your `assets/controllers.json`
+  (`"tags": {"enabled": true, "fetch": "eager"}`). `assets/sb-admin/js/tag.js` is deleted.
+- **`TagFactory`** takes four more required arguments: `AuthorizationCheckerInterface`, `UrlGeneratorInterface`,
+  `CsrfTokenManagerInterface` and `PropertyAccessorInterface` (`@security.authorization_checker`, `@router`,
+  `@security.csrf.token_manager`, `@property_accessor`). A
+  project that extends or decorates the service with its own arguments must give them.
+- **Not changed**: `TagConfig::new($datasource, $editRoute, $editRole, $getTagsMethod)`, the method `getTags()` of
+  the datasource and what it returns (`tags`, plain or grouped, and `currentTags`), the two parameters `id` and `tag`
+  of the route. A tag of `currentTags` is the same object as in `tags`, or has the same `id`.
+
 ### Workflows *(lot 3.4.c)*
 
 The state of an element (`WorkflowField`, `field/workflow.html.twig`) is a `Status` of CruditUiBundle, its label
@@ -1814,7 +1852,9 @@ without a dependency, see `docs/forms.md` of that bundle) replaces them, in a ne
 - New controller `saved-filters` (the saved filters, lot 3.1.f): same file, same package.
 - New controller `workflow` (the transitions of a workflow, lot 3.4.c): enable it in your `assets/controllers.json`.
 - New controller `inline-edit` (edit in place, lot 3.4.b): enable it in your `assets/controllers.json`, as the other
-  controllers of `@2lenet/crudit-bundle`. `assets/sb-admin/js/editinplace.js` is deleted (`tag.js` shows its messages as toasts): see [Edit in place](#edit-in-place-lot-34b).
+  controllers of `@2lenet/crudit-bundle`. `assets/sb-admin/js/editinplace.js` is deleted: see [Edit in place](#edit-in-place-lot-34b).
+- New controller `tags` (the tags of a record, lot 3.3.e): enable it the same way. `assets/sb-admin/js/tag.js` is
+  deleted: see [The tags of a record](#the-tags-of-a-record-lot-33e).
 - Importing `form.js`, `filters.js` or `editinplace.js` from `vendor/` (`initTomSelect`,
   `initChoiceTomSelect`…) no longer works. A field of a form rendered by Crudit (or with the theme of CruditUiBundle)
   needs no call: the controller `combobox` connects to every list with search, also those added later (a row of a

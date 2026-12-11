@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Tests\Functional;
 
 use App\Entity\Client;
+use App\Entity\Label;
 use App\Enum\Priority;
 use Doctrine\ORM\EntityManagerInterface;
 use Doctrine\ORM\Tools\SchemaTool;
@@ -13,11 +14,14 @@ use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
 
 /**
  * A browser on the real application (real bundle, real container, SQLite) and a database of 3 clients, rebuilt for
- * each test: Alice and Bob active (not deletable: Client::canDelete()), Chloé inactive.
+ * each test: Alice and Bob active (not deletable: Client::canDelete()), Chloé inactive; the tags of Label::samples().
  */
 abstract class AppTestCase extends WebTestCase
 {
     protected KernelBrowser $client;
+
+    /** @var array<string, Label> */
+    protected array $labels = [];
 
     protected function setUp(): void
     {
@@ -29,6 +33,11 @@ abstract class AppTestCase extends WebTestCase
         $metadata = $em->getMetadataFactory()->getAllMetadata();
         $tool->dropSchema($metadata);
         $tool->createSchema($metadata);
+        // The tags (lot 3.3.e): Alice has "Lift" (group Equipment) and "Key holder" (no group)
+        $this->labels = Label::samples();
+        foreach ($this->labels as $label) {
+            $em->persist($label);
+        }
         $clients = [];
         foreach (['Alice', 'Bob', 'Chloé'] as $name) {
             $em->persist($clients[$name] = (new Client())->setName($name)->setEmail(strtolower($name) . '@example.org')->setActive('Chloé' !== $name));
@@ -49,7 +58,9 @@ abstract class AppTestCase extends WebTestCase
             ->setPriority(Priority::High)
             ->setChannels(['email', 'phone'])
             ->setDescription('Sells bicycles.')
-            ->setCron('30 8 * * 1,4');
+            ->setCron('30 8 * * 1,4')
+            ->addLabel($this->labels['Lift'])
+            ->addLabel($this->labels['Key holder']);
         $clients['Bob']
             ->setWebsite('javascript:alert(1)')
             ->setAmount('20')

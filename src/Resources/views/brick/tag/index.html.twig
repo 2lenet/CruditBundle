@@ -1,36 +1,52 @@
-<div class="card shadow mb-4">
-    <div class="card-body">
-        {% if view.data.title is defined and view.data.title %}
-            <h2 class="{% if view.data.titleCss is defined and view.data.titleCss %}{{ view.data.titleCss }}{% endif %}">
-                {{ view.data.title|trans }}
-            </h2>
-            <hr/>
-        {% endif %}
-        {% for key, tag in view.data.tags %}
-            {% if tag is iterable %}
-                {% block group_tags %}
-                    <div class="d-flex flex-wrap mb-3">
-                        <div class="col-2">{{ key }}</div>
-                        <div class="col-10">
-                            {% for t in tag %}
-                                {% include '@LleCrudit/brick/tag/_tag.html.twig' with {
-                                    tag: t,
-                                    currentTags: view.data.currentTags,
-                                    editRoute: view.data.editRoute,
-                                    editRole: view.data.editRole,
-                                } %}
-                            {% endfor %}
-                        </div>
-                    </div>
-                {% endblock %}
-            {% else %}
-                {% include '@LleCrudit/brick/tag/_tag.html.twig' with {
-                    tag: tag,
-                    currentTags: view.data.currentTags,
-                    editRoute: view.data.editRoute,
-                    editRole: view.data.editRole,
-                } %}
-            {% endif %}
-        {% endfor %}
-    </div>
+{#
+ # The tags of a record (TagBrick, lot 3.3.e), from the crudit-v2 mockup (TagList): a group of toggle buttons (Tag of
+ # CruditUiBundle, aria-pressed) per group of the datasource, named by its label (role group); the tags without a group
+ # come first-encountered, in a group without a label. A click switches the tag at once and the controller `tags` sends
+ # it to the route of the project (POST: `_token`, `active`); a refusal puts it back as it was, with a toast that stays
+ # and a text read by assistive technologies. Each change is announced (hidden live region).
+ # Without the role editRole (view.data.editable false): the tags of the record only, as badges, nothing to click.
+ # Blocks kept for the projects: group_tags (a group), tag (a tag, in _tag.html.twig). Shown only with its role.
+ #}
+{% if view.role is not defined or not view.role or is_granted(view.role) %}
+{% set domain = 'LleCruditBundle' %}
+{% set base = view.id %}
+{% set editable = view.data.editable %}
+{% set controller = '2lenet--crudit-bundle--tags' %}
+<div class="crudit-tags"
+    {%- if editable %}
+    data-controller="{{ controller }}"
+    data-{{ controller }}-token-value="{{ view.data.token }}"
+    data-{{ controller }}-added-value="{{ 'crudit.tags.added'|trans(domain: domain) }}"
+    data-{{ controller }}-removed-value="{{ 'crudit.tags.removed'|trans(domain: domain) }}"
+    data-{{ controller }}-restored-value="{{ 'crudit.tags.restored'|trans(domain: domain) }}"
+    data-{{ controller }}-error-value="{{ 'crudit.tags.error'|trans(domain: domain) }}"
+    {%- endif %}>
+    {% if view.data.title %}
+        <h3 class="crudit-tags__title{% if view.data.titleCss %} {{ view.data.titleCss }}{% endif %}">{{ view.data.title|trans }}</h3>
+    {% endif %}
+    {% for group in view.data.groups %}
+        {% block group_tags %}
+            {% set group_id = base ~ '-group-' ~ loop.index %}
+            <div class="crudit-tags__group"{% if group.label is not null %} role="group" aria-labelledby="{{ group_id }}"{% endif %}>
+                {% if group.label is not null %}
+                    <p class="crudit-tags__label" id="{{ group_id }}">{{ group.label }}</p>
+                {% endif %}
+                <ul class="crudit-tags__list">
+                    {% for tag in group.tags %}
+                        <li>{% include '@LleCrudit/brick/tag/_tag.html.twig' with {tag: tag, editable: editable, controller: controller} %}</li>
+                    {% endfor %}
+                </ul>
+            </div>
+        {% endblock %}
+    {% else %}
+        <p class="crudit-tags__none">{{ 'crudit.tags.none'|trans(domain: domain) }}</p>
+    {% endfor %}
+    {% if editable %}
+        {#- The icons the controller puts in a tag: added, free, saving -#}
+        <template data-{{ controller }}-target="pressedIcon">{{ ui_icon('check', 'crudit-ui-tag__icon') }}</template>
+        <template data-{{ controller }}-target="freeIcon">{{ ui_icon('add', 'crudit-ui-tag__icon') }}</template>
+        <template data-{{ controller }}-target="busyIcon">{{ ui_icon('loading', 'crudit-ui-tag__icon') }}</template>
+        <p class="crudit-ui-visually-hidden" aria-live="polite" data-{{ controller }}-target="status"></p>
+    {% endif %}
 </div>
+{% endif %}

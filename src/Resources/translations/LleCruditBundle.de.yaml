@@ -1,4 +1,11 @@
 crudit:
+    tags:
+        none: "Kein Schlagwort."
+        added: "Schlagwort „%label%“ hinzugefügt."
+        removed: "Schlagwort „%label%“ entfernt."
+        restored: "Speichern fehlgeschlagen: Das Schlagwort „%label%“ wurde zurückgesetzt."
+        error: "Das Schlagwort „%label%“ konnte nicht gespeichert werden. Sein Zustand wurde zurückgesetzt."
+
     sublist:
         add: "Hinzufügen"
         list_link: "In der Liste öffnen"

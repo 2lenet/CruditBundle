@@ -77,6 +77,8 @@ modal:
 client:
     tags:
         none: "No tag"
+    labels:
+        read_only: "Read only"
     form:
         title: "Details"
         error: "The client was not saved"
@@ -152,6 +154,7 @@ field:
     client: "Client"
 tab:
     tags: "Tags"
+    labels: "Labels"
     notes: "Notes"
     referred: "Referred"
     interventions: "Interventions"
