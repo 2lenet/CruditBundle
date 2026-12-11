@@ -10,7 +10,6 @@ use Lle\CruditBundle\Contracts\CrudConfigInterface;
 use Lle\CruditBundle\Contracts\FilterTypeInterface;
 use Lle\CruditBundle\Datasource\AbstractDoctrineDatasource;
 use Symfony\Component\Routing\Generator\UrlGeneratorInterface;
-use Symfony\Component\Workflow\MarkingStore\MethodMarkingStore;
 use Symfony\Component\Workflow\WorkflowInterface;
 
 /**
@@ -133,18 +132,14 @@ class WorkflowCounter
 
     private function markingProperty(WorkflowInterface $workflow): string
     {
-        $store = $workflow->getMarkingStore();
-        $singleState = $store instanceof MethodMarkingStore
-            ? (new \ReflectionProperty(MethodMarkingStore::class, 'singleState'))->getValue($store)
-            : false;
-        if (!$store instanceof MethodMarkingStore || $singleState !== true) {
+        $property = MarkingProperty::of($workflow);
+        if ($property === null) {
             throw new \LogicException(sprintf(
                 'The workflow "%s" cannot be counted: it must be a state_machine, its marking one place in a column.',
                 $workflow->getName(),
             ));
         }
 
-        /** @var string */
-        return (new \ReflectionProperty(MethodMarkingStore::class, 'property'))->getValue($store);
+        return $property;
     }
 }

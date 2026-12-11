@@ -2309,6 +2309,45 @@ await axe(page, 'sublist with a link to add');
 await page.close();
 ok('sublist: table, form under it, open again after an add, counter, cancel, phone, link to add');
 
+// ---------- History of a record (lot 3.3.d): the tab "History" of INT-04 (app:seed: created by Camille Martin, changed
+// by Léa Martin, then started by Camille Martin). The most recent entry first and open (a transition), "Field / Before
+// / After", the filter by author, an entry opened on the keyboard, axe in light, in dark and right to left, no
+// horizontal scroll on a phone.
+for (const [width, options] of [[1440, {}], [1440, {dark: true}], [360, {rtl: true}]]) {
+    page = await open(width, '/intervention/show/4?tab=tab.history', options);
+    assert.match(await text(page, 'h1'), /INT-04/, 'history: the record INT-04');
+    const historyState = () => page.evaluate(() => ({
+        entries: [...document.querySelectorAll('.crudit-history .crudit-ui-timeline__item')].map((item) => [
+            item.querySelector('.crudit-ui-timeline__author').textContent,
+            item.checkVisibility(),
+            item.querySelector('.crudit-ui-timeline__toggle').getAttribute('aria-expanded'),
+            getComputedStyle(item.querySelector('.crudit-ui-timeline__panel')).display !== 'none',
+        ]),
+        first: [...document.querySelectorAll('.crudit-history .crudit-ui-timeline__item:first-child tbody tr')].map((row) => row.textContent.replace(/\s+/g, ' ').trim()),
+        status: document.querySelector('.crudit-history [aria-live]')?.textContent ?? null,
+        focus: document.activeElement?.closest('.crudit-ui-timeline__item')?.querySelector('.crudit-ui-timeline__author')?.textContent ?? null,
+    }));
+    let historyNow = await historyState();
+    assert.deepEqual(historyNow.entries, [
+        ['Camille Martin', true, 'true', true],
+        ['Léa Martin', true, 'false', false],
+        ['Camille Martin', true, 'false', false],
+    ], `history: the most recent entry open (${JSON.stringify(historyNow)})`);
+    assert.deepEqual(historyNow.first, ['Status Planned In progress'], 'history: the transition, the label of the states before and after');
+    await page.focus('.crudit-history .crudit-ui-timeline__item:nth-child(2) .crudit-ui-timeline__toggle');
+    await page.keyboard.press('Enter');
+    historyNow = await historyState();
+    assert.deepEqual([historyNow.entries[1][2], historyNow.entries[1][3], historyNow.focus], ['true', true, 'Léa Martin'], 'history: Enter opens an entry, the focus on its button');
+    await page.selectOption('.crudit-history select', 'Léa Martin');
+    historyNow = await historyState();
+    assert.deepEqual([historyNow.entries.map((entry) => entry[1]), historyNow.status], [[false, true, false], '1 entry shown.'], 'history: the filter by author');
+    await page.selectOption('.crudit-history select', '');
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), true, `history: no horizontal scroll at ${width}`);
+    await shot(page, `history-${width}${options.dark ? '-dark' : ''}${options.rtl ? '-rtl' : ''}`);
+    await axeOn(page, 'main', `history at ${width}${options.dark ? ', dark' : ''}${options.rtl ? ', RTL' : ''}`);
+}
+ok('history: entries, before and after, filter by author, keyboard, axe light, dark and RTL, phone');
+
 // ---------- Turbo cache hook / reduced motion: no errors
 console.log(errors.length ? 'ERRORS:\n' + errors.join('\n') : 'no console errors');
 console.log(`${passed} checks passed`);

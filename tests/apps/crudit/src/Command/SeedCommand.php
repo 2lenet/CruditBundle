@@ -73,9 +73,10 @@ class SeedCommand extends Command
             $this->em->persist($client);
         }
         // Interventions in each state of their workflow (lot 3.4.c); INT-01 has no technician: it cannot be planned
+        $interventions = [];
         foreach (['to_plan', 'to_plan', 'planned', 'in_progress', 'done', 'cancelled'] as $i => $status) {
             // The record (lot 3.3.a): INT-02 is late by 5 days (an alert), INT-03 is planned in 3 days
-            $this->em->persist((new Intervention())
+            $this->em->persist($interventions[] = (new Intervention())
                 ->setReference(sprintf('INT-%02d', $i + 1))
                 ->setTechnician(0 === $i ? null : 'Camille Martin')
                 ->setStatus($status)
@@ -85,7 +86,28 @@ class SeedCommand extends Command
                 ->setUpdatedAt(1 === $i ? new \DateTime('-1 day') : null)
                 ->setUpdatedBy(1 === $i ? 'Léa Martin' : null));
         }
+        // Their history (lot 3.3.d). INT-04 created planned, with another technician and amount, without date: changed
+        // by Léa Martin, then started by Camille Martin (a transition). Its last values are the ones of the loop. The
+        // authors and the dates are written afterwards: without a user logged in, Gedmo has none.
+        $history = $interventions[3];
+        $final = [$history->getTechnician(), $history->getAmount(), $history->getPlannedOn()];
+        $history->setStatus('planned')->setTechnician('Léa Martin')->setAmount('450.00')->setPlannedOn(null);
         $this->em->flush();
+        $history->setTechnician($final[0])->setAmount($final[1])->setPlannedOn($final[2]);
+        $this->em->flush();
+        $history->setStatus('in_progress');
+        $this->em->flush();
+        $connection = $this->em->getConnection();
+        $connection->executeStatement(
+            "UPDATE ext_log_entries SET username = 'Camille Martin', logged_at = ?",
+            [(new \DateTime('-3 days 09:30'))->format('Y-m-d H:i:s')],
+        );
+        foreach ([2 => ['Léa Martin', '-1 day 14:05'], 3 => ['Camille Martin', '-2 hours']] as $version => [$author, $date]) {
+            $connection->executeStatement(
+                'UPDATE ext_log_entries SET username = ?, logged_at = ? WHERE object_id = ? AND version = ?',
+                [$author, (new \DateTime($date))->format('Y-m-d H:i:s'), (string) $history->getId(), $version],
+            );
+        }
         $output->writeln('25 clients, 6 interventions.');
 
         return Command::SUCCESS;

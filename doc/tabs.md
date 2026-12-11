@@ -107,10 +107,75 @@ public function getTabs(): array
 }
 ```
 
+### What it shows
+
+A timeline (the components `Timeline`, `Timeline:Item` and `Diff` of CruditUiBundle), the most recent entry first and
+open. An entry is one log entry of Gedmo: the author (initials and name, "Unknown" without one), the date (relative when
+recent: "today, 9:30 AM"), its action (a creation, a deletion, a transition of a workflow: the property of its marking
+changed), then a button "3 fields" that shows its changes in a table "Field / Before / After". From two authors, a
+filter by author. Printed open. Enable the controller `timeline` of `@2lenet/crudit-ui-bundle` in
+`assets/controllers.json` (`"fetch": "lazy"`) for the filter.
+
+- **The value before**: Gedmo keeps only the new value of a field. The value before is the last one of the field in
+  the previous log entries of the same record: none at the creation, for a field not versioned yet, or when the
+  previous entries were deleted.
+- **The values**: a date or a number in the format of the locale (a decimal with its scale), a boolean "Yes" or "No"
+  (empty without value), a relation its text with a link to its record when its CRUD is known, a state of a workflow
+  its label (`wf.state.<place>`). The label of a field is `field.<property>` in the translation domain of the CRUD. A
+  field empty before and after (without value at the creation) is left out.
+- **Gedmo and DBAL 4**: the `LogEntry` of Gedmo maps its data with the type `array`, removed by DBAL 4. Declare it
+  again (see below), or use your own `LogEntry` class, given to `HistoryConfig::setLogEntryClassName()`.
+
+#### The type `array` with DBAL 4
+
+DBAL 3 wrote `ext_log_entries.data` with `serialize()`. A plain `JsonType` cannot read these entries: the tab History
+fails on all the history written before DBAL 4. Declare a type that writes JSON and still reads the old entries:
+
+```php
+namespace App\Doctrine;
+
+use Doctrine\DBAL\Platforms\AbstractPlatform;
+use Doctrine\DBAL\Types\JsonType;
+
+class ArrayType extends JsonType
+{
+    public function convertToPHPValue(mixed $value, AbstractPlatform $platform): mixed
+    {
+        // an entry written by DBAL 3: serialize()
+        // null written by DBAL 3 (a deletion has no data)
+        if ('N;' === $value) {
+            return null;
+        }
+        if (is_string($value) && preg_match('/^a:\d+:\{/', $value)) {
+            $data = @unserialize($value, ['allowed_classes' => [\DateTime::class, \DateTimeImmutable::class]]);
+            if (is_array($data)) {
+                return $data;
+            }
+        }
+
+        return parent::convertToPHPValue($value, $platform);
+    }
+}
+```
+
+```yaml
+# config/packages/doctrine.yaml
+doctrine:
+    dbal:
+        types:
+            array: App\Doctrine\ArrayType
+```
+
+An object of another class in the old entries is read back as an incomplete object (`__PHP_Incomplete_Class`): add
+its class to `allowed_classes` to read it. An enum is read back, and shown by its value.
+
+Or convert the old entries to JSON once, with a migration, and keep a plain `JsonType`.
+
 If you need to add custom history (such as additions/deletions in collections), you have to log it yourself by
 creating `LogEntry` entities from Gedmo, for example by implementing your own listener.
 
-If you have some 1-1 relation for an entity you can add some entities to the History tabs
+If you have some 1-1 relation for an entity you can add some entities to the History tabs: their entries are merged
+by date, with the name of their entity in a badge.
 
 Just add a array with the datasource and the getter method to retrieve the entity from the main one.
 
