@@ -168,3 +168,16 @@
 .crudit-show-tabs {
     margin-block-start: var(--space-4);
 }
+
+// History of a record (brick/history, lot 3.3.d): the Timeline of CruditUiBundle under its title.
+.crudit-history {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-3);
+
+    &__title {
+        margin: 0;
+        font-size: var(--font-size-lg);
+        font-weight: var(--font-weight-semibold);
+    }
+}

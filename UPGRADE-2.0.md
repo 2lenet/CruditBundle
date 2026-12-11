@@ -35,6 +35,7 @@ Bootstrap classes that Crudit 1.x used to provide: upgrade both, or load Bootstr
    - [The record: `number_cards_per_row` removed, `span` instead of the classes of Bootstrap (removed options seen only when the page is shown), the status and the dates in the header, `getShowAlert()`, `getShowNumberFieldGroupsOpened()` counts the groups only](#the-record-lot-33a) *(lot 3.3.a)*
    - [The tabs of a record: the component Tabs, the tab in the address (`?tab=`, no more `#id`), roles checked by the server, a counter, a form back to its tab](#the-tabs-of-a-record-lot-33b) *(lot 3.3.b)*
    - [The sublist of a record: the table of the list, ids `sublist-`, the form of the tab under its button "Add" and open again after an add, `setAddPath()`, `setListLink()`, the tab counts its elements, the controller `sublist` to enable](#the-sublist-of-a-record-lot-33c) *(lot 3.3.c)*
+   - [The history of a record: a timeline with "before → after", the creation as an entry, the controller `timeline` to enable, `data` of an entry replaced by `changes`](#the-history-of-a-record-lot-33d) *(lot 3.3.d)*
    - [The tags of a record: toggle buttons, the route in POST with the token `crudit_tag` and the state `active`, the tags of the record only without the role, the controller `tags` to enable](#the-tags-of-a-record-lot-33e) *(lot 3.3.e)*
    - [Edit in place: a button and a panel, the controller `inline-edit` to enable, `crudit-eip-*` renamed, `eipToUpdate()` no longer needed](#edit-in-place-lot-34b) *(lot 3.4.b)*
    - [The rich text editor: `RichTextType` replaces `CKEditorType`, FOSCKEditorBundle removed, the sanitizer is HtmlSanitizer, the controller `rich-text` to enable](#the-rich-text-editor-lot-32e) *(lot 3.2.e)*
@@ -1555,6 +1556,40 @@ icons of Font Awesome, totals and ruptures made by the template, nor the script 
 - **Fixed on the way**: the `path` of a total used the last row (`line` read outside the loop of the rows): it is not
   a link any more, as in the list; the sort of a column used the name of the field, not its `sortProperty`; the totals
   are computed after the rows, so that they always have the filter on the record.
+
+### The history of a record *(lot 3.3.d)*
+
+The history (`HistoryConfig`, the tab added to a `Loggable` entity, `brick/history/index.html.twig`) is the components
+`Timeline`, `Timeline:Item` and `Diff` of CruditUiBundle: no more Bootstrap (`card`, `card-timeline`, `collapse`,
+`data-bs-toggle`, `col-xl-*`). The most recent entry first and open; each entry is a button (`aria-expanded`) that
+shows its changes in a table "Field / Before / After"; a filter by author from two authors; printed open. See
+[doc/tabs.md](doc/tabs.md#history).
+
+- **Enable the controller `timeline`** of `@2lenet/crudit-ui-bundle` in your `assets/controllers.json` (`"fetch":
+  "lazy"`): without it, the filter by author does nothing (the entries still open, by the controller `disclosure`).
+- **New, the value before a change.** Gedmo keeps only the new value: the value before is the last one of the field in
+  the previous log entries of the same record. There is none at the creation, for a field not versioned yet, or when
+  the previous entries were deleted.
+- **The creation is an entry**, with its fields: the icon "creation" at the end of the timeline is gone. A deletion has
+  its own icon. **A transition of a workflow** (the property of its marking changed) has its own icon, and the state is
+  shown by its label (`wf.state.<place>`, as `WorkflowField`), no longer by its name.
+- **A boolean is "Yes" or "No" in words**, without a green or red badge: the information is no longer given by the
+  colour alone; without value, it is empty (it was "No"). **A number is in the format of the locale** (`1 234,50` in
+  French, a decimal with its scale; it was `1234.50`). A relation keeps its link to the record when its CRUD is known.
+- **A field empty before and after is left out** (a field without value at the creation): the count of the button
+  ("3 fields") counts the others.
+- **An override** reads `view.data.history`, the most recent first: each entry has `log` (the `LogEntry`), `id`,
+  `action` (`create`, `update`, `remove`), `transition`, `author` (null when unknown, shown "Unknown"), `date`,
+  `entity`, `other` (an entry of `otherEntities`) and `changes` (`{property: {before, after}}`, a value being
+  `{value, type, raw…}` or null). **`data` is removed**: its values are `changes.<property>.after`.
+- **Translations**: new keys `crudit.history.label`, `author`, `anonymous`, `caption` and `caption_entity`;
+  `crudit.field.modification` ("3 modifications") is removed; in English, `crudit.history.action.*` say "Creation",
+  "Update" and "Deletion".
+- **Gedmo and DBAL 4**: DBAL 4 removed the type `array` of the `LogEntry` of Gedmo. Declare it again with a type that
+  still reads the entries written by DBAL 3 with `serialize()`: a plain `JsonType` makes the tab fail on all the
+  history before DBAL 4. See [doc/tabs.md](doc/tabs.md#the-type-array-with-dbal-4).
+- **Not changed**: `HistoryConfig`, `otherEntities`, `setLogEntryClassName()`, the tab added to a `Loggable` entity,
+  the role of the brick.
 
 ### The tags of a record *(lot 3.3.e)*
 

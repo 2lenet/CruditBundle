@@ -1,99 +1,76 @@
+{#
+ # History of a record (HistoryBrick, lot 3.3.d): a Timeline of CruditUiBundle, the most recent entry first and open.
+ # An entry: the author (initials and name), the date (relative when recent), the action (creation, deletion; a
+ # transition of the workflow by its icon), the name of the record for an entry of `otherEntities`, then its changes in
+ # a table "Field / Before / After" (Diff). A filter by author from two authors. The field of a relation links to the
+ # record when its CRUD is known; a boolean is "Yes" or "No" in words; a state of a workflow its label (`wf.state.<place>`,
+ # as WorkflowField).
+ #
+ # Data of an entry (HistoryFactory): log (the LogEntry of Gedmo), id, action (create, update, remove), transition,
+ # author (null when unknown), date, entity, other (an entry of `otherEntities`), changes ({property: {before, after}},
+ # a value being {value, type, raw…} or null).
+ #}
+{% macro value(value, domain) -%}
+    {%- if value is null -%}
+    {%- elseif value.type == 'boolean' -%}
+        {{ value.value|trans({}, domain) }}
+    {%- elseif value.type == 'workflow_state' -%}
+        {{ ('wf.state.' ~ value.raw)|trans }}
+    {%- elseif value.type == 'single_assoc' and (value.crudConfig ?? null) and (value.raw.id ?? null) is not null -%}
+        <a href="{{ path(value.crudConfig.rootRoute ~ '_show', {id: value.raw.id}) }}">{{ value.value }}</a>
+    {%- else -%}
+        {{ value.value }}
+    {%- endif -%}
+{%- endmacro %}
+{% import _self as history %}
 {% if view.role is not defined or not view.role or is_granted(view.role) %}
-    <div class="card shadow mb-4">
-        <div class="card-body">
-            {% if view.data.title is defined and view.data.title %}
-                <h2 class="{% if view.data.titleCss is defined and view.data.titleCss %}{{ view.data.titleCss }}{% endif %}">
-                    {{ view.data.title|trans }}
-                </h2>
-                <hr/>
-            {% endif %}
-            {% if view.data.history is not empty %}
-                {% for entry in view.data.history %}
-                    <div class="card-timeline">
-                        <div class="card-timeline-icon">
-                            <i class="fas fa-user"></i>
-                        </div>
-
-                        <div class="card mb-3">
-                            <div class="card-header collapsed" data-bs-toggle="collapse"
-                                 data-bs-target="#collapse-history-{{ loop.index }}" aria-expanded="false"
-                                 aria-controls="collapse-history-{{ loop.index }}">
-                                <div class="row">
-                                    <div class="col-xl-2">
-                                    <span class="badge me-4 bg-secondary">
-                                    {{ ('crudit.history.action.' ~ entry.log.action)|trans(domain='LleCruditBundle') }}
-                                        <small>
-                                            {{ entry.entity }}
-                                        </small>
-                                    </span>
-                                    </div>
-                                    <div class="col-xl-2">
-                                        <span class="me-4 fw-bold">{{ entry.log.username }}</span>
-                                    </div>
-                                    <div class="col-xl-2">
-                                    <span><i class="far fa-clock"></i>&nbsp;
-                                        {{ entry.log.loggedAt|ui_datetime('short', 'short') }}
-                                    </span>
-                                    </div>
-                                    <div class="col-lg-5">
-                                        {% set count =  entry.data|length %}
-                                        <i class="fa fa-exchange"></i> {{ 'crudit.field.modification'|trans({'%count%': count}, domain='LleCruditBundle') }}
-                                    </div>
-                                    <div class="col-md-1">
-                                    <span class="btn float-end card-toggle">
-                                    <i class="fa fa-chevron-down"></i>
-                                    </span>
-                                    </div>
-                                </div>
-                            </div>
-                            <div id="collapse-history-{{ loop.index }}" class="collapse">
-                                <div class="card-body">
-                                    <table>
-                                        {% for property, value in entry.data %}
-                                            <tr>
-                                                <td>{{ ('field.' ~ (property|replace({'.': '_'})|lower))|trans(domain=view.config.translation_domain) }}</td>
-                                                <td>
-                                                    <i class="fas fa-arrow-right mx-2"></i>
-                                                </td>
-                                                <td>
-                                                    {% if value.type == 'boolean' %}
-                                                        <span
-                                                            class="badge {% if value.raw %}bg-success{% else %}bg-danger{% endif %}">
-                                                            {{ value.value|trans(domain='LleCruditBundle') }}
-                                                        </span>
-                                                    {% elseif value.type == 'single_assoc' %}
-                                                        <span class="badge bg-primary">
-                                                            {% if value.classname is defined and value.crudConfig is defined and value.crudConfig %}
-                                                                <a href="
-                                                            {{ path(value.crudConfig.rootRoute ~ '_show', {'id': value.raw.id}) }}
-                                                            "
-                                                                   class="text-light text-decoration-none">{{ value.value }}</a>
-                                                            {% else %}
-                                                                {{ value.value }}
-                                                            {% endif %}
-                                                        </span>
-                                                    {% else %}
-                                                        {{ value.value }}
-                                                    {% endif %}
-                                                </td>
-                                            </tr>
-                                        {% endfor %}
-                                    </table>
-                                </div>
-                            </div>
-                        </div>
-                    </div>
-                {% endfor %}
-
-                <div class="card-timeline">
-                    <div class="card-timeline-icon">
-                        <i class="fas fa-folder-plus"></i>
-                    </div>
-                </div>
-            {% else %}
-                <div class="m-4 text-center"><p>{{ 'crudit.history.no_history'|trans(domain='LleCruditBundle') }}</p>
-                </div>
-            {% endif %}
-        </div>
+    {%- set domain = 'LleCruditBundle' -%}
+    {%- set fields_domain = view.config.translation_domain ?? 'messages' -%}
+    {%- set base = 'crudit-history-' ~ (view.id ?? 'brick') -%}
+    <div class="crudit-history">
+        {%- if view.data.title is defined and view.data.title %}
+            <h2 class="crudit-history__title{% if view.data.titleCss is defined and view.data.titleCss %} {{ view.data.titleCss }}{% endif %}">{{ view.data.title|trans }}</h2>
+        {%- endif %}
+        {%- if view.data.history is empty %}
+            <twig:LleCruditUi:EmptyState compact>{{ 'crudit.history.no_history'|trans({}, domain) }}</twig:LleCruditUi:EmptyState>
+        {%- else %}
+            {%- set anonymous = 'crudit.history.anonymous'|trans({}, domain) -%}
+            {#- The rows are made here: the macro is not seen in the content of a component (an embedded template) -#}
+            {%- set entries = [] -%}
+            {%- for entry in view.data.history -%}
+                {%- set author = entry.author ?? anonymous -%}
+                {%- set date = entry.date|ui_datetime('short', 'short') -%}
+                {%- set rows = [] -%}
+                {%- for property, change in entry.changes -%}
+                    {%- set before %}{{ history.value(change.before, domain) }}{% endset -%}
+                    {%- set after %}{{ history.value(change.after, domain) }}{% endset -%}
+                    {%- set rows = rows|merge([{label: ('field.' ~ (property|replace({'.': '_'})|lower))|trans({}, fields_domain), before: before, after: after}]) -%}
+                {%- endfor -%}
+                {%- set look = entry.transition
+                    ? {icon: 'history-transition', tone: 'primary', action: null}
+                    : {
+                        create: {icon: 'history-create', tone: 'success', action: 'crudit.history.action.create'|trans({}, domain)},
+                        remove: {icon: 'delete', tone: 'danger', action: 'crudit.history.action.remove'|trans({}, domain)},
+                    }[entry.action] ?? {icon: 'edit', tone: 'neutral', action: null} -%}
+                {%- set entries = entries|merge([look|merge({
+                    id: base ~ '-' ~ entry.id,
+                    author: author,
+                    date: entry.date,
+                    badge: entry.other ? entry.entity : null,
+                    rows: rows,
+                    caption: entry.other
+                        ? 'crudit.history.caption_entity'|trans({'%entity%': entry.entity, '%author%': author, '%date%': date}, domain)
+                        : 'crudit.history.caption'|trans({'%author%': author, '%date%': date}, domain),
+                })]) -%}
+            {%- endfor -%}
+            {%- set authors = entries|map(item => item.author)|reduce((list, author) => author in list ? list : list|merge([author]), [])|sort -%}
+            <twig:LleCruditUi:Timeline id="{{ base }}" label="{{ 'crudit.history.label'|trans({}, domain) }}" filterLabel="{{ 'crudit.history.author'|trans({}, domain) }}" :filterValues="authors">
+                {%- for item in entries %}
+                    <twig:LleCruditUi:Timeline:Item id="{{ item.id }}" author="{{ item.author }}" :date="item.date" icon="{{ item.icon }}" tone="{{ item.tone }}" :action="item.action" :badge="item.badge" :count="item.rows|length" :open="loop.first">
+                        <twig:LleCruditUi:Diff :caption="item.caption" :rows="item.rows"/>
+                    </twig:LleCruditUi:Timeline:Item>
+                {%- endfor %}
+            </twig:LleCruditUi:Timeline>
+        {%- endif %}
     </div>
 {% endif %}
