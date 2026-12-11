@@ -1,0 +1,50 @@
+// Sublist of a record (brick/sublist_items, lot 3.3.c): from .sublist and .sublist-form of _show.scss of the crudit-v2
+// mockup. The table, its cards and its pager are the Table and the Pager of CruditUiBundle.
+.crudit-sublist {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-3);
+
+    // The title, the link to the list next to it, the button "Add" at the end; they wrap on a phone
+    &__toolbar {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: var(--space-2) var(--space-3);
+    }
+
+    &__title {
+        margin: 0;
+        font-size: var(--font-size-md);
+        font-weight: var(--font-weight-semibold);
+    }
+
+    &__list-link {
+        margin-inline-end: auto;
+        font-size: var(--font-size-sm);
+    }
+
+    // Without a link, the button still goes to the end
+    &__title + .crudit-ui-btn,
+    &__toolbar > .crudit-ui-btn:first-child {
+        margin-inline-start: auto;
+    }
+
+    // The form to add an element, under the table
+    &__form {
+        padding: var(--space-4);
+        border: 1px solid var(--c-border);
+        border-radius: var(--radius-md);
+        background: var(--c-surface-sunken);
+
+        &[hidden] {
+            display: none;
+        }
+    }
+
+    &__form-title {
+        margin: 0 0 var(--space-3);
+        font-size: var(--font-size-md);
+        font-weight: var(--font-weight-semibold);
+    }
+}

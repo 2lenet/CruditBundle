@@ -42,6 +42,7 @@ class FormConfig extends AbstractBrickConfig
 
     /** The tab of the record the form is in (set by TabConfig::addTab()): the form is sent to its tab and the redirect to the record comes back to it */
     private ?string $tab = null;
+    private bool $underSublist = false;
 
     /** Sticky bar of actions: null, true except for a form added under a sublist (`horizontalForm`) */
     private ?bool $sticky = null;
@@ -231,6 +232,21 @@ class FormConfig extends AbstractBrickConfig
     public function getTab(): ?string
     {
         return $this->tab;
+    }
+
+    /**
+     * @internal set by TabConfig::addTab()
+     */
+    public function setUnderSublist(bool $underSublist): self
+    {
+        $this->underSublist = $underSublist;
+
+        return $this;
+    }
+
+    public function isUnderSublist(): bool
+    {
+        return $this->underSublist;
     }
 
     public function getColumns(): ?int

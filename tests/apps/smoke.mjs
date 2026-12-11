@@ -1325,7 +1325,7 @@ const tabState = () => page.evaluate(() => ({
     focus: document.activeElement?.getAttribute('role'),
 }));
 let tabsNow = await tabState();
-assert.deepEqual(tabsNow.tabs, [['Tags', 'true'], ['Notes', 'false'], ['Referred', 'false']], `tabs: the tabs granted, the first selected (${JSON.stringify(tabsNow)})`);
+assert.deepEqual(tabsNow.tabs, [['Tags', 'true'], ['Notes', 'false'], ['Referred', 'false'], ['Interventions', 'false'], ['Planning', 'false']], `tabs: the tabs granted, the first selected (${JSON.stringify(tabsNow)})`);
 // Not a named region (read a third time after the heading and the tablist)
 assert.equal(await page.$eval('.crudit-show-tabs', (s) => s.hasAttribute('aria-labelledby') || s.hasAttribute('aria-label')), false, 'tabs: the section is not a named region');
 assert.equal(await page.$eval('.crudit-show-tabs [role="tablist"]', (l) => l.getAttribute('aria-label')), 'Related information');
@@ -1339,8 +1339,7 @@ assert.deepEqual([tabsNow.shown, tabsNow.tab, tabsNow.focus], [['tags'], 'tags',
 await page.keyboard.press('End');
 await page.reload({waitUntil: 'networkidle0'});
 tabsNow = await tabState();
-assert.deepEqual([tabsNow.shown, tabsNow.tabs[2][1]], [['referred'], 'true'], `tabs: a reload does not keep the tab (${JSON.stringify(tabsNow)})`);
-// The sublist keeps its markup until lot 3.3.c: axe on the tab of the form
+assert.deepEqual([tabsNow.shown, tabsNow.tabs[4][1]], [['planning'], 'true'], `tabs: a reload does not keep the tab (${JSON.stringify(tabsNow)})`);
 await page.click('.crudit-show-tabs [role="tab"]:nth-child(2)');
 await shot(page, 'record-tabs');
 await axe(page, 'record with tabs');
@@ -2240,6 +2239,75 @@ for (const [width, rtl] of [[1280, false], [1280, true], [360, false]]) {
     assert.equal(none.length, 0, `a page without a Markdown editor does not download its controller (${width})`);
 }
 ok('Markdown editor: connected, tools, list, link, preview from the server, keyboard, RTL, phone');
+
+// ---------- Sublist of a record (lot 3.3.c): the Table of the list in the tab "Referred", the button "Add" that opens
+// the form under it (rendered open for the pages without JavaScript, closed by the controller; focus on its first
+// field), an element added (the form open again, the focus on its first field, the counter of the tab and the table
+// updated), Cancel and Escape that close it (the focus back on the button), the cards and no
+// horizontal scroll on a phone, axe in light, in dark and right to left. The tab "Interventions": a link to the page
+// that creates one. At the end: it adds a client, the sections above count them.
+page = await open(1440, clientPath + '?tab=referred');
+const sublistState = () => page.evaluate(() => {
+    const sublist = document.querySelector('.crudit-show-tabs [role="tabpanel"]:not([hidden]) .crudit-sublist');
+    const button = sublist?.querySelector('.crudit-sublist__toolbar button[aria-controls]');
+    const form = sublist?.querySelector('section.crudit-sublist__form');
+    return {
+        rows: sublist?.querySelectorAll('.crudit-ui-table table tbody tr').length ?? -1,
+        expanded: button?.getAttribute('aria-expanded'),
+        formShown: form ? !form.hidden && form.offsetHeight > 0 : null,
+        focus: document.activeElement?.getAttribute('name') ?? document.activeElement?.className ?? null,
+        counter: document.querySelector('.crudit-show-tabs [role="tab"][aria-selected="true"]')?.textContent.trim().replace(/\s+/g, ' '),
+    };
+});
+let sublistNow = await sublistState();
+assert.equal(sublistNow.expanded, 'false', `sublist: the form closed at first (${JSON.stringify(sublistNow)})`);
+assert.equal(sublistNow.formShown, false, `sublist: the form hidden (${JSON.stringify(sublistNow)})`);
+await page.click('.crudit-show-tabs [role="tabpanel"]:not([hidden]) .crudit-sublist__toolbar button[aria-controls]');
+sublistNow = await sublistState();
+assert.deepEqual([sublistNow.expanded, sublistNow.formShown], ['true', true], `sublist: the button opens the form (${JSON.stringify(sublistNow)})`);
+assert.match(String(sublistNow.focus), /\[name\]$/, `sublist: the focus on the first field of the form (${JSON.stringify(sublistNow)})`);
+const rowsBefore = sublistNow.rows < 0 ? 0 : sublistNow.rows;
+await axe(page, 'sublist with its form open');
+await page.keyboard.type('Smoke referred');
+await Promise.all([
+    page.waitForNavigation({waitUntil: 'networkidle0'}),
+    page.$eval('.crudit-show-tabs [role="tabpanel"]:not([hidden]) section.crudit-sublist__form form', (f) => f.requestSubmit()),
+]);
+// The field takes the focus with the frame that follows the connection of the controller (under Turbo, after the
+// focus that page-title gives to the title on turbo:load, when the navigation is already over for the test)
+await page.waitForFunction(() => /\[name\]$/.test(document.activeElement?.getAttribute('name') ?? ''), {timeout: 2000}).catch(() => null);
+sublistNow = await sublistState();
+assert.deepEqual([sublistNow.expanded, sublistNow.formShown], ['true', true], `sublist: open again after an add (${JSON.stringify(sublistNow)})`);
+assert.match(String(sublistNow.focus), /\[name\]$/, `sublist: the focus on the first field after an add (${JSON.stringify(sublistNow)})`);
+assert.equal(sublistNow.rows, rowsBefore + 1, `sublist: the element added in the table (${JSON.stringify(sublistNow)})`);
+assert.equal(sublistNow.counter, `Referred ${rowsBefore + 1}`, `sublist: the counter of the tab (${JSON.stringify(sublistNow)})`);
+await page.click('.crudit-show-tabs [role="tabpanel"]:not([hidden]) section.crudit-sublist__form .crudit-ui-form-actions__cancel');
+sublistNow = await sublistState();
+assert.deepEqual([sublistNow.expanded, sublistNow.formShown], ['false', false], `sublist: Cancel closes the form without leaving (${JSON.stringify(sublistNow)})`);
+assert.ok(await page.evaluate(() => document.activeElement?.matches('.crudit-sublist__toolbar button[aria-controls]')), 'sublist: the focus back on the button');
+// Escape from a field of the form closes it too
+await page.click('.crudit-show-tabs [role="tabpanel"]:not([hidden]) .crudit-sublist__toolbar button[aria-controls]');
+await page.keyboard.press('Escape');
+sublistNow = await sublistState();
+assert.deepEqual([sublistNow.expanded, sublistNow.formShown], ['false', false], `sublist: Escape closes the form (${JSON.stringify(sublistNow)})`);
+assert.ok(await page.evaluate(() => document.activeElement?.matches('.crudit-sublist__toolbar button[aria-controls]')), 'sublist: Escape gives the focus back to the button');
+await shot(page, 'record-sublist');
+await axe(page, 'sublist');
+await page.setViewport({width: 360, height: 800});
+await settle(page);
+assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), 'sublist: no horizontal scroll on a phone');
+await axe(page, 'sublist at 360');
+await page.close();
+for (const [dark, rtl] of [[true, false], [false, true]]) {
+    page = await open(1440, clientPath + '?tab=referred', {dark, rtl});
+    await axe(page, `sublist${dark ? ', dark' : ''}${rtl ? ', right to left' : ''}`);
+    await page.close();
+}
+page = await open(1440, clientPath + '?tab=interventions');
+assert.equal(await page.$eval('.crudit-show-tabs [role="tabpanel"]:not([hidden]) .crudit-sublist__toolbar a', (a) => new URL(a.href).pathname), '/intervention/new', 'sublist: the link to the page that creates an intervention');
+await axe(page, 'sublist with a link to add');
+await page.close();
+ok('sublist: table, form under it, open again after an add, counter, cancel, phone, link to add');
 
 // ---------- History of a record (lot 3.3.d): the tab "History" of INT-04 (app:seed: created by Camille Martin, changed
 // by Léa Martin, then started by Camille Martin). The most recent entry first and open (a transition), "Field / Before

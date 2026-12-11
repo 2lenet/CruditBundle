@@ -44,6 +44,10 @@
             "inline-edit": {
                 "enabled": true,
                 "fetch": "eager"
+            },
+            "sublist": {
+                "enabled": true,
+                "fetch": "eager"
             }
         },
         "@2lenet/crudit-ui-bundle": {
