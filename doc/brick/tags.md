@@ -53,14 +53,21 @@ public function getTags(object $resource): iterable
 ```
 
 Grouped, the key is the label of the group (shown above its tags, it names them for assistive technologies). Tags
-without a group may come with the groups: they are shown together, where the first of them is.
+without a group may come with the groups: they are shown together, where the first of them is. A group under the
+key `''` is taken as tags without a group (a group needs a label to be named).
 
 ```php
 public function getTags(object $resource): iterable
 {
     $groups = [];
     foreach ($this->entityManager->getRepository(Tag::class)->findAll() as $tag) {
-        $groups[(string) $tag->getCategory()][] = $tag;
+        $category = $tag->getCategory();
+        if (null === $category) {
+            // Without a category: without a group
+            $groups[] = $tag;
+        } else {
+            $groups[(string) $category][] = $tag;
+        }
     }
 
     return ['tags' => $groups, 'currentTags' => $resource->getTags()];

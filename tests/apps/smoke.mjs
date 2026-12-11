@@ -2354,7 +2354,7 @@ ok('history: entries, before and after, filter by author, keyboard, axe light, d
 // Axe in light, dark, right to left, at 360.
 page = await open(1440, clientPath + '?tab=labels');
 const tagsPanel = '.crudit-show-tabs [role="tabpanel"]:not([hidden])';
-const tagButton = (label) => `${tagsPanel} .crudit-tags[data-controller] button[data-2lenet--crudit-bundle--tags-label-param="${label}"]`;
+const tagButton = (label) => `${tagsPanel} .crudit-tags[data-controller] button[data-label="${label}"]`;
 const pressed = (label) => attr(page, tagButton(label), 'aria-pressed');
 const tagsStatus = () => page.$eval(`${tagsPanel} .crudit-tags [aria-live]`, (e) => e.textContent);
 assert.deepEqual(

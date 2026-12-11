@@ -1616,6 +1616,8 @@ to assistive technologies. See [doc/brick/tags.md](doc/brick/tags.md).
   `{label, tags}`) and `_tag.html.twig` the block `tag` (`tag` = `{id, label, active, url}`); the view gives `groups`,
   `editable` and `token` instead of `tags`, `currentTags`, `editRoute` and `editRole`. The classes `crudit-tag`,
   `crudit-tag-input` and the badges `bg-primary` / `bg-secondary` are removed.
+- **The title** (`setTitle()`) is an `h3` (it was an `h2`) with the class `crudit-tags__title`; `setTitleCss()` adds
+  its classes to it, it no longer replaces the class of the title.
 - **Enable the controller `tags`** of `@2lenet/crudit-bundle` in your `assets/controllers.json`
   (`"tags": {"enabled": true, "fetch": "eager"}`). `assets/sb-admin/js/tag.js` is deleted.
 - **`TagFactory`** takes four more required arguments: `AuthorizationCheckerInterface`, `UrlGeneratorInterface`,

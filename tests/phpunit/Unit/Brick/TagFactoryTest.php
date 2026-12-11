@@ -60,6 +60,25 @@ class TagFactoryTest extends TestCase
         self::assertTrue($this->build([$lift], [], ['ROLE_TAG'], 'ROLE_TAG')['editable'], 'with the role');
     }
 
+    public function testTheKeyEmptyIsWithoutAGroup(): void
+    {
+        // $groups[(string) $tag->getCategory()][] = $tag: a tag without a category is under the key ''
+        [$lift, $key, $night] = [new TagStub(1, 'Lift'), new TagStub(4, 'Key holder'), new TagStub(3, 'Night work')];
+        $data = $this->build(['Equipment' => [$lift], '' => [$key], 'Site' => [$night], new TagStub(5, 'Urgent')], [], []);
+
+        self::assertSame(['Equipment', null, 'Site'], array_column($data['groups'], 'label'), 'no group with an empty label');
+        self::assertSame(['Key holder', 'Urgent'], array_column($data['groups'][1]['tags'], 'label'), 'with the other tags without a group');
+    }
+
+    public function testAnEmptyRoleIsNoRole(): void
+    {
+        // As in 1.x (editRole and not is_granted(editRole)): '' is no role, everybody edits
+        $data = $this->build([new TagStub(1, 'Lift')], [], [], '');
+
+        self::assertTrue($data['editable']);
+        self::assertSame('/tag/12/1', $data['groups'][0]['tags'][0]['url']);
+    }
+
     public function testNoTagAndCollections(): void
     {
         self::assertSame([], $this->build([], [], [])['groups']);

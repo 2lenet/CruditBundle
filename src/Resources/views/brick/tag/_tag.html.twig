@@ -1,14 +1,16 @@
 {#
  # A tag of the TagBrick (lot 3.3.e): tag = {id, label, active, url}. Editable: a Tag of CruditUiBundle (toggle button,
- # aria-pressed) that the controller `tags` sends to tag.url; else a badge (only the tags of the record are given).
+ # aria-pressed) that the controller `tags` sends to tag.url (data-label: its label for the messages); else a badge
+ # (only the tags of the record are given).
  #}
 {% block tag %}
     {% if editable %}
+        {#- The label in data-label, not in a param: Stimulus reads a param as JSON ("1.50" would be 1.5) -#}
         {% component 'LleCruditUi:Tag' with {
             pressed: tag.active,
             ('data-' ~ controller ~ '-target'): 'tag',
             ('data-' ~ controller ~ '-url-param'): tag.url,
-            ('data-' ~ controller ~ '-label-param'): tag.label,
+            'data-label': tag.label,
             'data-action': controller ~ '#toggle',
         } %}
             {% block content %}{{ tag.label }}{% endblock %}

@@ -46,7 +46,7 @@ class TagsTest extends AppTestCase
             '/client/' . $id . '/label/' . $this->labels['Lift']->getId(),
             $buttons->first()->attr('data-' . self::CONTROLLER . '-url-param'),
         );
-        self::assertSame('Lift', $buttons->first()->attr('data-' . self::CONTROLLER . '-label-param'));
+        self::assertSame('Lift', $buttons->first()->attr('data-label'));
         // The live region of the announcements, and the icons the controller puts in a tag
         self::assertCount(1, $tags->filter('[aria-live="polite"][data-' . self::CONTROLLER . '-target="status"]'));
         self::assertCount(3, $tags->filter('template[data-' . self::CONTROLLER . '-target$="Icon"]'));

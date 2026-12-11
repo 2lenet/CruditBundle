@@ -2,7 +2,8 @@ import { Controller } from '@hotwired/stimulus';
 
 /*
  * The tags of a record (TagBrick, brick/tag/index.html.twig, lot 3.3.e), on the root of the brick. Each tag is a Tag of
- * CruditUiBundle (a toggle button, aria-pressed) with its address (param url) and its label (param label).
+ * CruditUiBundle (a toggle button, aria-pressed) with its address (param url) and its label (data-label: not a param, that Stimulus would read as JSON, "1.50"
+ * becoming 1.5).
  *
  * A click (or Space, Enter: a real button) switches the tag at once, puts it in loading (aria-busy, aria-disabled: the
  * controller "button" of CruditUiBundle ignores a second click) and sends it in POST to the route of the project:
@@ -21,7 +22,8 @@ export default class extends Controller {
 
     async toggle(event) {
         const tag = event.currentTarget;
-        const {url, label} = event.params;
+        const {url} = event.params;
+        const label = tag.dataset.label ?? '';
         if (!url || tag.getAttribute('aria-busy') === 'true') {
             return;
         }
@@ -32,7 +34,7 @@ export default class extends Controller {
         tag.setAttribute('aria-pressed', wanted ? 'true' : 'false');
         tag.setAttribute('aria-busy', 'true');
         tag.setAttribute('aria-disabled', 'true');
-        this.icon(tag, this.busyIconTarget);
+        this.icon(tag, 'busy');
 
         const body = new FormData();
         body.append('_token', this.tokenValue);
@@ -61,21 +63,31 @@ export default class extends Controller {
         tag.setAttribute('aria-pressed', state ? 'true' : 'false');
         tag.removeAttribute('aria-busy');
         tag.removeAttribute('aria-disabled');
-        this.icon(tag, state ? this.pressedIconTarget : this.freeIconTarget);
+        this.icon(tag, state ? 'pressed' : 'free');
 
         if (ok) {
-            this.announce((wanted ? this.addedValue : this.removedValue).replace('%label%', label));
+            this.announce(this.format(wanted ? this.addedValue : this.removedValue, label));
 
             return;
         }
-        this.announce(this.restoredValue.replace('%label%', label));
-        const text = this.errorValue.replace('%label%', label);
+        this.announce(this.format(this.restoredValue, label));
+        const text = this.format(this.errorValue, label);
         document.dispatchEvent(new CustomEvent('crudit-ui:toast', {
             detail: {message: message ? `${text} ${message}` : text, tone: 'danger'},
         }));
     }
 
-    icon(tag, template) {
+    // A text of the brick with the label of the tag: a function, so that "$&" or "$'" in the label stay as they are
+    format(text, label) {
+        return text.replace('%label%', () => label);
+    }
+
+    // The icon pressed, free or busy, from its template; nothing when the project's template has not it
+    icon(tag, name) {
+        const template = this.targets.find(`${name}Icon`);
+        if (!template?.content.firstElementChild) {
+            return;
+        }
         const icon = template.content.firstElementChild.cloneNode(true);
         const current = tag.querySelector('.crudit-ui-tag__icon');
         if (current) {
