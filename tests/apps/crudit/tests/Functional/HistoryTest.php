@@ -54,7 +54,8 @@ class HistoryTest extends AppTestCase
     {
         $id = $this->intervention();
         // DBAL 3 wrote the data with serialize() (its type "array"): ArrayType still reads it
-        static::getContainer()->get(EntityManagerInterface::class)->getConnection()->insert('ext_log_entries', [
+        $connection = static::getContainer()->get(EntityManagerInterface::class)->getConnection();
+        $connection->insert('ext_log_entries', [
             'action' => 'update',
             'logged_at' => '2000-01-01 09:00:00',
             'object_id' => (string) $id,
@@ -63,13 +64,25 @@ class HistoryTest extends AppTestCase
             'data' => serialize(['technician' => 'Old Technician', 'plannedOn' => new \DateTime('1999-12-31')]),
             'username' => 'dbal3',
         ]);
+        // a deletion has no data: DBAL 3 wrote null as "N;"
+        $connection->insert('ext_log_entries', [
+            'action' => 'remove',
+            'logged_at' => '2000-01-02 09:00:00',
+            'object_id' => (string) $id,
+            'object_class' => Intervention::class,
+            'version' => 1,
+            'data' => 'N;',
+            'username' => 'dbal3',
+        ]);
 
         $crawler = $this->client->request('GET', '/intervention/show/' . $id . '?tab=tab.history');
 
         self::assertResponseIsSuccessful();
         $entries = $crawler->filter('.crudit-history .crudit-ui-timeline__item');
-        self::assertCount(3, $entries);
-        $rows = $this->rows($entries->eq(2));
+        self::assertCount(4, $entries);
+        // the deletion, without changes
+        self::assertStringEndsWith('Deletion', trim($entries->eq(2)->filter('.crudit-ui-timeline__meta')->text()));
+        $rows = $this->rows($entries->eq(3));
         // its \DateTime is read back, in the format of the locale
         self::assertSame([['Technician', 'Not set', 'Old Technician'], ['Planned on', 'Not set', '12/31/1999']], $rows);
     }

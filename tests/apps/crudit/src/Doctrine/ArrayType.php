@@ -17,6 +17,10 @@ class ArrayType extends JsonType
 {
     public function convertToPHPValue(mixed $value, AbstractPlatform $platform): mixed
     {
+        // null written by DBAL 3 (a deletion has no data)
+        if ('N;' === $value) {
+            return null;
+        }
         if (is_string($value) && preg_match('/^a:\d+:\{/', $value)) {
             $data = @unserialize($value, ['allowed_classes' => [\DateTime::class, \DateTimeImmutable::class]]);
             if (is_array($data)) {

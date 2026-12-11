@@ -126,6 +126,10 @@ class HistoryFactory extends AbstractBasicBrickFactory
                         // the \DateTime Gedmo puts in it are read back as arrays
                         $value = new \DateTime($value['date'] . ' ' . $value['timezone']);
                     }
+                    if ($value instanceof \UnitEnum) {
+                        // an enum of an entry written by DBAL 3 (serialize()): its value, as in JSON
+                        $value = $value instanceof \BackedEnum ? $value->value : $value->name;
+                    }
                     $type = $metadata->getTypeOfField($property);
                     $result = $value;
                     $class = false;

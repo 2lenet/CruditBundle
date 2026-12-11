@@ -142,6 +142,10 @@ class ArrayType extends JsonType
     public function convertToPHPValue(mixed $value, AbstractPlatform $platform): mixed
     {
         // an entry written by DBAL 3: serialize()
+        // null written by DBAL 3 (a deletion has no data)
+        if ('N;' === $value) {
+            return null;
+        }
         if (is_string($value) && preg_match('/^a:\d+:\{/', $value)) {
             $data = @unserialize($value, ['allowed_classes' => [\DateTime::class, \DateTimeImmutable::class]]);
             if (is_array($data)) {
@@ -161,6 +165,9 @@ doctrine:
         types:
             array: App\Doctrine\ArrayType
 ```
+
+An object of another class in the old entries is read back as an incomplete object (`__PHP_Incomplete_Class`): add
+its class to `allowed_classes` to read it. An enum is read back, and shown by its value.
 
 Or convert the old entries to JSON once, with a migration, and keep a plain `JsonType`.
 

@@ -107,6 +107,14 @@ class HistoryFactoryTest extends TestCase
         self::assertSame('crudit.boolean.no', $values['active']);
     }
 
+    public function testAnEnumOfAnEntryWrittenByDbal3IsShownByItsValue(): void
+    {
+        // read back by unserialize(): the enum itself, where JSON gives its value
+        $values = $this->values(['boundary' => ['string', \Random\IntervalBoundary::ClosedOpen]]);
+
+        self::assertSame('ClosedOpen', $values['boundary']);
+    }
+
     public function testAnEntryThatChangesTheMarkingOfAWorkflowIsATransition(): void
     {
         $registry = new Registry();
