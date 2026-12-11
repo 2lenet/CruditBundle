@@ -92,8 +92,10 @@ class HistoryFactory extends AbstractBasicBrickFactory
             }
         }
 
+        // the most recent first; at the same second (a creation and its first change, an import), the last written
         usort($logs, function ($a, $b) {
-            return $b['log']->getLoggedAt()->getTimestamp() <=> $a['log']->getLoggedAt()->getTimestamp();
+            return $b['log']->getLoggedAt()->getTimestamp() <=> $a['log']->getLoggedAt()->getTimestamp()
+                ?: $b['log']->getId() <=> $a['log']->getId();
         });
 
         return $logs;
@@ -193,7 +195,7 @@ class HistoryFactory extends AbstractBasicBrickFactory
             }
             $history[] = [
                 "log" => $log,
-                "id" => $log->getId() ?? count($history),
+                "id" => $log->getId(),
                 "action" => $log->getAction(),
                 "transition" => $log->getAction() === 'update' && [] !== array_intersect(array_keys($data), $marking),
                 "author" => $log->getUsername(),

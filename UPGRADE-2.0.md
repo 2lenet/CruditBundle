@@ -1584,6 +1584,9 @@ shows its changes in a table "Field / Before / After"; a filter by author from t
 - **Translations**: new keys `crudit.history.label`, `author`, `anonymous`, `caption` and `caption_entity`;
   `crudit.field.modification` ("3 modifications") is removed; in English, `crudit.history.action.*` say "Creation",
   "Update" and "Deletion".
+- **Gedmo and DBAL 4**: DBAL 4 removed the type `array` of the `LogEntry` of Gedmo. Declare it again with a type that
+  still reads the entries written by DBAL 3 with `serialize()`: a plain `JsonType` makes the tab fail on all the
+  history before DBAL 4. See [doc/tabs.md](doc/tabs.md#the-type-array-with-dbal-4).
 - **Not changed**: `HistoryConfig`, `otherEntities`, `setLogEntryClassName()`, the tab added to a `Loggable` entity,
   the role of the brick.
 

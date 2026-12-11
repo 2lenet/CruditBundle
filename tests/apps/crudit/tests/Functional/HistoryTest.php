@@ -50,6 +50,30 @@ class HistoryTest extends AppTestCase
         self::assertCount(0, $crawler->filter('.crudit-history select'));
     }
 
+    public function testAnEntryWrittenByDbal3IsStillRead(): void
+    {
+        $id = $this->intervention();
+        // DBAL 3 wrote the data with serialize() (its type "array"): ArrayType still reads it
+        static::getContainer()->get(EntityManagerInterface::class)->getConnection()->insert('ext_log_entries', [
+            'action' => 'update',
+            'logged_at' => '2000-01-01 09:00:00',
+            'object_id' => (string) $id,
+            'object_class' => Intervention::class,
+            'version' => 0,
+            'data' => serialize(['technician' => 'Old Technician', 'plannedOn' => new \DateTime('1999-12-31')]),
+            'username' => 'dbal3',
+        ]);
+
+        $crawler = $this->client->request('GET', '/intervention/show/' . $id . '?tab=tab.history');
+
+        self::assertResponseIsSuccessful();
+        $entries = $crawler->filter('.crudit-history .crudit-ui-timeline__item');
+        self::assertCount(3, $entries);
+        $rows = $this->rows($entries->eq(2));
+        // its \DateTime is read back, in the format of the locale
+        self::assertSame([['Technician', 'Not set', 'Old Technician'], ['Planned on', 'Not set', '12/31/1999']], $rows);
+    }
+
     public function testNoHistory(): void
     {
         $id = $this->intervention();

@@ -154,6 +154,40 @@ class HistoryFactoryTest extends TestCase
         self::assertSame(basename(str_replace('\\', '/', $report::class)), $history[0]['entity']);
     }
 
+    public function testAtTheSameSecondTheLastWrittenComesFirst(): void
+    {
+        $report = new class {
+            public function getId(): int
+            {
+                return 7;
+            }
+        };
+        $item = new class ($report) {
+            public function __construct(private object $report)
+            {
+            }
+
+            public function getReport(): object
+            {
+                return $this->report;
+            }
+        };
+        // the creation of the record, the creation of its report, then a change of the record: the same second
+        $logsByObject = [
+            spl_object_id($item) => [
+                $this->log(3, 'update', ['name' => 'Acme SA'], 'Claire', '2026-10-13 09:00'),
+                $this->log(1, 'create', ['name' => 'Acme'], 'Claire', '2026-10-13 09:00'),
+            ],
+            spl_object_id($report) => [$this->log(2, 'create', ['text' => 'Done'], 'Claire', '2026-10-13 09:00', $report::class)],
+        ];
+        $reportDatasource = $this->createMock(DatasourceInterface::class);
+        $reportDatasource->method('get')->willReturn($report);
+
+        $history = $this->history([], null, $item, ['otherEntities' => [['method' => 'getReport', 'datasource' => $reportDatasource]]], $logsByObject);
+
+        self::assertSame([3, 2, 1], array_column($history, 'id'));
+    }
+
     /**
      * @param array<string, mixed> $history
      *

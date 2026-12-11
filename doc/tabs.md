@@ -124,8 +124,45 @@ filter by author. Printed open. Enable the controller `timeline` of `@2lenet/cru
   its label (`wf.state.<place>`). The label of a field is `field.<property>` in the translation domain of the CRUD. A
   field empty before and after (without value at the creation) is left out.
 - **Gedmo and DBAL 4**: the `LogEntry` of Gedmo maps its data with the type `array`, removed by DBAL 4. Declare it
-  again in JSON (a `JsonType` named `array` in `doctrine.dbal.types`), or use your own `LogEntry` class, given to
-  `HistoryConfig::setLogEntryClassName()`.
+  again (see below), or use your own `LogEntry` class, given to `HistoryConfig::setLogEntryClassName()`.
+
+#### The type `array` with DBAL 4
+
+DBAL 3 wrote `ext_log_entries.data` with `serialize()`. A plain `JsonType` cannot read these entries: the tab History
+fails on all the history written before DBAL 4. Declare a type that writes JSON and still reads the old entries:
+
+```php
+namespace App\Doctrine;
+
+use Doctrine\DBAL\Platforms\AbstractPlatform;
+use Doctrine\DBAL\Types\JsonType;
+
+class ArrayType extends JsonType
+{
+    public function convertToPHPValue(mixed $value, AbstractPlatform $platform): mixed
+    {
+        // an entry written by DBAL 3: serialize()
+        if (is_string($value) && preg_match('/^a:\d+:\{/', $value)) {
+            $data = @unserialize($value, ['allowed_classes' => [\DateTime::class, \DateTimeImmutable::class]]);
+            if (is_array($data)) {
+                return $data;
+            }
+        }
+
+        return parent::convertToPHPValue($value, $platform);
+    }
+}
+```
+
+```yaml
+# config/packages/doctrine.yaml
+doctrine:
+    dbal:
+        types:
+            array: App\Doctrine\ArrayType
+```
+
+Or convert the old entries to JSON once, with a migration, and keep a plain `JsonType`.
 
 If you need to add custom history (such as additions/deletions in collections), you have to log it yourself by
 creating `LogEntry` entities from Gedmo, for example by implementing your own listener.
