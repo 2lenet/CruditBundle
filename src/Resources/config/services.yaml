@@ -24,6 +24,7 @@ services:
             - !tagged_iterator crudit.filterset
             - '@security.helper'
             - '@request_stack'
+            - '@?logger'
 
     Lle\CruditBundle\Resolver\FieldResolver:
         arguments: ['@Lle\CruditBundle\Registry\FieldRegistry',  '@property_accessor', '@property_info']

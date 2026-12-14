@@ -209,8 +209,8 @@ class YourCustomFilterType extends EntityFilterType
 
 - StringFilterType : simple string search
 - BooleanFilterType : true/false/both values
-- ChoiceFilterType : a select
-- EntityFilterType : autocomplete select for entities
+- ChoiceFilterType : a list with search (several choices)
+- EntityFilterType : a list with search of the entities (the first 200, searched in the page)
 - DateFilterType : simple dates
 - DateTimeFilterType : simple datetimes
 - PeriodeFilterType : date ranges

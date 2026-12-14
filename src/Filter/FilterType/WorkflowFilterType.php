@@ -87,6 +87,8 @@ class WorkflowFilterType extends AbstractFilterType
     public function setData(?array $data): static
     {
         parent::setData($data);
+        // The data kept (null for a condition the filter does not have)
+        $data = $this->data;
 
         if (!isset($data['items']) && isset($data['value']) && $data['value'] !== '') {
             $items = [];

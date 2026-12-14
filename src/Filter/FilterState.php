@@ -4,7 +4,9 @@ namespace Lle\CruditBundle\Filter;
 
 use Lle\CruditBundle\Contracts\FilterSetInterface;
 use Lle\CruditBundle\Contracts\FilterTypeInterface;
+use Lle\CruditBundle\Filter\FilterType\AbstractFilterType;
 use Lle\CruditUiBundle\Filter\PeriodPreset;
+use Psr\Log\LoggerInterface;
 use Symfony\Bundle\SecurityBundle\Security;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\RequestStack;
@@ -20,8 +22,12 @@ class FilterState
     private Security $security;
     private ?Request $request;
 
-    public function __construct(iterable $filtersets, Security $security, RequestStack $requestStack)
-    {
+    public function __construct(
+        iterable $filtersets,
+        Security $security,
+        RequestStack $requestStack,
+        private readonly ?LoggerInterface $logger = null,
+    ) {
         $this->filtersets = $filtersets;
         $this->security = $security;
         $this->filterdata = null;
@@ -236,6 +242,34 @@ class FilterState
         $this->loadData();
 
         return $this->filterdata[$filterSetId][$filterId] ?? null;
+    }
+
+    /**
+     * Gives the filter its data (the session, else its default), and says in the log when they are ignored: a condition
+     * the filter does not have (AbstractFilterType::setData()), as the session of an older version or a getDefault() of
+     * the project may give. The filter is then not applied, which the project should know.
+     */
+    public function applyData(string $filterSetId, FilterTypeInterface $filter): void
+    {
+        $data = $this->getData($filterSetId, $filter->getId());
+        if (!$filter instanceof AbstractFilterType) {
+            // A type of the project on the interface alone: its data as they are, as before
+            if (method_exists($filter, 'setData')) {
+                $filter->setData($data);
+            }
+
+            return;
+        }
+        $filter->setData($data);
+
+        if ($filter->hasUnknownOperator($data)) {
+            $this->logger?->warning('The filter "{filter}" of "{filterset}" is ignored: its condition "{op}" is not one of its operators ({operators}).', [
+                'filter' => $filter->getId(),
+                'filterset' => $filterSetId,
+                'op' => (string) ($data['op'] ?? ''),
+                'operators' => implode(', ', array_keys($filter->getOperators())),
+            ]);
+        }
     }
 
     protected function loadData(): void

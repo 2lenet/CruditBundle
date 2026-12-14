@@ -119,11 +119,30 @@ abstract class AbstractFilterType implements FilterTypeInterface
         return $this->data;
     }
 
+    /**
+     * The data of the filter: its condition (`op`) and its values. Data with a condition the filter does not have are
+     * ignored (null: the filter is not applied and has no chip), whatever they come from: the session of an older
+     * version (a boolean with `neq`), a getDefault() of the project, a saved set. A request is refused the same way
+     * (FilterState). Otherwise the query and the chip would not say the same thing.
+     */
     public function setData(?array $data): static
     {
-        $this->data = $data;
+        $this->data = $this->hasUnknownOperator($data) ? null : $data;
 
         return $this;
+    }
+
+    /**
+     * True when the data give a condition (`op`) that is not one of getOperators(). A filter without operators takes any.
+     *
+     * @param array<string, mixed>|null $data
+     */
+    public function hasUnknownOperator(?array $data): bool
+    {
+        $op = $data['op'] ?? null;
+        $operators = $this->getOperators();
+
+        return is_scalar($op) && (string) $op !== '' && $operators !== [] && !array_key_exists((string) $op, $operators);
     }
 
     /**

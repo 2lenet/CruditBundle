@@ -6,12 +6,14 @@ namespace phpunit\Unit\Filter;
 
 use Lle\CruditBundle\Datasource\AbstractFilterSet;
 use Lle\CruditBundle\Filter\FilterState;
+use Lle\CruditBundle\Filter\FilterType\BooleanFilterType;
 use Lle\CruditBundle\Filter\FilterType\ChoiceFilterType;
 use Lle\CruditBundle\Filter\FilterType\DateTimeFilterType;
 use Lle\CruditBundle\Filter\FilterType\NumberFilterType;
 use Lle\CruditBundle\Filter\FilterType\PeriodeFilterType;
 use Lle\CruditBundle\Filter\FilterType\StringFilterType;
 use PHPUnit\Framework\TestCase;
+use Psr\Log\LoggerInterface;
 use Symfony\Bundle\SecurityBundle\Security;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\RequestStack;
@@ -210,5 +212,33 @@ class FilterStateTest extends TestCase
         $this->send(['filter_client_planned_value' => '2026-10-01', 'filter_client_planned_to' => '2026-10-31']);
 
         self::assertSame(['op' => 'interval', 'value' => '2026-10-01', 'to' => '2026-10-31'], $this->data('planned'));
+    }
+
+    public function testDataWithAConditionTheFilterDoesNotHaveAreIgnoredAndLogged(): void
+    {
+        $set = new class () extends AbstractFilterSet {
+            public function getId(): string
+            {
+                return 'visit';
+            }
+
+            public function getFilters(): array
+            {
+                return [BooleanFilterType::new('urgent')];
+            }
+        };
+        $logger = $this->createMock(LoggerInterface::class);
+        $logger->expects(self::once())->method('warning')->with(
+            self::stringContains('is ignored'),
+            self::callback(static fn (array $context): bool => $context['filter'] === 'urgent' && $context['op'] === 'neq'),
+        );
+        $state = new FilterState([$set], $this->createMock(Security::class), new RequestStack(), $logger);
+        // The session of an older version: "Urgent ≠ Yes"
+        $state->setFilterdata(['visit' => ['urgent' => ['op' => 'neq', 'value' => 'true']]]);
+        $filter = $set->getFilters()[0];
+
+        $state->applyData('visit', $filter);
+
+        self::assertNull($filter->getData());
     }
 }
