@@ -216,6 +216,7 @@ class FilterViewBuilderTest extends TestCase
         $item = $this->item(BooleanFilterType::new('active'), ['op' => 'eq', 'value' => 'true']);
         self::assertTrue($item['active']);
         self::assertSame('crudit.boolean.yes', $item['summary']);
+        self::assertSame(['eq'], array_column($item['operators'], 'value'), 'one condition: All / Yes / No say it all, no button');
     }
 
     public function testARangeAndAPeriod(): void

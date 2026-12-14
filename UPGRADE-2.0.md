@@ -1212,12 +1212,18 @@ panel (in the page from 768 px, a side panel on a phone), the active ones as chi
   refused with its value; a value that is not a string or a list of strings is ignored; a value is cut to 1000 characters; **a list of
   more than 500 values is ignored altogether** (the filter keeps its previous value). A list of values (`<name>_value[]`) is stored joined with commas, as before.
 - **Hidden filters** (`setHidden(true)`) show nowhere (neither in the bar, the panel nor as a chip) and keep filtering.
-- **Choice, workflow and entity filters are lists of boxes.** A `ChoiceFilterType` is always boxes, `multiple` or not (the
-  condition "is one of" takes one value or several; `setMultiple()` is kept and changes nothing). The labels of a workflow's
-  states are translated in the translation domain of the list, else in the default one.
+- **Choice, workflow and entity filters are lists with search** (the list of the forms, lot 3.2.c: the choices made as
+  tokens, the others filtered in the page as the user types; the controller `combobox` must be enabled, see "Lists with
+  search"). Its hidden `<select multiple>` sends `<name>_value[]`, as before. A `ChoiceFilterType` always takes several
+  values, `multiple` or not (the condition "is one of" takes one value or several; `setMultiple()` is kept and changes
+  nothing). The labels of a workflow's states are translated in the translation domain of the list, else in the default one.
+- **Boolean filter: no condition** (All / Yes / No say it all; the bar shows no condition button). **"Not equal" is
+  removed** from `BooleanFilterType::getOperators()`: a link or a session that sends `_op=neq` is refused, as any unknown
+  condition. "Not equal to All", which the 1.x used to find an empty value (`IS NULL`), is gone with it: for a nullable
+  boolean, give the list a filter type of your own (or a `ChoiceFilterType` on a value of your own).
 - **Entity filter**: the list holds the first **200** entities **by identifier**, sorted by label in PHP (`__toString()`, else
-  `#id`), plus the ones already chosen (loaded in one query); the autocomplete comes back with the form types (lot 3.2.c).
-  If your entity has more, give the filter a `ChoiceFilterType` with your own choices until then. **It no longer goes through
+  `#id`), plus the ones already chosen (loaded in one query); its list with search looks among them, in the page, with no
+  request. If your entity has more, give the filter a `ChoiceFilterType` with your own choices. **It no longer goes through
   `dataRoute`** (the autocomplete route): a restriction made in the controller of that route (rights, tenant, archived
   entities) no longer applies to the filter. Give it to the type instead with
   `->setChoicesQuery(fn (QueryBuilder $qb, string $alias) => $qb->andWhere($alias . '.archived = false'))`, which restricts
@@ -1234,8 +1240,9 @@ panel (in the page from 768 px, a side panel on a phone), the active ones as chi
   (`id`, `data`, `filter`, `filtertype`, `view`) and `operators`, `operator`, `value`, `to`, `choices`. **Extend
   `@LleCrudit/filter/type/_base_filter.html.twig` and override its blocks `operator` and `input`**, as before; the markup of the
   block `input` is yours, with no Bootstrap (`form-floating`, `input-group` are no longer styled: use the classes
-  `crudit-ui-filter-field__text`, `__segmented`, `__choices`). Keep the names of the inputs (`<id>_value`, `<id>_op`, `<id>_to`):
-  the form of the bar sends them.
+  `crudit-ui-filter-field__text`, `__segmented`; `__choices` is removed). For a list of choices, include
+  `@LleCrudit/filter/type/_choices.html.twig` in your block `input`: the list with search, as the bundle draws it. Keep the
+  names of the inputs (`<id>_value`, `<id>_op`, `<id>_to`): the form of the bar sends them.
 - **The templates `filter/state/*` are removed** and `getStateTemplate()` is deprecated: the chips are drawn by the bar. A
   file of yours that extends one of them is never rendered.
 - `filters.js` is removed *(lot 3.2.c: its Tom Select of the forms is the list with search)*; its filter code (the menu

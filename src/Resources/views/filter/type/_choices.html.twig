@@ -1,0 +1,21 @@
+{#
+ # The input of a choice, workflow or entity filter drawn by a template (block `input` of choice_filter, workflow_filter,
+ # entity_filter): the list with search of CruditUiBundle, as the Filter:Field of the bar draws it. Its hidden
+ # <select multiple> sends `<id>_value[]`. Variables: those of _base_filter.html.twig (`id`, `value`, `choices`,
+ # `operators`, `operator`, `filter`, `view`).
+ #}
+{%- set chosen = value ? value|split(',') : [] -%}
+{%- set current = operators|filter(candidate => candidate.value == operator)|first ?: null -%}
+{%- set noValue = current and current.noValue|default(false) -%}
+{%- set label = filter.label|trans(domain=view.config.translation_domain) -%}
+{{- include('@LleCruditUi/form/_combobox.html.twig', {
+    id: id ~ '_value',
+    name: id ~ '_value[]',
+    label: label,
+    multiple: true,
+    disabled: noValue,
+    class: 'crudit-ui-filter-field__combobox',
+    attr: {'aria-label': label},
+    options: choices,
+    selected: noValue ? [] : choices|filter(choice => (choice.value ~ '') in chosen)|reduce((list, choice) => list|merge([choice]), []),
+}, with_context: false) -}}

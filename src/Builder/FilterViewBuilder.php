@@ -47,7 +47,7 @@ use Twig\Error\LoaderError;
  */
 class FilterViewBuilder
 {
-    /** The most choices of an entity filter: the list is native until the autocomplete of the form (lot 3.2.c). */
+    /** The most choices of an entity filter: its list with search looks for the text among them, in the page. */
     public const MAX_CHOICES = 200;
 
     /** @var array<string, bool> whether the project replaces the default template, by template */

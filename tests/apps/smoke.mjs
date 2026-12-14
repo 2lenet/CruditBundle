@@ -1802,7 +1802,24 @@ assert.equal(await page.$eval('[name="filter_client_name_value"]', (input) => in
 // Reset: the link of the panel.
 await filterNav(page, () => page.click('dialog.crudit-ui-filter-panel a[href*="client_reset=1"]'));
 assert.equal(await rowsOf(page), allRows, 'filters: reset brings all the rows back');
-ok('filters: the panel, a chip, reset');
+// An entity filter is a list with search: typed, chosen with Enter (the panel is not sent), applied with "Apply".
+if (!(await page.$eval('dialog.crudit-ui-filter-panel', (panel) => panel.open))) {
+    await page.click('[data-2lenet--crudit-ui-bundle--filters-target="toggle"]');
+}
+const referrer = 'dialog.crudit-ui-filter-panel [data-filter-id="referrer"]';
+assert.equal(await page.$$eval(`${referrer} input[type="checkbox"]`, (boxes) => boxes.length), 0, 'filters: an entity filter has no boxes');
+await page.click(`${referrer} .crudit-ui-combobox__input`);
+await page.keyboard.type('Client 07');
+await page.waitForFunction((selector) => document.querySelectorAll(`${selector} [role="option"]`).length === 1, {timeout: 3000}, referrer);
+await page.keyboard.press('ArrowDown');
+await page.keyboard.press('Enter');
+assert.deepEqual(await page.$$eval(`${referrer} .crudit-ui-combobox__token-label`, (labels) => labels.map((label) => label.textContent)), ['Client 07'], 'filters: the entity chosen is a token');
+assert.equal(await page.$$eval('main ul.crudit-ui-chips > li', (chips) => chips.length), 0, 'filters: Enter in the list with search does not send the panel');
+await filterNav(page, () => page.click('dialog.crudit-ui-filter-panel [data-2lenet--crudit-ui-bundle--filters-target="apply"]'));
+assert.ok(page.url().includes('filter_client_referrer_value'), 'filters: the entity is sent');
+assert.ok((await page.$eval('main ul.crudit-ui-chips > li', (chip) => chip.textContent)).includes('Client 07'), 'filters: the chip names the entity');
+await filterNav(page, () => page.click('dialog.crudit-ui-filter-panel a[href*="client_reset=1"]'));
+ok('filters: the panel, a chip, reset, an entity in a list with search');
 await page.close();
 // ---------- Saved filters (lot 3.1.f): "My filters" and "Save these filters", per user (alice), POST with a CSRF token
 const FT = '[data-2lenet--crudit-ui-bundle--filters-target="toggle"]';
