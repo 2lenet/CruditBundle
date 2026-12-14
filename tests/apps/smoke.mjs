@@ -1325,7 +1325,7 @@ const tabState = () => page.evaluate(() => ({
     focus: document.activeElement?.getAttribute('role'),
 }));
 let tabsNow = await tabState();
-assert.deepEqual(tabsNow.tabs, [['Tags', 'true'], ['Notes', 'false'], ['Referred', 'false'], ['Interventions', 'false'], ['Planning', 'false']], `tabs: the tabs granted, the first selected (${JSON.stringify(tabsNow)})`);
+assert.deepEqual(tabsNow.tabs, [['Tags', 'true'], ['Notes', 'false'], ['Referred', 'false'], ['Interventions', 'false'], ['Planning', 'false'], ['Labels', 'false']], `tabs: the tabs granted, the first selected (${JSON.stringify(tabsNow)})`);
 // Not a named region (read a third time after the heading and the tablist)
 assert.equal(await page.$eval('.crudit-show-tabs', (s) => s.hasAttribute('aria-labelledby') || s.hasAttribute('aria-label')), false, 'tabs: the section is not a named region');
 assert.equal(await page.$eval('.crudit-show-tabs [role="tablist"]', (l) => l.getAttribute('aria-label')), 'Related information');
@@ -1339,7 +1339,7 @@ assert.deepEqual([tabsNow.shown, tabsNow.tab, tabsNow.focus], [['tags'], 'tags',
 await page.keyboard.press('End');
 await page.reload({waitUntil: 'networkidle0'});
 tabsNow = await tabState();
-assert.deepEqual([tabsNow.shown, tabsNow.tabs[4][1]], [['planning'], 'true'], `tabs: a reload does not keep the tab (${JSON.stringify(tabsNow)})`);
+assert.deepEqual([tabsNow.shown, tabsNow.tabs[5][1]], [['labels'], 'true'], `tabs: a reload does not keep the tab (${JSON.stringify(tabsNow)})`);
 await page.click('.crudit-show-tabs [role="tab"]:nth-child(2)');
 await shot(page, 'record-tabs');
 await axe(page, 'record with tabs');
@@ -2347,6 +2347,83 @@ for (const [width, options] of [[1440, {}], [1440, {dark: true}], [360, {rtl: tr
     await axeOn(page, 'main', `history at ${width}${options.dark ? ', dark' : ''}${options.rtl ? ', RTL' : ''}`);
 }
 ok('history: entries, before and after, filter by author, keyboard, axe light, dark and RTL, phone');
+
+// ---------- Tags of a record (lot 3.3.e): toggle buttons (aria-pressed) grouped and named, a click switches the tag at
+// once and saves it (POST with the token and the state wanted), Space from the keyboard, the change announced, kept by
+// a reload; the tag that the server refuses is put back with a toast that stays; the tags without the role are badges.
+// Axe in light, dark, right to left, at 360.
+page = await open(1440, clientPath + '?tab=labels');
+const tagsPanel = '.crudit-show-tabs [role="tabpanel"]:not([hidden])';
+const tagButton = (label) => `${tagsPanel} .crudit-tags[data-controller] button[data-label="${label}"]`;
+const pressed = (label) => attr(page, tagButton(label), 'aria-pressed');
+const tagsStatus = () => page.$eval(`${tagsPanel} .crudit-tags [aria-live]`, (e) => e.textContent);
+assert.deepEqual(
+    await page.$$eval(`${tagsPanel} .crudit-tags[data-controller] [role="group"]`, (groups) => groups.map((g) => document.getElementById(g.getAttribute('aria-labelledby'))?.textContent.trim())),
+    ['Equipment', 'Site'],
+    'tags: the groups named by their label',
+);
+const scaffoldBefore = await pressed('Scaffold');
+const posts = [];
+const onPost = (request) => request.method() === 'POST' && request.url().includes('/label/') && posts.push(request.postData() ?? '');
+page.on('request', onPost);
+await page.click(tagButton('Scaffold'));
+// At once, before the answer
+assert.equal(await pressed('Scaffold'), scaffoldBefore === 'true' ? 'false' : 'true', 'tags: the state changes at once');
+await page.waitForFunction((panel) => !document.querySelector(`${panel} .crudit-tags [aria-busy="true"]`), {timeout: 3000}, tagsPanel);
+await page.waitForFunction((panel) => document.querySelector(`${panel} .crudit-tags [aria-live]`).textContent !== '', {timeout: 3000}, tagsPanel);
+assert.match(await tagsStatus(), /^Tag "Scaffold" (added|removed)\.$/, 'tags: the change announced');
+assert.equal(posts.length, 1, 'tags: one POST');
+assert.match(posts[0], /name="_token"[\s\S]+name="active"\r\n\r\n[01]\r\n/, `tags: the token and the state sent (${posts[0]})`);
+// Space from the keyboard: back to the state of the start
+await page.$eval(tagButton('Scaffold'), (b) => b.focus());
+await page.keyboard.press('Space');
+await page.waitForFunction((panel) => !document.querySelector(`${panel} .crudit-tags [aria-busy="true"]`), {timeout: 3000}, tagsPanel);
+assert.equal(await pressed('Scaffold'), scaffoldBefore, 'tags: Space switches it back');
+assert.ok(await page.evaluate(() => document.activeElement?.textContent.trim() === 'Scaffold'), 'tags: the focus stays on the tag');
+// Kept by a reload
+await page.click(tagButton('Night work'));
+await page.waitForFunction((panel) => !document.querySelector(`${panel} .crudit-tags [aria-busy="true"]`), {timeout: 3000}, tagsPanel);
+const nightNow = await pressed('Night work');
+await page.reload({waitUntil: 'networkidle0'});
+assert.equal(await pressed('Night work'), nightNow, 'tags: the state saved');
+await page.click(tagButton('Night work'));
+await page.waitForFunction((panel) => !document.querySelector(`${panel} .crudit-tags [aria-busy="true"]`), {timeout: 3000}, tagsPanel);
+// An expired session: the firewall sends the POST to the login page, a redirect to a page that answers 200 (the route
+// of the test application redirects "Expired session" to the home page). Not a save: the tag is put back, with the
+// toast of error
+const expiredBefore = await pressed('Expired session');
+await page.click(tagButton('Expired session'));
+await page.waitForFunction((panel) => !document.querySelector(`${panel} .crudit-tags [aria-busy="true"]`), {timeout: 3000}, tagsPanel);
+assert.equal(await pressed('Expired session'), expiredBefore, 'tags: a redirect (expired session) is not a save, the tag is put back');
+await page.waitForFunction(() => document.querySelector('#crudit-ui-toasts')?.textContent.includes('The tag "Expired session" could not be saved.'), {timeout: 3000});
+// Refused by the server (the route of the test application always refuses "Asbestos area", 500 and a message): put back,
+// a toast that stays, the failure announced
+const failingBefore = await pressed('Asbestos area');
+await page.click(tagButton('Asbestos area'));
+await page.waitForFunction(() => document.querySelector('#crudit-ui-toasts')?.textContent.includes('The server refused it.'), {timeout: 3000});
+assert.equal(await pressed('Asbestos area'), failingBefore, 'tags: a refused tag is put back');
+assert.ok(await page.$('#crudit-ui-toasts .crudit-ui-toast--danger'), 'tags: a toast of error');
+assert.match(await page.$eval('#crudit-ui-toasts', (e) => e.textContent), /The tag "Asbestos area" could not be saved\./, 'tags: the toast names the tag');
+await page.waitForFunction((panel) => /put back/.test(document.querySelector(`${panel} .crudit-tags [aria-live]`).textContent), {timeout: 3000}, tagsPanel);
+assert.equal(await page.$eval(`${tagsPanel} .crudit-tags[data-controller] button[aria-busy]`, () => true).catch(() => false), false, 'tags: no longer busy');
+// The 500 of the refused tag, wanted
+errors.splice(0, errors.length, ...errors.filter((error) => !error.includes('status of 500')));
+page.off('request', onPost);
+// Without the role: badges, nothing to click
+assert.equal(await page.$$eval(`${tagsPanel} .crudit-tags:not([data-controller]) button`, (b) => b.length), 0, 'tags: no button without the role');
+await shot(page, 'record-tags');
+await axe(page, 'tags');
+await page.setViewport({width: 360, height: 800});
+await settle(page);
+assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), 'tags: no horizontal scroll on a phone');
+await axe(page, 'tags at 360');
+await page.close();
+for (const [dark, rtl] of [[true, false], [false, true]]) {
+    page = await open(1440, clientPath + '?tab=labels', {dark, rtl});
+    await axe(page, `tags${dark ? ', dark' : ''}${rtl ? ', right to left' : ''}`);
+    await page.close();
+}
+ok('tags: toggle buttons grouped, saved at once, keyboard, announced, put back when refused, read only, phone');
 
 // ---------- Turbo cache hook / reduced motion: no errors
 console.log(errors.length ? 'ERRORS:\n' + errors.join('\n') : 'no console errors');

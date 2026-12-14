@@ -6,6 +6,7 @@ namespace App\Command;
 
 use App\Entity\Client;
 use App\Entity\Intervention;
+use App\Entity\Label;
 use Doctrine\ORM\EntityManagerInterface;
 use Doctrine\ORM\Tools\SchemaTool;
 use Symfony\Component\Console\Attribute\AsCommand;
@@ -34,6 +35,12 @@ class SeedCommand extends Command
         $metadata = $this->em->getMetadataFactory()->getAllMetadata();
         $tool->dropSchema($metadata);
         $tool->createSchema($metadata);
+
+        // The tags of the clients (lot 3.3.e)
+        $labels = Label::samples();
+        foreach ($labels as $label) {
+            $this->em->persist($label);
+        }
 
         $statuses = ['prospect', 'customer', 'lost'];
         foreach (range(1, 25) as $i) {
@@ -69,6 +76,10 @@ class SeedCommand extends Command
                     ->setAttachmentOriginalName('front of the shop.svg')
                     ->setAttachmentMimeType('image/svg+xml')
                     ->setAttachmentSize(\strlen(self::FRONT));
+            }
+            // Lot 3.3.e: the client 1 has a tag of a group and the one without a group
+            if (1 === $i) {
+                $client->addLabel($labels['Lift'])->addLabel($labels['Key holder']);
             }
             $this->em->persist($client);
         }

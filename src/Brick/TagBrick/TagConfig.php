@@ -7,8 +7,16 @@ namespace Lle\CruditBundle\Brick\TagBrick;
 use Lle\CruditBundle\Brick\AbstractBrickConfig;
 use Lle\CruditBundle\Contracts\DatasourceInterface;
 
+/**
+ * The tags of a record (TagBrick, lot 3.3.e): toggle buttons saved at once by the route of the project (editRoute, in
+ * POST with the token TOKEN_ID in `_token` and the state wanted in `active`), grouped when the datasource gives groups.
+ * Without the role editRole, only the tags of the record are shown, not clickable.
+ */
 class TagConfig extends AbstractBrickConfig
 {
+    /** The id of the CSRF token sent to the route of the tags (field `_token`), to check there */
+    public const string TOKEN_ID = 'crudit_tag';
+
     public function __construct(
         protected DatasourceInterface $datasource,
         protected string $editRoute,

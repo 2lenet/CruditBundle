@@ -1,15 +1,21 @@
+{#
+ # A tag of the TagBrick (lot 3.3.e): tag = {id, label, active, url}. Editable: a Tag of CruditUiBundle (toggle button,
+ # aria-pressed) that the controller `tags` sends to tag.url (data-label: its label for the messages); else a badge
+ # (only the tags of the record are given).
+ #}
 {% block tag %}
-    {% set disabled = editRole and not is_granted(editRole) %}
-
-    <label class="crudit-tag d-inline-block me-1 mb-1">
-        <span class="badge bg-{% if tag in currentTags %}primary {% else %}secondary {% endif %}">
-            <input
-                type="checkbox"
-                class="crudit-tag-input"
-                {% if tag in currentTags %}checked{% endif %}
-                {% if disabled %}disabled{% endif %}
-                data-edit-route="{{ path(editRoute, {id: app.request.get('id'), tag: tag.id}) }}"
-            ></input> {{ tag }}
-        </span>
-    </label>
+    {% if editable %}
+        {#- The label in data-label, not in a param: Stimulus reads a param as JSON ("1.50" would be 1.5) -#}
+        {% component 'LleCruditUi:Tag' with {
+            pressed: tag.active,
+            ('data-' ~ controller ~ '-target'): 'tag',
+            ('data-' ~ controller ~ '-url-param'): tag.url,
+            'data-label': tag.label,
+            'data-action': controller ~ '#toggle',
+        } %}
+            {% block content %}{{ tag.label }}{% endblock %}
+        {% endcomponent %}
+    {% else %}
+        <twig:LleCruditUi:Badge>{{ tag.label }}</twig:LleCruditUi:Badge>
+    {% endif %}
 {% endblock %}

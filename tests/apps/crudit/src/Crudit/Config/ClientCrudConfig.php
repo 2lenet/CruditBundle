@@ -17,6 +17,7 @@ use App\Security\AllowAllVoter;
 use Lle\CruditBundle\Brick\FormBrick\FormConfig;
 use Lle\CruditBundle\Brick\SublistBrick\SublistConfig;
 use Lle\CruditBundle\Brick\TabBrick\Tab;
+use Lle\CruditBundle\Brick\TagBrick\TagConfig;
 use Lle\CruditBundle\Brick\TemplateBrick\TemplateConfig;
 use Lle\CruditBundle\Contracts\CrudConfigInterface;
 use Lle\CruditBundle\Crud\AbstractCrudConfig;
@@ -193,6 +194,7 @@ class ClientCrudConfig extends AbstractCrudConfig
      * on the client and the form to add one under it (the counter of the tab is its number of clients); the
      * interventions of the client, with a link to the page that creates one; the planning, a form under the sublist of
      * the interventions (another CRUD than the record: back to the client once added, not to the intervention).
+     * Lot 3.3.e: the tags of the client (TagBrick), grouped, and the same without the role to change them.
      */
     public function getTabs(): array
     {
@@ -234,6 +236,13 @@ class ClientCrudConfig extends AbstractCrudConfig
                     ->setSublist('client')
                     ->setTitle('client.form.plan_intervention'),
             ]),
+            // Lot 3.3.e: the tags (grouped, one always refused), and the same without the role to change them (only the tags
+            // of the client, as badges)
+            'tab.labels' => Tab::new('tab.labels', [
+                TagConfig::new($this->getDatasource(), 'app_client_label'),
+                TagConfig::new($this->getDatasource(), 'app_client_label', AllowAllVoter::NOBODY)
+                    ->setTitle('client.labels.read_only'),
+            ])->setCount(fn (Client $client): int => $client->getLabels()->count()),
             'tab.accounting' => Tab::new('tab.accounting', [TemplateConfig::new(['template' => 'client/_tab_accounting.html.twig'])])
                 ->setRole(AllowAllVoter::NOBODY),
         ];

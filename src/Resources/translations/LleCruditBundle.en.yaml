@@ -1,4 +1,11 @@
 crudit:
+    tags:
+        none: "No tag."
+        added: "Tag \"%label%\" added."
+        removed: "Tag \"%label%\" removed."
+        restored: "Saving failed: the tag \"%label%\" was put back."
+        error: "The tag \"%label%\" could not be saved. It was put back as it was."
+
     sublist:
         add: "Add"
         list_link: "Open in the list"
