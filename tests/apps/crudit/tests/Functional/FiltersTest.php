@@ -90,7 +90,16 @@ class FiltersTest extends AppTestCase
 
         $empty = new Crawler($twig->render('@LleCrudit/filter/type/entity_filter.html.twig', ['operator' => 'isnull'] + $context));
         self::assertNotNull($empty->filter('select[name="filter_client_referrer_value[]"]')->attr('disabled'), '"is empty" sends no value');
-        self::assertCount(0, $empty->filter('option[selected]'));
+        // Kept, given back with "is one of" (as a Filter:Field of the bar): tokens without their button
+        self::assertSame(['2', '3'], $empty->filter('option[selected]')->each(static fn (Crawler $option): string => (string) $option->attr('value')));
+        self::assertCount(2, $empty->filter('.crudit-ui-combobox__token'));
+        self::assertCount(0, $empty->filter('.crudit-ui-combobox__remove'));
+        // The controller filter-field follows the condition (an input hidden behind the label of the condition)
+        $root = $empty->filter('[data-controller="2lenet--crudit-ui-bundle--filter-field"]');
+        self::assertSame('true', $root->attr('data-no-value'));
+        self::assertNotNull($root->filter('[data-2lenet--crudit-ui-bundle--filter-field-target="input"]')->attr('hidden'));
+        self::assertSame('Is empty', trim($root->filter('[data-2lenet--crudit-ui-bundle--filter-field-target="noValue"]')->text()));
+        self::assertSame('false', $field->filter('[data-controller="2lenet--crudit-ui-bundle--filter-field"]')->attr('data-no-value'));
     }
 
     public function testAFilterWithATemplateOfTheProjectKeepsIt(): void

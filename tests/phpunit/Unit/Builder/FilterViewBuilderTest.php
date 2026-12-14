@@ -219,6 +219,15 @@ class FilterViewBuilderTest extends TestCase
         self::assertSame(['eq'], array_column($item['operators'], 'value'), 'one condition: All / Yes / No say it all, no button');
     }
 
+    public function testABooleanWithAConditionItDoesNotHaveHasNoChip(): void
+    {
+        // The session of an older version ("Urgent ≠ Yes"): not applied, so not shown as "Yes" either
+        $item = $this->item(BooleanFilterType::new('active'), ['op' => 'neq', 'value' => 'true']);
+
+        self::assertFalse($item['active']);
+        self::assertSame('', $item['summary']);
+    }
+
     public function testARangeAndAPeriod(): void
     {
         $range = $this->item(NumberRangeFilterType::new('progress'), ['op' => 'interval', 'value' => '10', 'to' => '50']);

@@ -140,7 +140,7 @@ abstract class AbstractDoctrineDatasource implements DatasourceInterface, Groupe
     {
         if ($this->filterset && $requestParams?->isEnableFilters()) {
             foreach ($this->filterset->getFilters() as $filter) {
-                $filter->setData($this->filterState->getData($this->filterset->getId(), $filter->getId()));
+                $this->filterState->applyData($this->filterset->getId(), $filter);
                 $filter->apply($qb);
             }
         }

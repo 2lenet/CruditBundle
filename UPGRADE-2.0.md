@@ -1218,9 +1218,15 @@ panel (in the page from 768 px, a side panel on a phone), the active ones as chi
   values, `multiple` or not (the condition "is one of" takes one value or several; `setMultiple()` is kept and changes
   nothing). The labels of a workflow's states are translated in the translation domain of the list, else in the default one.
 - **Boolean filter: no condition** (All / Yes / No say it all; the bar shows no condition button). **"Not equal" is
-  removed** from `BooleanFilterType::getOperators()`: a link or a session that sends `_op=neq` is refused, as any unknown
-  condition. "Not equal to All", which the 1.x used to find an empty value (`IS NULL`), is gone with it: for a nullable
-  boolean, give the list a filter type of your own (or a `ChoiceFilterType` on a value of your own).
+  removed** from `BooleanFilterType::getOperators()`: a link that sends `_op=neq` is refused, as any unknown condition.
+  "Not equal to All", which the 1.x used to find an empty value (`IS NULL`), is gone with it: for a nullable
+  boolean, give the list a filter type of your own (or a `ChoiceFilterType` on a value of your own). A saved filter
+  ("My filters", lot 3.1.f) made with `neq` on a boolean loses that criterion when it is applied: save it again.
+- **A condition a filter does not have is ignored, wherever it comes from**: a session of the 1.x still open after the
+  deployment (a boolean with `neq`), a `getDefault()` of the project, a saved set. The filter is then not applied and has no
+  chip (`AbstractFilterType::setData()` keeps no data; `hasUnknownOperator()` says it), and a warning names the filter and
+  the condition in the log (`The filter "…" of "…" is ignored`). A `getDefault()` with a condition missing from
+  `getOperators()` must be corrected. A filter type without operators (`getOperators()` empty) takes any.
 - **Entity filter**: the list holds the first **200** entities **by identifier**, sorted by label in PHP (`__toString()`, else
   `#id`), plus the ones already chosen (loaded in one query); its list with search looks among them, in the page, with no
   request. If your entity has more, give the filter a `ChoiceFilterType` with your own choices. **It no longer goes through
@@ -1242,7 +1248,11 @@ panel (in the page from 768 px, a side panel on a phone), the active ones as chi
   block `input` is yours, with no Bootstrap (`form-floating`, `input-group` are no longer styled: use the classes
   `crudit-ui-filter-field__text`, `__segmented`; `__choices` is removed). For a list of choices, include
   `@LleCrudit/filter/type/_choices.html.twig` in your block `input`: the list with search, as the bundle draws it. Keep the
-  names of the inputs (`<id>_value`, `<id>_op`, `<id>_to`): the form of the bar sends them.
+  names of the inputs (`<id>_value`, `<id>_op`, `<id>_to`): the form of the bar sends them. The base template follows the
+  condition as a filter of the bundle does (controller `filter-field`): an "is empty" kind of condition hides the block
+  `input` behind the label of the condition and **disables its fields**, so that no value is sent with it, and gives them
+  back with another condition. Write `disabled` on your own inputs under such a condition (`noValue`) if the page is shown
+  with it: the controller changes them only when the user changes the condition.
 - **The templates `filter/state/*` are removed** and `getStateTemplate()` is deprecated: the chips are drawn by the bar. A
   file of yours that extends one of them is never rendered.
 - `filters.js` is removed *(lot 3.2.c: its Tom Select of the forms is the list with search)*; its filter code (the menu

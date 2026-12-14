@@ -6,19 +6,30 @@
  # The variables are those of the 1.x (`id`: the name of the filter, `data`, `filter`, `filtertype`, `view`) and `operators`,
  # `operator`, `value`, `to`, `choices` (ready to use). Blocks: `operator` (the condition), `input` (the input, which a type
  # replaces). The inputs are sent by the form of the bar under `<id>_value`, `<id>_op` and `<id>_to`: keep these names.
+ # As in a Filter:Field, the controller filter-field of CruditUiBundle follows the condition: an "is empty" kind of condition
+ # (noValue) hides the input behind the label of the condition and disables its fields, so that no value is sent, and
+ # gives them back with another condition. The fields of the block `input` are in its target `input`.
  #}
-<div class="crudit-ui-filter-field__label">{{ filter.label|trans(domain=view.config.translation_domain) }}</div>
-<div class="crudit-ui-filter-field__control">
-    {% block operator %}
-        {%- if operators|length > 1 -%}
-            <twig:LleCruditUi:Filter:Operator :name="id" :label="filter.label|trans(domain=view.config.translation_domain)" :operators="operators" :current="operator" />
-        {%- elseif operators|length == 1 -%}
-            <input type="hidden" name="{{ id }}_op" value="{{ (operators|first).value }}">
-        {%- endif -%}
-    {% endblock %}
-    <div class="crudit-ui-filter-field__input">
-        {% block input %}
-            <input type="text" class="crudit-ui-filter-field__text" name="{{ id }}_value" value="{{ value }}" autocomplete="off" aria-label="{{ filter.label|trans(domain=view.config.translation_domain) }}">
+{%- set current = operators|filter(candidate => candidate.value == operator)|first ?: null -%}
+{%- set noValue = current and current.noValue|default(false) -%}
+{%- set controller = '2lenet--crudit-ui-bundle--filter-field' -%}
+<div class="crudit-ui-filter-field__custom" data-controller="{{ controller }}" data-no-value="{{ noValue ? 'true' : 'false' }}">
+    <div class="crudit-ui-filter-field__label">{{ filter.label|trans(domain=view.config.translation_domain) }}</div>
+    <div class="crudit-ui-filter-field__control">
+        {% block operator %}
+            {%- if operators|length > 1 -%}
+                <twig:LleCruditUi:Filter:Operator :name="id" :label="filter.label|trans(domain=view.config.translation_domain)" :operators="operators" :current="operator" />
+            {%- elseif operators|length == 1 -%}
+                <input type="hidden" name="{{ id }}_op" value="{{ (operators|first).value }}">
+            {%- endif -%}
         {% endblock %}
+        <p class="crudit-ui-filter-field__no-value" data-{{ controller }}-target="noValue"{{ noValue ? '' : ' hidden' }}>
+            {{- current ? current.label : '' -}}
+        </p>
+        <div class="crudit-ui-filter-field__input" data-{{ controller }}-target="input"{{ noValue ? ' hidden' : '' }}>
+            {% block input %}
+                <input type="text" class="crudit-ui-filter-field__text" name="{{ id }}_value" value="{{ value }}" autocomplete="off" aria-label="{{ filter.label|trans(domain=view.config.translation_domain) }}"{{ noValue ? ' disabled' : '' }}>
+            {% endblock %}
+        </div>
     </div>
 </div>

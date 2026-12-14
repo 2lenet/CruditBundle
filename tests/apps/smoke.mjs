@@ -1821,6 +1821,37 @@ assert.ok((await page.$eval('main ul.crudit-ui-chips > li', (chip) => chip.textC
 await filterNav(page, () => page.click('dialog.crudit-ui-filter-panel a[href*="client_reset=1"]'));
 ok('filters: the panel, a chip, reset, an entity in a list with search');
 await page.close();
+// A choice filter with a template of the project (_base_filter.html.twig, not the Filter:Field of the bar): shown with
+// "is empty", its list with search comes back with "is one of" and sends its choice; "is empty" again sends none.
+page = await open(1440, '/client/?filter_client_priority_op=isnull&client_filter=filter');
+if (!(await page.$eval('dialog.crudit-ui-filter-panel', (panel) => panel.open))) {
+    await page.click('[data-2lenet--crudit-ui-bundle--filters-target="toggle"]');
+}
+const priority = 'dialog.crudit-ui-filter-panel [data-filter-id="priority"]';
+const priorityState = () => page.$eval(priority, (field) => [
+    field.querySelector('.crudit-ui-combobox__input').disabled,
+    field.querySelector('.crudit-ui-combobox').classList.contains('crudit-ui-combobox--disabled'),
+    [...new FormData(field.closest('form')).getAll('filter_client_priority_value[]')],
+]);
+assert.deepEqual(await priorityState(), [true, true, []], 'filters: a template of the project shown with "is empty" disables its list');
+const choosePriorityOperator = async (value) => {
+    await page.$eval(`${priority} button[aria-expanded]`, (button) => button.scrollIntoView({block: 'center'}));
+    await page.click(`${priority} button[aria-expanded]`);
+    await page.click(`${priority} label:has(input[value="${value}"])`);
+};
+await choosePriorityOperator('in');
+assert.deepEqual(await priorityState(), [false, false, []], 'filters: a template of the project, "is one of": the list is back');
+await page.click(`${priority} .crudit-ui-combobox__input`);
+await page.keyboard.type('Hig');
+await page.waitForFunction((selector) => document.querySelectorAll(`${selector} [role="option"]`).length === 1, {timeout: 3000}, priority);
+await page.keyboard.press('ArrowDown');
+await page.keyboard.press('Enter');
+await page.keyboard.press('Escape');
+assert.deepEqual(await priorityState(), [false, false, ['high']], 'filters: a template of the project sends the choice made');
+await choosePriorityOperator('isnull');
+assert.deepEqual(await priorityState(), [true, true, []], 'filters: a template of the project, "is empty" again sends no choice');
+ok('filters: a choice filter with a template of the project follows its condition');
+await page.close();
 // ---------- Saved filters (lot 3.1.f): "My filters" and "Save these filters", per user (alice), POST with a CSRF token
 const FT = '[data-2lenet--crudit-ui-bundle--filters-target="toggle"]';
 const SAVE = 'button[aria-controls="crudit-filters-client-save"]';
