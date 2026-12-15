@@ -9,7 +9,7 @@ services:
         tags: ['crudit.brick']
 
     Lle\CruditBundle\Brick\ShowBrick\ShowFactory:
-        arguments: ['@Lle\CruditBundle\Resolver\ResourceResolver', '@request_stack', '@Lle\CruditBundle\Brick\ShowBrick\ShowStatus', '@Lle\CruditBundle\Registry\FieldRegistry']
+        arguments: ['@Lle\CruditBundle\Resolver\ResourceResolver', '@request_stack', '@Lle\CruditBundle\Brick\ShowBrick\ShowStatus', '@Lle\CruditBundle\Registry\FieldRegistry', '@Lle\CruditBundle\Brick\ShowBrick\ShowMode']
         tags: ['crudit.brick']
 
     Lle\CruditBundle\Brick\SublistBrick\SublistFactory:

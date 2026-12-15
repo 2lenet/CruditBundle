@@ -5,6 +5,10 @@
  # group in a card without title, each group in a Disclosure of CruditUiBundle (a button in a <h2>). The sections are
  # in 2 columns on a wide screen as soon as there are 2 (view.data.section_columns), a wide one alone on its line
  # (getShowWideSections()); the fields of a section on a grid of 1 to 4 columns (brick/show_item/_fields). The class of getCssClass() of the element stays on the record, as in the 1.x.
+ # Lot 3.3.g: a record that would be its own form and is read starts with why (view.data.read_only); on a record that is
+ # its own form, this brick has no fields: the alert and the key information only, above the form. The record carries
+ # its key and the mode shown (data-crudit-record, data-crudit-record-mode): a transition of its status that changes
+ # the mode loads the page again (workflow_controller.js).
  #}
 {% block autorefresh %}
     {% if view.data.auto_refresh is defined and view.data.auto_refresh %}
@@ -13,7 +17,12 @@
 {% endblock %}
 {%- set show_domain = view.config.translation_domain -%}
 {%- set show_resource = view.data.resource -%}
-<div class="crudit-show {{ show_resource.resource.getCssClass ?? '' }}"{% if show_resource %} id="{{ show_resource.id }}"{% endif %}>
+<div class="crudit-show {{ show_resource.resource.getCssClass ?? '' }}"{% if show_resource %} id="{{ show_resource.id }}"{% endif %}
+    {%- if view.data.record ?? null %} data-crudit-record="{{ view.data.record.key }}" data-crudit-record-mode="{{ view.data.record.mode }}"{% endif %}>
+    {#- Lot 3.3.g: a record that would be its own form and is read says why, first (ShowMode) -#}
+    {%- if view.data.read_only ?? null -%}
+        <twig:LleCruditUi:Alert tone="info" class="crudit-show__alert crudit-show__read-only">{{ view.data.read_only.reason|trans(domain: view.data.read_only.domain ?? show_domain) }}</twig:LleCruditUi:Alert>
+    {%- endif -%}
     {%- if view.data.alert -%}
         {%- set show_alert = view.data.alert.message|trans(view.data.alert.parameters, show_domain) -%}
         <twig:LleCruditUi:Alert tone="{{ view.data.alert.tone }}" class="crudit-show__alert">{{ show_alert }}</twig:LleCruditUi:Alert>

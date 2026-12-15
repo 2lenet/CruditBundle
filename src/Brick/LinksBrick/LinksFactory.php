@@ -67,7 +67,8 @@ class LinksFactory extends AbstractBasicBrickFactory
      */
     private function getRecordHeader(LinksConfig $brickConfig, ?object $resource): array
     {
-        if ($resource === null || $brickConfig->getPageKey() !== CrudConfigInterface::SHOW) {
+        // the record, read or its own form (lot 3.3.g)
+        if ($resource === null || !\in_array($brickConfig->getPageKey(), [CrudConfigInterface::SHOW, CrudConfigInterface::SHOW_FORM], true)) {
             return [];
         }
 

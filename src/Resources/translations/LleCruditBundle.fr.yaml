@@ -124,6 +124,9 @@ crudit:
         updated: "modifié le %date%"
         updated_by: "modifié le %date% par %author%"
         tabs: "Informations liées"
+        read_only:
+            forbidden: "Vous ne pouvez pas modifier cette fiche : vous n'avez pas les droits."
+            unavailable: "Cette fiche ne peut plus être modifiée."
 
     eip:
         edit: "Modifier %label% (%entity%)"

@@ -37,6 +37,7 @@ Bootstrap classes that Crudit 1.x used to provide: upgrade both, or load Bootstr
    - [The sublist of a record: the table of the list, ids `sublist-`, the form of the tab under its button "Add" and open again after an add, `setAddPath()`, `setListLink()`, the tab counts its elements, the controller `sublist` to enable](#the-sublist-of-a-record-lot-33c) *(lot 3.3.c)*
    - [The history of a record: a timeline with "before → after", the creation as an entry, the controller `timeline` to enable, `data` of an entry replaced by `changes`](#the-history-of-a-record-lot-33d) *(lot 3.3.d)*
    - [The tags of a record: toggle buttons, the route in POST with the token `crudit_tag` and the state `active`, the tags of the record only without the role, the controller `tags` to enable](#the-tags-of-a-record-lot-33e) *(lot 3.3.e)*
+   - [The record that is its own form: new and optional (`getShowMode()`), two methods more on `CrudConfigInterface`, the page `SHOW_FORM`, "Edit" leads to the record](#the-record-that-is-its-own-form-lot-33g) *(lot 3.3.g)*
    - [Edit in place: a button and a panel, the controller `inline-edit` to enable, `crudit-eip-*` renamed, `eipToUpdate()` no longer needed](#edit-in-place-lot-34b) *(lot 3.4.b)*
    - [The rich text editor: `RichTextType` replaces `CKEditorType`, FOSCKEditorBundle removed, the sanitizer is HtmlSanitizer, the controller `rich-text` to enable](#the-rich-text-editor-lot-32e) *(lot 3.2.e)*
    - [The Markdown editor: `MarkdownType` has a toolbar and a preview from the server, EasyMDE removed, the route and the controller `markdown-editor` to enable](#the-markdown-editor-lot-32e) *(lot 3.2.e)*
@@ -1627,6 +1628,30 @@ to assistive technologies. See [doc/brick/tags.md](doc/brick/tags.md).
 - **Not changed**: `TagConfig::new($datasource, $editRoute, $editRole, $getTagsMethod)`, the method `getTags()` of
   the datasource and what it returns (`tags`, plain or grouped, and `currentTags`), the two parameters `id` and `tag`
   of the route. A tag of `currentTags` is the same object as in `tags`, or has the same `id`.
+
+### The record that is its own form *(lot 3.3.g)*
+
+New, and off by default: with `getShowMode()` returning `CrudConfigInterface::SHOW_MODE_FORM`, the record is the form
+to edit it (the one of the edit page, the sections of `getShowFormSections()`), its tabs below. Saved, the record is
+shown again; "Discard changes" loads it again; Ctrl+S saves. When the user may not edit the element (the role
+`ROLE_<CRUD>_EDIT`, or "Edit" disabled by `canEdit()` or `setDisabledReason()`), the record is read, with the reason
+at its top. See [doc/crud.md](doc/crud.md#the-record-that-is-its-own-form). Nothing changes for a CRUD that does not
+set it, except:
+
+- **`CrudConfigInterface` has two methods more**, `getShowMode()` and `getShowFormSections()`: a class that
+  implements the interface without extending `AbstractCrudConfig` must add them (`'read'` and `null`).
+- **A page more, `CrudConfigInterface::SHOW_FORM`**, in `getBrickConfigs()` (from `getShowFormBricks()`), only in
+  mode form. A project that overrides `getBrickConfigs()` and builds its array without the one of the parent has no
+  such page: its record stays read. A project that changes the bricks of `SHOW` (a template, a brick more) does the
+  same on `SHOW_FORM`, or overrides `getShowFormBricks()`.
+- **"Edit" leads to the record in mode form** (the action of the lines of `getItemActions()`, so the list and the
+  sublists); the edit page stays valid. A project that overrides `getItemActions()` with its own `EditAction` keeps
+  its link: point it to `getPath(CrudConfigInterface::SHOW)`.
+- **`ShowFactory`** takes an optional fifth argument, `ShowMode`; the controllers of the CRUD subscribe to `ShowMode`
+  (`AbstractCrudController::getShowMode()`).
+- **Forms of the record and of its tabs**: they share the page, so they must not share their name (the block
+  prefix of their type): refused with an exception, both would be sent together.
+- **The status** stays in the header of the record that is its own form, for now (it will be a field of the form).
 
 ### Workflows *(lot 3.4.c)*
 

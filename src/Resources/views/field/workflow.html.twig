@@ -7,7 +7,9 @@
  # states the transitions lead to. A transition is confirmed in the dialog of the layout (crudit-confirm), then sent by
  # the controller workflow: the field is replaced by the answer, a toast says the change, the focus goes back to the
  # status: the answer renders this template for the element, wherever it is included (list, record, sublist, template
- # of a project). Variables are prefixed `wf_`: inside a component, its props (label, size…) hide the variables.
+ # of a project). On the record of a CRUD in mode form (lot 3.3.g), a transition that locks or opens it again loads the
+ # page (record-value: the key of brick/show_item). Variables are prefixed `wf_`: inside a component, its props (label,
+ # size…) hide the variables.
  #}
 {#- Without a CRUD (view.config), no route to apply a transition: the states only -#}
 {%- set wf = crudit_workflow(resource, options.name, view.config is not null) -%}
@@ -24,6 +26,7 @@
     data-{{ wf_controller }}-token-value="{{ csrf_token('crudit_workflow_' ~ wf.name ~ '_' ~ resource.id) }}"
     data-{{ wf_controller }}-name-value="{{ wf.name }}"
     data-{{ wf_controller }}-field-value="{{ view.field.name }}"
+    data-{{ wf_controller }}-record-value="{{ view.config.name }}-{{ resource.id }}"
     data-{{ wf_controller }}-error-value="{{ 'crudit.workflow.error'|trans(domain: 'LleCruditBundle') }}"
     {%- endif %}>
     {%- if wf.states is empty -%}

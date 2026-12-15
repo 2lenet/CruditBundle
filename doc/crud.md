@@ -540,6 +540,49 @@ its parameters.
 **Dates.** When the element has `getCreatedAt()`, `getCreatedBy()`, `getUpdatedAt()` or `getUpdatedBy()`, the header
 says when it was created and modified, and by whom.
 
+## The record that is its own form
+
+For the users who edit everything, the record can be the form to edit it, with its tabs below: no step "read, then
+Edit". It is set by CRUD (a project may have both kinds of record):
+
+```php
+public function getShowMode(): string
+{
+    return CrudConfigInterface::SHOW_MODE_FORM; // 'read' by default
+}
+
+// The sections of the form kept on the record, by the names of their GroupType in the form (a section managed in a
+// tab is not shown twice); the fields before the first section are always kept. Null (the default): all of them.
+public function getShowFormSections(): ?array
+{
+    return ['identity', 'planning', 'billing'];
+}
+```
+
+The form is the one of the edit page (`getFormType(CrudConfigInterface::EDIT)`), with its validation and the summary
+of its errors. The record keeps its header (without "Edit": Save is the primary action, in the bar of the form), its
+alert and its key information: list there only what is not in the form (an amount computed, a progress), a value is
+not repeated. Below the form, its tabs, which save on their own.
+
+The bar of the form: its state ("No changes" / "Unsaved changes"), **Discard changes** (the record loaded again, its
+values saved) and **Save** (the record shown again, with the message of success). Without changes, both are disabled;
+**Ctrl+S** (⌘+S on a Mac) saves. Leaving with unsaved changes asks first, as the edit page.
+
+**When the record is read anyway**, with the reason at its top:
+- the user does not have the role `ROLE_<CRUD>_EDIT` for the element;
+- "Edit" of `getShowActions()` is disabled for it: `canEdit()` of the element returns `false` or a reason, or
+  `setDisabledReason()` (see [How to disable an action, with its reason](#how-to-disable-an-action-with-its-reason)).
+  "Edit" hidden by `displayIf()` gives a record read, without reason.
+
+A change of status (workflow) that locks the record, or opens it again, loads the page again: the record is then read,
+or the form. The other changes of status replace the status in place.
+
+**Edit** in the list and the sublists leads to the record; `/edit/{id}` stays valid.
+
+The page is `CrudConfigInterface::SHOW_FORM` in `getBrickConfigs()` (`getShowFormBricks()`: `LinksConfig`, a
+`ShowConfig` without fields for the alert and the key information, the `FormConfig` with `setRecord(true)`, then the
+tabs). The forms of the tabs must not have the name of the form of the record (the block prefix of their type).
+
 ## How to group rows in your list (rupture)
 
 It is possible to visually group list rows by a field value using `setRuptGroup`. Two levels are supported.

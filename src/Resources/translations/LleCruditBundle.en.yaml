@@ -124,6 +124,9 @@ crudit:
         updated: "modified on %date%"
         updated_by: "modified on %date% by %author%"
         tabs: "Related information"
+        read_only:
+            forbidden: "You cannot edit this record: you do not have the rights."
+            unavailable: "This record can no longer be edited."
 
     eip:
         edit: "Edit %label% (%entity%)"

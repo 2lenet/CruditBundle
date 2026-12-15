@@ -36,12 +36,17 @@ crud:
     title:
         list:
             client: "Clients"
+            clientrecord: "Client records"
             intervention: "Interventions"
+            interventionrecord: "Intervention records"
         show:
             client: "%entity%"
+            clientrecord: "%entity%"
             intervention: "%entity%"
+            interventionrecord: "%entity%"
         edit:
             client: "Edit %entity%"
+            clientrecord: "Edit %entity%"
         new:
             client: "New client"
 # Actions (lot 3.1.a)
@@ -97,6 +102,7 @@ client:
     reason:
         active: "An active client cannot be deleted: deactivate it first"
         inactive: "This client is already inactive"
+        locked: "Blocked client: it can no longer be edited."
     about:
         title: "About the clients"
         text: "The clients of the test application."
@@ -127,6 +133,8 @@ section:
     history: "History"
 intervention:
     new: "New intervention"
+    reason:
+        closed: "Done or cancelled intervention: it can no longer be edited."
     category:
         repair: "Repair"
         maintenance: "Maintenance"

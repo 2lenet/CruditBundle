@@ -88,6 +88,21 @@ class FormSaveAndNewTest extends TestCase
         self::assertSame('/list', $this->submit(['crudit_save_and_new' => '1'], [], config: FormConfig::new()->setSaveAndNew(false)));
     }
 
+    public function testTheFormOfARecordGoesBackToTheRecordWithoutSaveAndNew(): void
+    {
+        // Lot 3.3.g: the record that is its own form, saved, is shown again; "Save and create another" is never offered
+        $redirect = $this->submit(['crudit_save_and_new' => '1'], [], id: '5', config: FormConfig::new()->setRecord(true)->setSaveAndNew(true), recordId: 5);
+
+        self::assertSame('/app_show?id=5', $redirect);
+    }
+
+    public function testTheFormOfARecordGoesWhereTheProjectWanted(): void
+    {
+        $redirect = $this->submit([], [], successRedirectPath: Path::new('app_done'), id: '5', config: FormConfig::new()->setRecord(true), recordId: 5);
+
+        self::assertSame('/done?id=5', $redirect);
+    }
+
     public function testAnInvalidFormDoesNotRedirectAndHasNoToast(): void
     {
         [$factory, $collector, $session] = $this->factory(['crudit_save_and_new' => '1'], [], invalid: true);

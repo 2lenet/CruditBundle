@@ -20,6 +20,8 @@
  # warn when leaving with unsaved changes and make the browser check the HTML attributes of the fields before sending
  # (FormConfig::setClientValidation()). A form added under a sublist (horizontalForm) has none of it: its errors stay
  # under its fields, its buttons end the line.
+ # Lot 3.3.g: the form of a record that is its own form (view.data.record, FormConfig::setRecord()): "Discard changes"
+ # in place of Cancel (the record loaded again), Discard and Save disabled without changes, Ctrl+S saves.
  # Blocks kept for the projects: form_title, form_buttons.
  #}
 {% if view.role is not defined or not view.role or is_granted(view.role, view.data.resource) %}
@@ -128,6 +130,9 @@
                 :dirty="(view.data.submitted ?? false) ? true : null"
                 :guard="not horizontal"
                 :subject="view.data.subject ?? null"
+                :reset="view.data.record ?? false"
+                :disableWhenClean="view.data.record ?? false"
+                :shortcut="view.data.record ?? false"
             />
         {% endblock %}{% endif %}
     </div>

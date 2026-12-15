@@ -58,7 +58,11 @@ trait TraitCrudController
 
         $this->denyAccessUnlessGranted('ROLE_' . $this->config->getName() . '_SHOW', $resource);
 
-        $views = $this->getBrickBuilder()->build($this->config, CrudConfigInterface::SHOW);
+        // The record that is its own form (lot 3.3.g), when the user may edit it; else read, with the reason (ShowFactory)
+        $page = $this->getShowMode()->resolve($this->config, $resource)->editable
+            ? CrudConfigInterface::SHOW_FORM
+            : CrudConfigInterface::SHOW;
+        $views = $this->getBrickBuilder()->build($this->config, $page);
         $response = $this->render('@LleCrudit/crud/index.html.twig', ['views' => $views]);
 
         return $this->getBrickResponseCollector()->handle($request, $response);
@@ -555,6 +559,9 @@ trait TraitCrudController
      * Asked in JSON, it answers the message and the HTML of the status (field/workflow.html.twig rendered for the
      * element, wherever it was displayed: list, record, sublist, template of the project); `field` only names the
      * copies to replace in the page. Else a flash and back to the page.
+     * On the record of a CRUD in mode form (lot 3.3.g), `record_mode` is the mode shown (form or read): if the transition
+     * changes it (the record locked, or open again), the answer says `reload` and the message is a flash, shown by the
+     * page loaded again.
      */
     #[Route('/workflow/{id}', methods: ['POST'])]
     public function workflowTransition(
@@ -638,8 +645,19 @@ trait TraitCrudController
             return $this->redirectToReferrer($request);
         }
 
+        $reload = false;
+        $recordMode = (string) $request->request->get('record_mode');
+        if (\in_array($recordMode, [CrudConfigInterface::SHOW_MODE_FORM, CrudConfigInterface::SHOW_MODE_READ], true)) {
+            $editable = $this->getShowMode()->resolve($this->config, $item)->editable;
+            $reload = $editable !== ($recordMode === CrudConfigInterface::SHOW_MODE_FORM);
+        }
+        if ($reload) {
+            $this->addFlash('success', $message);
+        }
+
         return new JsonResponse([
             'status' => 'ok',
+            'reload' => $reload,
             'message' => $message,
             'html' => $this->renderView('@LleCrudit/field/workflow.html.twig', [
                 'resource' => $item,
