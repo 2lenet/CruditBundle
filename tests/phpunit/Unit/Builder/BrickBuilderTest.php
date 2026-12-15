@@ -86,9 +86,9 @@ class BrickBuilderTest extends TestCase
     }
 
     /**
-     * A tab and a brick of a tab without role get a default role, that the user must have.
+     * A brick of a tab without role gets a default role, that the user must have. The tab has none.
      */
-    public function testATabAndItsBricksWithoutRoleRequireTheirDefaultRole(): void
+    public function testABrickOfATabWithoutRoleRequiresItsDefaultRole(): void
     {
         $brick = self::createBrickConfig(null);
         $tabs = TabConfig::new()->addTab(Tab::new('tab.infos', [$brick]));
@@ -102,8 +102,7 @@ class BrickBuilderTest extends TestCase
 
         $brickBuilder->getView($crudConfig, 'unknown');
 
-        self::assertStringStartsWith('ROLE_', (string)$tabs->getTabs()[0]->getRole());
-        self::assertStringEndsWith('_TAB_INFOS', (string)$tabs->getTabs()[0]->getRole());
+        self::assertNull($tabs->getTabs()[0]->getRole());
         self::assertStringEndsWith('_INFOS', (string)$brick->getRole());
         self::assertNull($brickBuilder->getView($crudConfig, $brick->getId()));
         self::assertSame([], $built->getArrayCopy());

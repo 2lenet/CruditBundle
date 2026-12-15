@@ -20,7 +20,8 @@ use Lle\CruditBundle\Dto\Action\ListAction;
  * Nomenclature: ROLE_<CRUD>_<TYPE>_<NAME>, four parts at most. Every part is upper case and only keeps
  * letters and digits, so "tab.delivery_billing" gives DELIVERYBILLING and never adds a part to the role.
  *
- * - tab: ROLE_<CRUD>_TAB_<TAB>, e.g. ROLE_BOOK_TAB_INFOS
+ * - tab: no default role, it is displayed when one of its bricks is. ROLE_<CRUD>_TAB_<TAB> (e.g. ROLE_BOOK_TAB_INFOS)
+ *   is only checked when set with setRole()
  * - brick of a tab: ROLE_<CRUD>_<BRICK TYPE>_<TAB>, e.g. ROLE_BOOK_SUBLIST_INFOS
  *
  * - action to the route of a crud (even another one): the role of the route, e.g. ROLE_AUTHOR_SHOW
@@ -93,15 +94,12 @@ final class DefaultRoleGenerator
     }
 
     /**
-     * Sets the default role of the tabs and of the bricks of the tabs that have none.
+     * Sets the default role of the bricks of the tabs that have none. A tab keeps no default role (like the parent
+     * of a menu): it is displayed when one of its bricks is granted, see TabFactory.
      */
     public static function applyToTabConfig(string $crudName, TabConfig $tabConfig): TabConfig
     {
         foreach ($tabConfig->getTabs() as $tab) {
-            if (!$tab->getRole()) {
-                $tab->setRole(self::tab($crudName, $tab->getLabel()));
-            }
-
             foreach ($tab->getBricks() as $brick) {
                 if (!$brick->getRole()) {
                     $brick->setRole(self::brick($crudName, $brick, $tab->getLabel()));

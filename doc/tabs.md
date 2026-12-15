@@ -90,11 +90,16 @@ Grant these roles to the users who must keep seeing these bricks.
 
 ### Default roles
 
-A tab and a brick of a tab without `setRole()` get a default role, always (1.24.0):
+A brick of a tab without `setRole()` gets a default role, always (1.24.0).
+A tab has no default role: like the parent of a menu, it is displayed when at least one of its bricks is granted,
+and hidden when none is. Only a role set with `setRole()` (or the third parameter of `adds()`) is required on the tab itself,
+and such a tab stays displayed, empty, when all its bricks are refused.
+A tab whose only bricks are forms (checked later with the resource) or hidden by `displayIf` is still displayed.
+`DefaultRoleGenerator::tab()` and `AbstractCrudConfig::getRoleTab()` remain as helpers to build a role for `setRole()`;
+nothing checks the generated tab role any more.
 
 | Element | Role | Example |
 |---|---|---|
-| tab | `ROLE_<CRUD>_TAB_<TAB>` | `tab.infos` of `book`: `ROLE_BOOK_TAB_INFOS` |
 | brick of a tab | `ROLE_<CRUD>_<BRICK TYPE>_<TAB>` | sublist in `tab.infos`: `ROLE_BOOK_SUBLIST_INFOS` |
 
 The brick type is the short name of the brick config without `Config` and `Brick`

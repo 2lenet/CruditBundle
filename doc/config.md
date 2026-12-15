@@ -23,8 +23,8 @@ lle_crudit:
     number_cards_per_row: 3
 ```
 
-Every tab and every brick of a tab has a role: the one set with `setRole()`, or a generated one
-(`ROLE_<CRUD>_TAB_<TAB>` and `ROLE_<CRUD>_<BRICK TYPE>_<TAB>`, see [Tabs](tabs.md#default-roles)).
+Every brick of a tab has a role: the one set with `setRole()`, or a generated one
+(`ROLE_<CRUD>_<BRICK TYPE>_<TAB>`, see [Tabs](tabs.md#default-roles)). A tab is displayed when one of its bricks is.
 The role of a brick is checked before the brick is built:
 a brick whose role is not granted is not built, so its form is not handled nor saved.
 
