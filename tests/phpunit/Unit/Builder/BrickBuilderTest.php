@@ -86,7 +86,7 @@ class BrickBuilderTest extends TestCase
     }
 
     /**
-     * A tab and a brick of a tab without role get a default role, that the user must have.
+     * A brick of a tab without role gets a default role, that the user must have. The tab has none.
      */
     public function testABrickOfATabWithoutRoleRequiresItsDefaultRole(): void
     {

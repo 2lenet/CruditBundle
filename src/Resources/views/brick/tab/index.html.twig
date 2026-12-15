@@ -1,23 +1,20 @@
 <div class="nav-tabs-custom">
+    {# a single active tab: the requested one (?tab=) when it is displayed, else the first displayed one #}
+    {% set displayedIds = [] %}
+    {% for tab in view.config.tabs %}
+        {% if tab.role == null or is_granted(tab.role) %}
+            {% set displayedIds = displayedIds|merge([tab.id]) %}
+        {% endif %}
+    {% endfor %}
+    {% set requestedId = app.request.query.get('tab') %}
+    {% set activeId = requestedId in displayedIds ? requestedId : (displayedIds|first) %}
     <ul class="nav nav-tabs" role="tablist">
-        {% set active = false %}
         {% for tab in view.config.tabs %}
             {% if tab.role == null or is_granted(tab.role) %}
                 <li class="nav-item " role="presentation">
                     <a
                         class="nav-link
-                            {% if (
-                            (not active and not tab.role)
-                            or (
-                            not active
-                            and (tab.role and is_granted(tab.role))
-                            and not app.request.query.has('tab')
-                            or app.request.query.get('tab') == tab.id
-                            )
-                            ) %}
-                            {% set active = true %}
-                            active
-                            {% endif %} position-relative"
+                            {% if tab.id == activeId %}active{% endif %} position-relative"
                         data-bs-toggle="tab"
                         href="#{{ tab.id }}"
                         role="tab" type="button">
@@ -31,25 +28,13 @@
     </ul>
 
     <div class="tab-content">
-        {% set active = false %}
         {% for tab in view.config.tabs %}
             {% if tab.role == null or is_granted(tab.role) %}
                 <div
                     id="{{ tab.id }}"
                     role="tabpanel"
                     class="tab-pane fade
-                        {% if (
-                        (not active and not tab.role)
-                        or (
-                        not active
-                        and (tab.role and is_granted(tab.role))
-                        and not app.request.query.has('tab')
-                        or app.request.query.get('tab') == tab.id
-                        )
-                        ) %}
-                        {% set active = true %}
-                            show active
-                        {% endif %}">
+                        {% if tab.id == activeId %}show active{% endif %}">
                     {% for view in tab.views %}
                         {% set resource = null %}
                         {% if view.data.resource.resource is defined and view.data.resource.resource %}

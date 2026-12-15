@@ -58,7 +58,7 @@ class BrickBuilder
         int $position,
         BrickConfigInterface $brickConfig,
     ): void {
-        // the tabs and bricks of the tabs have a default role, whatever the way the tab config is built
+        // the bricks of the tabs have a default role (a tab has none), whatever the way the tab config is built
         if ($brickConfig instanceof TabConfig && $crudConfig->getName()) {
             DefaultRoleGenerator::applyToTabConfig($crudConfig->getName(), $brickConfig);
         }

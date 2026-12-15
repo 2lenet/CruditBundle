@@ -58,4 +58,48 @@ class TabFactoryTest extends TestCase
         self::assertSame(['tab.free', 'tab.granted'], array_map(fn (TabView $tab) => $tab->getLabel(), array_values($tabs)));
         self::assertSame([$free, $granted, $form], $built->getArrayCopy());
     }
+
+    public function testATabWithoutRoleIsDisplayedWhenOneOfItsBricksIs(): void
+    {
+        $tabs = $this->buildTabs(
+            TabConfig::new()
+                ->adds('tab.all_refused', [self::createBrickConfig('ROLE_REFUSED'), self::createBrickConfig('ROLE_REFUSED')])
+                ->adds('tab.one_granted', [self::createBrickConfig('ROLE_REFUSED'), self::createBrickConfig('ROLE_GRANTED')])
+                ->adds('tab.no_brick', []),
+        );
+
+        self::assertSame(['tab.one_granted', 'tab.no_brick'], $tabs);
+    }
+
+    public function testATabWithAGrantedRoleIsDisplayedEvenWhenAllItsBricksAreRefused(): void
+    {
+        $tabs = $this->buildTabs(
+            TabConfig::new()->adds('tab.explicit', [self::createBrickConfig('ROLE_REFUSED')], 'ROLE_GRANTED'),
+        );
+
+        self::assertSame(['tab.explicit'], $tabs);
+    }
+
+    /** @return string[] labels of the displayed tabs */
+    private function buildTabs(TabConfig $tabConfig): array
+    {
+        $crudConfig = self::createCrudConfig($this->createStub(DatasourceInterface::class));
+        foreach (array_merge([$tabConfig], $tabConfig->getChildren()) as $k => $brickConfig) {
+            $brickConfig->setCrudConfig($crudConfig)->setPageKey(CrudConfigInterface::SHOW)->setId('brick' . $k);
+        }
+        /** @var \ArrayObject<int, BrickConfigInterface> $built */
+        $built = new \ArrayObject();
+        $requestStack = new RequestStack();
+        $requestStack->push(new Request());
+        $tabFactory = new TabFactory(
+            $this->createStub(ResourceResolver::class),
+            $requestStack,
+            self::createBrickBuilder(self::createBrickFactory($built)),
+        );
+
+        /** @var TabView[] $tabs */
+        $tabs = $tabFactory->buildView($tabConfig)->getConfig()['tabs'];
+
+        return array_map(fn (TabView $tab) => $tab->getLabel(), array_values($tabs));
+    }
 }
