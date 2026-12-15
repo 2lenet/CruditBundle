@@ -577,6 +577,11 @@ values saved) and **Save** (the record shown again, with the message of success)
 A change of status (workflow) that locks the record, or opens it again, loads the page again: the record is then read,
 or the form. The other changes of status replace the status in place.
 
+**Validation.** The sections left out by `getShowFormSections()` are not in the form, but the entity is validated as a
+whole: a constraint that fails on a field of a section left out (a `NotBlank` on a value empty in the database) prevents
+saving, with its error at the top of the form, and no field to correct on the record. Keep on the record the sections
+whose fields have constraints, or give them validation groups.
+
 **Edit** in the list and the sublists leads to the record; `/edit/{id}` stays valid.
 
 The page is `CrudConfigInterface::SHOW_FORM` in `getBrickConfigs()` (`getShowFormBricks()`: `LinksConfig`, a

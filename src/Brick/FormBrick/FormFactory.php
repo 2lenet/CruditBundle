@@ -31,9 +31,6 @@ use Symfony\Component\Security\Core\Authorization\AuthorizationCheckerInterface;
 
 class FormFactory extends AbstractBasicBrickFactory
 {
-    /** @var array<int, array<string, true>> the names of the forms of a record (lot 3.3.g), by request */
-    private array $recordForms = [];
-
     public function __construct(
         ResourceResolver $resourceResolver,
         RequestStack $requestStack,
@@ -183,7 +180,7 @@ class FormFactory extends AbstractBasicBrickFactory
         $groups = [];
         $kept = true;
         foreach ($form->all() as $name => $child) {
-            if ($child->getConfig()->getType()->getInnerType() instanceof GroupType) {
+            if ($this->isSection($child)) {
                 $groups[] = (string) $name;
                 $kept = \in_array((string) $name, $sections, true);
             }
@@ -203,19 +200,34 @@ class FormFactory extends AbstractBasicBrickFactory
     }
 
     /**
+     * A section of a form: a GroupType, or a type of the project whose parents lead to it (getParent()).
+     */
+    private function isSection(FormInterface $child): bool
+    {
+        for ($type = $child->getConfig()->getType(); null !== $type; $type = $type->getParent()) {
+            if ($type->getInnerType() instanceof GroupType) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /**
      * The form of the record and a form of its tabs (lot 3.3.g) share the page and its request: with the same name,
-     * both would be sent together, and saved. Refused: one of them must get another name (getBlockPrefix()).
+     * both would be sent together, and saved. Refused: one of them must get another name (getBlockPrefix()). The name
+     * of the form of the record is kept in the request (not in this service: a worker serves several requests).
      */
     private function checkName(FormInterface $form, FormConfig $brickConfig): void
     {
-        $request = spl_object_id($this->getRequest());
+        $attributes = $this->getRequest()->attributes;
         $name = $form->getName();
         if ($brickConfig->isRecord()) {
-            $this->recordForms = [$request => [$name => true]];
+            $attributes->set('_crudit_record_form', $name);
 
             return;
         }
-        if (isset($this->recordForms[$request][$name])) {
+        if ($attributes->get('_crudit_record_form') === $name) {
             throw new CruditException(sprintf(
                 'The form "%s" of a tab has the name of the form of the record: both would be sent together. Give one of them another name (getBlockPrefix() of its type).',
                 $name,

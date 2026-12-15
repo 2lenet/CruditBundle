@@ -1647,7 +1647,7 @@ set it, except:
 - **"Edit" leads to the record in mode form** (the action of the lines of `getItemActions()`, so the list and the
   sublists); the edit page stays valid. A project that overrides `getItemActions()` with its own `EditAction` keeps
   its link: point it to `getPath(CrudConfigInterface::SHOW)`.
-- **`ShowFactory`** takes an optional fifth argument, `ShowMode`; the controllers of the CRUD subscribe to `ShowMode`
+- **`ShowFactory`** takes a fifth argument, `ShowMode`; the controllers of the CRUD subscribe to `ShowMode`
   (`AbstractCrudController::getShowMode()`).
 - **Forms of the record and of its tabs**: they share the page, so they must not share their name (the block
   prefix of their type): refused with an exception, both would be sent together.

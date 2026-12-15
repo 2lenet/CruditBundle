@@ -43,7 +43,10 @@ class EditableShowTest extends AppTestCase
         self::assertSame('Discard changes', $discard->attr('aria-label'));
         $save = $bar->filter('button[type="submit"]');
         self::assertCount(1, $save, 'no "Save and create another"');
-        self::assertSame('true', $save->attr('aria-disabled'), 'without changes, Save is disabled');
+        // Without changes, Discard and Save are disabled by the controller of the bar (with the guard of the form): the
+        // server renders them usable, so that they work without the script
+        self::assertSame('true', $bar->attr('data-2lenet--crudit-ui-bundle--form-actions-disable-when-clean-value'));
+        self::assertNull($save->attr('aria-disabled'));
         self::assertSame('Control+S Meta+S', $save->attr('aria-keyshortcuts'));
         self::assertSame($form->attr('id'), $save->attr('form'));
     }

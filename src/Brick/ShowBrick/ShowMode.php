@@ -20,18 +20,22 @@ use Symfony\Component\Security\Core\Authorization\AuthorizationCheckerInterface;
  */
 class ShowMode
 {
+    /** @var \WeakMap<CrudConfigInterface, bool> whether a CRUD has the page SHOW_FORM: getBrickConfigs() builds every page */
+    private \WeakMap $hasForm;
+
     public function __construct(
         private readonly AuthorizationCheckerInterface $authorizationChecker,
         private readonly ActionResolver $actionResolver,
         private readonly RequestStack $requestStack,
     ) {
+        $this->hasForm = new \WeakMap();
     }
 
     public function resolve(CrudConfigInterface $crudConfig, object $resource): ShowModeDecision
     {
         if (
             $crudConfig->getShowMode() !== CrudConfigInterface::SHOW_MODE_FORM
-            || !isset($crudConfig->getBrickConfigs()[CrudConfigInterface::SHOW_FORM])
+            || !($this->hasForm[$crudConfig] ??= isset($crudConfig->getBrickConfigs()[CrudConfigInterface::SHOW_FORM]))
         ) {
             return ShowModeDecision::read();
         }

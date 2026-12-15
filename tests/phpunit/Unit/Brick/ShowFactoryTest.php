@@ -6,6 +6,7 @@ namespace phpunit\Unit\Brick;
 
 use Lle\CruditBundle\Brick\ShowBrick\ShowConfig;
 use Lle\CruditBundle\Brick\ShowBrick\ShowFactory;
+use Lle\CruditBundle\Brick\ShowBrick\ShowMode;
 use Lle\CruditBundle\Brick\ShowBrick\ShowStatus;
 use Lle\CruditBundle\Contracts\CrudConfigInterface;
 use Lle\CruditBundle\Dto\Field\Field;
@@ -158,6 +159,7 @@ class ShowFactoryTest extends TestCase
             new RequestStack(),
             $showStatus ?? $this->createStub(ShowStatus::class),
             new FieldRegistry([]),
+            $this->createStub(ShowMode::class),
         );
 
         return (new \ReflectionMethod($factory, $method))->invoke($factory, ...$arguments);

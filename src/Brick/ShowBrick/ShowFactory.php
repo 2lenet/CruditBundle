@@ -10,6 +10,7 @@ use Lle\CruditBundle\Contracts\CrudConfigInterface;
 use Lle\CruditBundle\Dto\BrickView;
 use Lle\CruditBundle\Dto\Field\Field;
 use Lle\CruditBundle\Dto\FieldView;
+use Lle\CruditBundle\Dto\ResourceView;
 use Lle\CruditBundle\Exception\CruditException;
 use Lle\CruditBundle\Field\AbstractField;
 use Lle\CruditBundle\Registry\FieldRegistry;
@@ -34,7 +35,7 @@ class ShowFactory extends AbstractBasicBrickFactory
         RequestStack $requestStack,
         private readonly ShowStatus $showStatus,
         private readonly FieldRegistry $fieldRegistry,
-        private readonly ?ShowMode $showMode = null,
+        private readonly ShowMode $showMode,
     ) {
         parent::__construct($resourceResolver, $requestStack);
     }
@@ -73,7 +74,7 @@ class ShowFactory extends AbstractBasicBrickFactory
                 }
                 $alert = $crudConfig->getShowAlert($item);
                 $readOnly = $this->getReadOnly($brickConfigurator, $item);
-                $record = $this->getRecord($brickConfigurator);
+                $record = $this->getRecord($brickConfigurator, $resource);
             }
 
             $view
@@ -103,7 +104,7 @@ class ShowFactory extends AbstractBasicBrickFactory
      */
     private function getReadOnly(ShowConfig $brickConfig, object $item): ?array
     {
-        if ($this->showMode === null || $brickConfig->getPageKey() !== CrudConfigInterface::SHOW) {
+        if ($brickConfig->getPageKey() !== CrudConfigInterface::SHOW) {
             return null;
         }
         $decision = $this->showMode->resolve($brickConfig->getCrudConfig(), $item);
@@ -115,13 +116,14 @@ class ShowFactory extends AbstractBasicBrickFactory
     }
 
     /**
-     * The record of a CRUD in mode form (lot 3.3.g): its key (<CRUD>-<id>, as the status of field/workflow.html.twig
-     * gives it) and the mode shown, the form or read. A transition that changes the mode loads the page again
-     * (workflow_controller.js, TraitCrudController::workflowTransition()). Null: a record read by its configuration.
+     * The record of a CRUD in mode form (lot 3.3.g): its key (<CRUD>-<id of the element>, as the status of
+     * field/workflow.html.twig gives it) and the mode shown, the form or read. A transition that changes the mode loads
+     * the page again (workflow_controller.js, TraitCrudController::workflowTransition()). Null: a record read by its
+     * configuration.
      *
      * @return array{key: string, mode: string}|null
      */
-    private function getRecord(ShowConfig $brickConfig): ?array
+    private function getRecord(ShowConfig $brickConfig, ResourceView $resource): ?array
     {
         $crudConfig = $brickConfig->getCrudConfig();
         if ($crudConfig->getShowMode() !== CrudConfigInterface::SHOW_MODE_FORM) {
@@ -129,7 +131,7 @@ class ShowFactory extends AbstractBasicBrickFactory
         }
 
         return [
-            'key' => $crudConfig->getName() . '-' . $this->getRequest()->attributes->get('id'),
+            'key' => $crudConfig->getName() . '-' . $resource->getId(),
             'mode' => $brickConfig->getPageKey() === CrudConfigInterface::SHOW_FORM
                 ? CrudConfigInterface::SHOW_MODE_FORM
                 : CrudConfigInterface::SHOW_MODE_READ,
