@@ -59,13 +59,22 @@ trait TraitCrudController
         $this->denyAccessUnlessGranted('ROLE_' . $this->config->getName() . '_SHOW', $resource);
 
         // The record that is its own form (lot 3.3.g), when the user may edit it; else read, with the reason (ShowFactory)
-        $page = $this->getShowMode()->resolve($this->config, $resource)->editable
-            ? CrudConfigInterface::SHOW_FORM
-            : CrudConfigInterface::SHOW;
+        $editable = $this->getShowMode()->resolve($this->config, $resource)->editable;
+        $page = $editable ? CrudConfigInterface::SHOW_FORM : CrudConfigInterface::SHOW;
+        // The form of the record sent to a record that is read now (locked meanwhile: a colleague changed its status):
+        // nothing is saved, it is said, and the answer is an error (409), the record read with its reason
+        $locked = !$editable && $request->isMethod('POST') && $request->request->has('_crudit_record');
+        if ($locked) {
+            $this->addFlash('danger', 'crudit.flash.error.record_locked');
+        }
         $views = $this->getBrickBuilder()->build($this->config, $page);
         $response = $this->render('@LleCrudit/crud/index.html.twig', ['views' => $views]);
+        $response = $this->getBrickResponseCollector()->handle($request, $response);
+        if ($locked) {
+            $response->setStatusCode(Response::HTTP_CONFLICT);
+        }
 
-        return $this->getBrickResponseCollector()->handle($request, $response);
+        return $response;
     }
 
     #[Route('/edit/{id}')]
@@ -560,8 +569,9 @@ trait TraitCrudController
      * element, wherever it was displayed: list, record, sublist, template of the project); `field` only names the
      * copies to replace in the page. Else a flash and back to the page.
      * On the record of a CRUD in mode form (lot 3.3.g), `record_mode` is the mode shown (form or read): if the transition
-     * changes it (the record locked, or open again), the answer says `reload` and the message is a flash, shown by the
-     * page loaded again.
+     * changes it (the record locked, or open again), the answer says `reload`. Open again, the message is a flash, shown by
+     * the page loaded again; locked, the answer says `locked` too and the page says the message and locks the form at once
+     * (the user may stay on the page, with unsaved changes).
      */
     #[Route('/workflow/{id}', methods: ['POST'])]
     public function workflowTransition(
@@ -646,18 +656,23 @@ trait TraitCrudController
         }
 
         $reload = false;
+        $locked = false;
         $recordMode = (string) $request->request->get('record_mode');
         if (\in_array($recordMode, [CrudConfigInterface::SHOW_MODE_FORM, CrudConfigInterface::SHOW_MODE_READ], true)) {
-            $editable = $this->getShowMode()->resolve($this->config, $item)->editable;
+            $editable = $this->getShowMode()->resolve($this->config, $item, true)->editable;
             $reload = $editable !== ($recordMode === CrudConfigInterface::SHOW_MODE_FORM);
+            $locked = $reload && !$editable;
         }
-        if ($reload) {
+        // Opened again: the message is a flash of the page loaded again. Locked: said at once by the page (a toast), which
+        // locks the form, as the user may stay on it (unsaved changes): no flash left for another page.
+        if ($reload && !$locked) {
             $this->addFlash('success', $message);
         }
 
         return new JsonResponse([
             'status' => 'ok',
             'reload' => $reload,
+            'locked' => $locked,
             'message' => $message,
             'html' => $this->renderView('@LleCrudit/field/workflow.html.twig', [
                 'resource' => $item,

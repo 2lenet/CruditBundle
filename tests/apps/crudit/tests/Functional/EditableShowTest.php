@@ -100,10 +100,13 @@ class EditableShowTest extends AppTestCase
         self::assertStringEndsWith(': Blocked client: it can no longer be edited.', trim($reason->text()));
         self::assertSame(0, $reason->closest('.crudit-show')?->filter('.crudit-ui-alert')->eq(0)->previousAll()->count(), 'the reason first');
 
-        // Sent anyway: nothing is saved
-        $this->client->request('POST', '/client-record/show/' . $id, ['client' => ['name' => 'Eve']]);
-        self::assertResponseIsSuccessful();
+        // The form of the record sent anyway (locked meanwhile): nothing is saved, and it is said (409, a toast)
+        $crawler = $this->client->request('POST', '/client-record/show/' . $id, ['_crudit_record' => '1', 'client' => ['name' => 'Eve']]);
+        self::assertResponseStatusCodeSame(409);
         self::assertSame('Alice', $this->find($id)->getName());
+        self::assertStringContainsString('Your changes have not been saved: this record can no longer be edited.', $crawler->filter('#crudit-ui-toasts')->text());
+        self::assertCount(0, $crawler->filter('form[name="client"]'), 'the record read, with its reason');
+        self::assertCount(1, $crawler->filter('.crudit-show__read-only'));
     }
 
     public function testWithoutTheRightToEditTheRecordIsReadWithTheReason(): void
@@ -143,15 +146,16 @@ class EditableShowTest extends AppTestCase
         $crawler = $this->client->request('GET', '/intervention-record/show/' . $id);
         $record = $crawler->filter('.crudit-show[data-crudit-record="INTERVENTIONRECORD-' . $id . '"]');
         self::assertSame('form', $record->attr('data-crudit-record-mode'), 'the record shows its mode');
-        self::assertCount(1, $crawler->filter('form[name="intervention_record"]'));
+        self::assertCount(1, $crawler->filter('form[name="intervention_record"] > input[name="_crudit_record"]'), 'the form of the record is marked');
 
         $data = $this->transition($crawler, $id, 'cancel', 'form');
         self::assertTrue($data['reload'], 'cancelled, the record is locked: loaded again');
+        self::assertTrue($data['locked'], 'the page says the message and locks the form at once');
         self::assertStringContainsString('Cancelled', $data['html'], 'the status, if the visit is cancelled');
 
-        // The message is the flash of the page loaded again, the record read with the reason
+        // No flash (said by the page already, who stays on it would see it on another page), the record read with the reason
         $crawler = $this->client->request('GET', '/intervention-record/show/' . $id);
-        self::assertStringContainsString($data['message'], (string) $this->client->getResponse()->getContent());
+        self::assertStringNotContainsString($data['message'], (string) $this->client->getResponse()->getContent());
         self::assertSame('read', $crawler->filter('.crudit-show')->attr('data-crudit-record-mode'));
         self::assertCount(0, $crawler->filter('form[name="intervention_record"]'));
         self::assertStringEndsWith(': Done or cancelled intervention: it can no longer be edited.', trim($crawler->filter('.crudit-show__read-only')->text()));
@@ -179,11 +183,16 @@ class EditableShowTest extends AppTestCase
         $id = $this->planned();
         $crawler = $this->client->request('GET', '/intervention-record/show/' . $id);
 
-        self::assertTrue($this->transition($crawler, $id, 'start', 'read')['reload']);
+        $data = $this->transition($crawler, $id, 'start', 'read');
+        self::assertTrue($data['reload']);
+        self::assertFalse($data['locked']);
+        // Opened again: the message is the flash of the page loaded again
+        $this->client->request('GET', '/intervention-record/show/' . $id);
+        self::assertStringContainsString($data['message'], (string) $this->client->getResponse()->getContent());
     }
 
     /**
-     * @return array{status: string, reload: bool, message: string, html: string}
+     * @return array{status: string, reload: bool, locked: bool, message: string, html: string}
      */
     private function transition(Crawler $crawler, int $id, string $transition, ?string $mode): array
     {
@@ -200,7 +209,7 @@ class EditableShowTest extends AppTestCase
         $this->client->request('POST', '/intervention-record/workflow/' . $id, $parameters, [], ['HTTP_ACCEPT' => 'application/json']);
 
         self::assertResponseIsSuccessful();
-        /** @var array{status: string, reload: bool, message: string, html: string} $data */
+        /** @var array{status: string, reload: bool, locked: bool, message: string, html: string} $data */
         $data = json_decode((string) $this->client->getResponse()->getContent(), true);
         self::assertSame('ok', $data['status']);
 

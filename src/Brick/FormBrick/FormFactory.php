@@ -222,12 +222,17 @@ class FormFactory extends AbstractBasicBrickFactory
     {
         $attributes = $this->getRequest()->attributes;
         $name = $form->getName();
+        // In both orders: a project may put the tabs before the form of the record (getShowFormBricks())
         if ($brickConfig->isRecord()) {
             $attributes->set('_crudit_record_form', $name);
-
-            return;
+            /** @var list<string> $tabs */
+            $tabs = $attributes->get('_crudit_tab_forms', []);
+            $clash = \in_array($name, $tabs, true);
+        } else {
+            $attributes->set('_crudit_tab_forms', [...$attributes->get('_crudit_tab_forms', []), $name]);
+            $clash = $attributes->get('_crudit_record_form') === $name;
         }
-        if ($attributes->get('_crudit_record_form') === $name) {
+        if ($clash) {
             throw new CruditException(sprintf(
                 'The form "%s" of a tab has the name of the form of the record: both would be sent together. Give one of them another name (getBlockPrefix() of its type).',
                 $name,

@@ -11,6 +11,7 @@ use Lle\CruditBundle\Contracts\CrudConfigInterface;
 use Lle\CruditBundle\Contracts\FilterSetInterface;
 use Lle\CruditBundle\Crud\AbstractCrudConfig;
 use PHPUnit\Framework\TestCase;
+use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\RequestStack;
 use Symfony\Component\Security\Core\Authorization\AuthorizationCheckerInterface;
 
@@ -69,6 +70,30 @@ class ShowModeTest extends TestCase
         self::assertFalse($this->mode()->resolve($crud, $this->visit(true))->editable);
     }
 
+    public function testTheDecisionIsKeptInTheRequestUntilItIsAskedFresh(): void
+    {
+        $stack = new RequestStack();
+        $stack->push(new Request());
+        $mode = $this->mode(stack: $stack);
+        $crud = $this->crud(CrudConfigInterface::SHOW_MODE_FORM);
+        $visit = new class {
+            public int $asked = 0;
+
+            public function canEdit(): bool
+            {
+                $this->asked++;
+
+                return true;
+            }
+        };
+
+        $mode->resolve($crud, $visit);
+        $mode->resolve($crud, $visit);
+        self::assertSame(1, $visit->asked, 'the page and the reason of the record ask once');
+        $mode->resolve($crud, $visit, true);
+        self::assertSame(2, $visit->asked, 'after a transition, decided again');
+    }
+
     public function testEditLeadsToTheRecordInModeForm(): void
     {
         $form = $this->crud(CrudConfigInterface::SHOW_MODE_FORM);
@@ -79,12 +104,12 @@ class ShowModeTest extends TestCase
         self::assertArrayNotHasKey(CrudConfigInterface::ACTION_EDIT, $this->actionsOfThePageOfTheForm($form), 'Save is the primary action');
     }
 
-    private function mode(bool $granted = true): ShowMode
+    private function mode(bool $granted = true, ?RequestStack $stack = null): ShowMode
     {
         $checker = $this->createStub(AuthorizationCheckerInterface::class);
         $checker->method('isGranted')->willReturn($granted);
 
-        return new ShowMode($checker, new ActionResolver($checker), new RequestStack());
+        return new ShowMode($checker, new ActionResolver($checker), $stack ?? new RequestStack());
     }
 
     private function crud(string $mode, bool $withPage = true): AbstractCrudConfig

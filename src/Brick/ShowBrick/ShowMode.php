@@ -17,10 +17,16 @@ use Symfony\Component\Security\Core\Authorization\AuthorizationCheckerInterface;
  * - the action "Edit" of getShowActions() disabled (setDisabledReason(), canEdit() of the element): read, with its
  *   reason; hidden (displayIf()): read, without reason, the action has no sense here;
  * - without an action "Edit" on the record, the role decides alone.
+ * The decision is kept in the request, by CRUD and element: the page and the reason of the record read (ShowFactory)
+ * ask it both, and canEdit() of the project may be costly. `fresh` decides again (after a transition of the status).
  */
 class ShowMode
 {
-    /** @var \WeakMap<CrudConfigInterface, bool> whether a CRUD has the page SHOW_FORM: getBrickConfigs() builds every page */
+    /**
+     * @var \WeakMap<CrudConfigInterface, bool> whether a CRUD has the page SHOW_FORM (getBrickConfigs() builds every
+     * page): kept as long as the service of the CRUD, so for the life of a worker (FrankenPHP, RoadRunner), several
+     * requests; the answer depends on the configuration only
+     */
     private \WeakMap $hasForm;
 
     public function __construct(
@@ -31,7 +37,22 @@ class ShowMode
         $this->hasForm = new \WeakMap();
     }
 
-    public function resolve(CrudConfigInterface $crudConfig, object $resource): ShowModeDecision
+    public function resolve(CrudConfigInterface $crudConfig, object $resource, bool $fresh = false): ShowModeDecision
+    {
+        $attributes = $this->requestStack->getCurrentRequest()?->attributes;
+        $key = spl_object_id($crudConfig) . '-' . spl_object_id($resource);
+        /** @var array<string, ShowModeDecision> $decisions */
+        $decisions = $attributes?->get('_crudit_show_mode') ?? [];
+        if (!$fresh && isset($decisions[$key])) {
+            return $decisions[$key];
+        }
+        $decisions[$key] = $this->decide($crudConfig, $resource);
+        $attributes?->set('_crudit_show_mode', $decisions);
+
+        return $decisions[$key];
+    }
+
+    private function decide(CrudConfigInterface $crudConfig, object $resource): ShowModeDecision
     {
         if (
             $crudConfig->getShowMode() !== CrudConfigInterface::SHOW_MODE_FORM

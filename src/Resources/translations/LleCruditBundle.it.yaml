@@ -222,6 +222,7 @@ crudit:
             export: "Non è stato possibile generare l'esportazione."
             delete: "Impossibile eliminare questo oggetto."
             resource_not_found: "La risorsa non è stata trovata."
+            record_locked: "Le modifiche non sono state salvate: questa scheda non può più essere modificata."
 
     error:
         generic:

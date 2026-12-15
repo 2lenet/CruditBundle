@@ -222,6 +222,7 @@ crudit:
             export: "The export could not be generated."
             delete: "Impossible to delete this object."
             resource_not_found: "The resource has not been found."
+            record_locked: "Your changes have not been saved: this record can no longer be edited."
 
     error:
         generic:

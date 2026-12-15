@@ -2514,6 +2514,40 @@ page = await open(1440, '/intervention-record/show/2');
     await page.waitForFunction(() => document.querySelector('#crudit-ui-toasts')?.textContent.includes('INT-02: status changed from'), {timeout: 3000});
 }
 await page.close();
+// The same with unsaved changes (INT-04, in progress): the page asks first; who stays sees the message and a form locked,
+// which sends nothing (Ctrl S included).
+page = await open(1440, '/intervention-record/show/4');
+{
+    const wfRecord = '[data-2lenet--crudit-bundle--workflow-record-value="INTERVENTIONRECORD-4"]';
+    await page.click('#intervention_record_technician');
+    await page.type('#intervention_record_technician', ' (backup)');
+    await page.waitForFunction(() => document.querySelector('form[name="intervention_record"]').dataset.formDirty === 'true', {timeout: 3000});
+    await page.click(`${wfRecord} .crudit-workflow__trigger`);
+    await settle(page);
+    await page.click(`${wfRecord} .crudit-ui-menu__item[data-transition=finish]`);
+    await settle(page);
+    await page.click('#crudit-confirm .crudit-action');
+    const leave = `[id="${await page.$eval('form[name="intervention_record"]', (form) => form.id)}-leave"]`;
+    await page.waitForFunction((id) => document.querySelector(id)?.open, {timeout: 5000}, leave);
+    await page.keyboard.press('Escape');
+    await page.waitForFunction(() => document.querySelector('#crudit-ui-toasts')?.textContent.includes('INT-04: status changed from'), {timeout: 3000});
+    const locked = await page.evaluate(() => {
+        const form = document.querySelector('form[name="intervention_record"]');
+        let sent = 0;
+        form.addEventListener('submit', () => sent++);
+        document.querySelector('#intervention_record_technician').dispatchEvent(new KeyboardEvent('keydown', {key: 's', code: 'KeyS', ctrlKey: true, bubbles: true, cancelable: true}));
+        return {
+            url: location.pathname,
+            locked: form.dataset.cruditLocked,
+            readOnly: document.querySelector('#intervention_record_technician').readOnly,
+            typed: document.querySelector('#intervention_record_technician').value.endsWith(' (backup)'),
+            save: document.querySelector(`[form="${CSS.escape(form.id)}"][type="submit"]`)?.getAttribute('aria-disabled'),
+            sent,
+        };
+    });
+    assert.deepEqual(locked, {url: '/intervention-record/show/4', locked: 'true', readOnly: true, typed: true, save: 'true', sent: 0}, 'record: locked with unsaved changes, who stays has a form locked that sends nothing');
+}
+await page.close();
 ok('record that is its own form: disabled without changes, Ctrl S, discard, leaving, locked, phone, locked by its status');
 
 // ---------- Turbo cache hook / reduced motion: no errors

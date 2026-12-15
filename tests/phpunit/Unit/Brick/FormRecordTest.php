@@ -97,6 +97,14 @@ class FormRecordTest extends TestCase
         $this->call('checkName', $this->forms->createNamed('client'), FormConfig::new());
     }
 
+    public function testATabBuiltBeforeTheFormOfTheRecordIsRefusedToo(): void
+    {
+        $this->call('checkName', $this->forms->createNamed('client'), FormConfig::new());
+
+        $this->expectException(CruditException::class);
+        $this->call('checkName', $this->forms->createNamed('client'), FormConfig::new()->setRecord(true));
+    }
+
     private function call(string $method, FormInterface $form, mixed $argument): void
     {
         (new \ReflectionMethod($this->factory, $method))->invoke($this->factory, $form, $argument);

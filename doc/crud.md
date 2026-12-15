@@ -575,7 +575,11 @@ values saved) and **Save** (the record shown again, with the message of success)
   "Edit" hidden by `displayIf()` gives a record read, without reason.
 
 A change of status (workflow) that locks the record, or opens it again, loads the page again: the record is then read,
-or the form. The other changes of status replace the status in place.
+or the form. The other changes of status replace the status in place. When it locks the record, its message is said at
+once (and by the page loaded) and the form is locked before the page leaves: who stays on the page (unsaved changes) can no longer send it.
+
+The form sent to a record locked meanwhile (a colleague changed its status) is refused: nothing is saved, the record is
+shown read, with "Your changes have not been saved" (an answer `409 Conflict`).
 
 **Validation.** The sections left out by `getShowFormSections()` are not in the form, but the entity is validated as a
 whole: a constraint that fails on a field of a section left out (a `NotBlank` on a value empty in the database) prevents
@@ -586,7 +590,8 @@ whose fields have constraints, or give them validation groups.
 
 The page is `CrudConfigInterface::SHOW_FORM` in `getBrickConfigs()` (`getShowFormBricks()`: `LinksConfig`, a
 `ShowConfig` without fields for the alert and the key information, the `FormConfig` with `setRecord(true)`, then the
-tabs). The forms of the tabs must not have the name of the form of the record (the block prefix of their type).
+tabs). The forms of the tabs must not have the name of the form of the record (the block prefix of their type),
+whatever their order.
 
 ## How to group rows in your list (rupture)
 

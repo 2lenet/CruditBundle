@@ -53,6 +53,9 @@
 
         {# In a tab of the record: sent to its tab (?tab=<id>, FormFactory), shown again with its errors #}
         {{ form_start(form, {attr: form_attributes}|merge((view.data.action ?? null) ? {action: view.data.action} : {})) }}
+        {#- The form of the record (lot 3.3.g), out of the form of Symfony: a record locked meanwhile says it refused it
+            (TraitCrudController::show()), the controller workflow locks it when a transition locks the record -#}
+        {% if view.data.record ?? false %}<input type="hidden" name="_crudit_record" value="1">{% endif %}
         {% if horizontal %}
             {{ form_errors(form) }}
         {% else %}
