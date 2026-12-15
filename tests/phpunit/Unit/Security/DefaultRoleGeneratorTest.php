@@ -68,7 +68,7 @@ class DefaultRoleGeneratorTest extends TestCase
         DefaultRoleGenerator::applyToTabConfig('BOOK', $tabConfig);
 
         $tabs = $tabConfig->getTabs();
-        $this->assertSame('ROLE_BOOK_TAB_INFOS', $tabs[0]->getRole());
+        $this->assertNull($tabs[0]->getRole());
         $this->assertSame('ROLE_CUSTOM_BRICK', $custom->getRole());
         $this->assertSame('ROLE_BOOK_HISTORY_INFOS', $generated->getRole());
         $this->assertSame('ROLE_CUSTOM_TAB', $tabs[1]->getRole());
@@ -237,7 +237,7 @@ class DefaultRoleGeneratorTest extends TestCase
         DefaultRoleGenerator::applyToTabConfig('BOOK', $tabConfig);
         DefaultRoleGenerator::applyToTabConfig('OTHER', $tabConfig);
 
-        $this->assertSame('ROLE_BOOK_TAB_INFOS', $tabConfig->getTabs()[0]->getRole());
+        $this->assertNull($tabConfig->getTabs()[0]->getRole());
         $this->assertSame('ROLE_BOOK_TEMPLATE_INFOS', $tabConfig->getTabs()[0]->getBricks()[0]->getRole());
     }
 }

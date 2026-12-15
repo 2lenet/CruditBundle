@@ -39,19 +39,23 @@ class TabFactory extends AbstractBasicBrickFactory
                     $this->brickBuilder->isRoleGranted($tab->getRole())
                     && $tab->isDisplayed($this->getResource($brickConfigurator))
                 ) {
-                    $tabs[$k] = new TabView($tab->getLabel());
-                    $tabs[$k]->setRole($tab->getRole());
+                    $tabView = new TabView($tab->getLabel());
+                    $tabView->setRole($tab->getRole());
                     foreach ($tab->getBricks() as $brickConfig) {
                         if (!$this->brickBuilder->isChildRoleGranted($brickConfig)) {
                             continue;
                         }
-                        $tabs[$k]->add(
+                        $tabView->add(
                             $this->brickBuilder->buildBrick(
                                 $brickConfigurator->getCrudConfig(),
                                 $brickConfigurator->getPageKey(),
                                 $brickConfig
                             )
                         );
+                    }
+                    // a tab without role is displayed when one of its bricks is, like the parent of a menu
+                    if ($tab->getRole() || $tabView->getViews() || !$tab->getBricks()) {
+                        $tabs[$k] = $tabView;
                     }
                 }
             }
