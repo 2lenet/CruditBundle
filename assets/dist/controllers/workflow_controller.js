@@ -109,12 +109,14 @@ export default class extends Controller {
         return record?.dataset.cruditRecordMode ?? null;
     }
 
-    // The record changes mode: the page again, without its anchor, as a navigation (not location.reload(): a reload may
-    // put back what was typed), as "Discard changes" of the form actions of CruditUiBundle
+    // The record changes mode: the page again, without its anchor, as a navigation (not location.reload(): a reload
+    // may put back what was typed), as "Discard changes" of the form actions of CruditUiBundle. By the browser when the
+    // page asks Turbo to morph its refreshes: a morph keeps the controllers and what is typed in the focused field.
     reload() {
         const url = new URL(window.location.href);
         url.hash = '';
-        if (window.Turbo?.visit) {
+        const morph = document.querySelector('meta[name="turbo-refresh-method"][content="morph"]') !== null;
+        if (window.Turbo?.visit && !morph) {
             window.Turbo.visit(url.href, {action: 'replace'});
         } else {
             window.location.replace(url.href);
