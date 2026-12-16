@@ -107,6 +107,7 @@ crudit:
             resource_not_found: "La risorsa non è stata trovata."
             workflow_transition: "Questa transizione non è possibile."
             csrf: "La pagina è scaduta, l'azione non è stata eseguita. Riprova."
+            edit_locked: "Questa scheda non può più essere modificata."
 
     error:
         generic:

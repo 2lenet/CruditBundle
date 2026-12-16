@@ -23,7 +23,7 @@ use Symfony\Contracts\Translation\TranslatorInterface;
 
 class EditdataTest extends TestCase
 {
-    private \stdClass $item;
+    private object $item;
 
     private AbstractDoctrineDatasource&MockObject $datasource;
 
@@ -226,6 +226,38 @@ class EditdataTest extends TestCase
      * @param Field[] $eipFields
      * @param string[] $roles granted in addition to ROLE_ORDER_EDIT
      */
+    public function testALockedResourceIsRefused(): void
+    {
+        $this->item = new class {
+            public function canEdit(): string
+            {
+                return 'order.locked_invoiced';
+            }
+        };
+        $this->datasource->expects(self::never())->method('fillFromData');
+        $this->datasource->expects(self::never())->method('save');
+
+        $response = $this->editdata([Field::new('label')->setEditInPlace(true)], ['label' => 'new label']);
+
+        self::assertSame(Response::HTTP_FORBIDDEN, $response->getStatusCode());
+        self::assertSame(['status' => 'ko', 'message' => 'order.locked_invoiced@orders'], json_decode($response->getContent(), true));
+    }
+
+    public function testAnEditableResourceIsSaved(): void
+    {
+        $this->item = new class {
+            public function canEdit(): bool
+            {
+                return true;
+            }
+        };
+        $this->datasource->expects(self::once())->method('fillFromData');
+
+        $response = $this->editdata([Field::new('label')->setEditInPlace(true)], ['label' => 'new label']);
+
+        self::assertSame(Response::HTTP_OK, $response->getStatusCode());
+    }
+
     private function editdata(
         array $eipFields,
         mixed $data,
@@ -239,6 +271,7 @@ class EditdataTest extends TestCase
         $config->method('getName')->willReturn('ORDER');
         $config->method('getDatasource')->willReturn($this->datasource);
         $config->method('getEipFields')->willReturn($eipFields);
+        $config->method('getTranslationDomain')->willReturn('orders');
 
         if ($editRole) {
             $roles[] = 'ROLE_ORDER_EDIT';
@@ -291,6 +324,9 @@ class EditdataTest extends TestCase
         );
         $request->setMethod('POST');
 
-        return $controller->editdata($id, $request, $this->createMock(TranslatorInterface::class), $validator);
+        $translator = $this->createMock(TranslatorInterface::class);
+        $translator->method('trans')->willReturnCallback(fn(string $id, array $parameters = [], ?string $domain = null) => $id . '@' . $domain);
+
+        return $controller->editdata($id, $request, $translator, $validator);
     }
 }

@@ -108,6 +108,7 @@ crudit:
             resource_not_found: "Die Ressource wurde nicht gefunden."
             workflow_transition: "Dieser Übergang ist nicht möglich."
             csrf: "Die Seite ist abgelaufen, die Aktion wurde nicht ausgeführt. Bitte versuchen Sie es erneut."
+            edit_locked: "Dieser Datensatz kann nicht mehr bearbeitet werden."
 
     error:
         generic:

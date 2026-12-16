@@ -137,6 +137,73 @@ class ResourceAccessTest extends TestCase
         self::assertFalse($item->called);
     }
 
+    public static function lockedProvider(): iterable
+    {
+        yield 'false' => [false, 'crudit.flash.error.edit_locked'];
+        yield 'a reason' => ['order.locked_invoiced', 'order.locked_invoiced'];
+    }
+
+    /**
+     * canEdit() of the resource, as the button "Edit": the form is not opened by its address, the record says why.
+     */
+    #[DataProvider('lockedProvider')]
+    public function testEditOfALockedResourceRedirectsToTheRecord(bool|string $canEdit, string $message): void
+    {
+        $item = new class ($canEdit) {
+            public function __construct(private bool|string $canEdit)
+            {
+            }
+
+            public function canEdit(): bool|string
+            {
+                return $this->canEdit;
+            }
+        };
+
+        $response = $this->call('edit', ['ROLE_ORDER_EDIT'], $item);
+
+        self::assertInstanceOf(RedirectResponse::class, $response);
+        self::assertSame('/app_crudit_order_show', $response->getTargetUrl());
+        self::assertSame(['danger' => [$message]], $this->session->getFlashBag()->peekAll());
+    }
+
+    public function testEditOfAnEditableResourceIsOpened(): void
+    {
+        $item = new class {
+            public function canEdit(): bool
+            {
+                return true;
+            }
+        };
+
+        $response = $this->call('edit', ['ROLE_ORDER_EDIT'], $item);
+
+        self::assertSame(Response::HTTP_OK, $response->getStatusCode());
+        self::assertSame([], $this->session->getFlashBag()->peekAll());
+    }
+
+    public function testCanEditIsNotCalledWithoutTheRight(): void
+    {
+        $item = new class {
+            public bool $called = false;
+
+            public function canEdit(): bool
+            {
+                $this->called = true;
+
+                return false;
+            }
+        };
+
+        try {
+            $this->call('edit', ['ROLE_ORDER_EDIT'], $item, refuseResource: true);
+            self::fail('The voter should refuse the resource');
+        } catch (AccessDeniedException) {
+        }
+
+        self::assertFalse($item->called);
+    }
+
     /**
      * @param string[] $roles bare roles of the user
      */

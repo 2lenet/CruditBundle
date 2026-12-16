@@ -6,6 +6,7 @@ namespace Lle\CruditBundle\Controller;
 
 use Lle\CruditBundle\Contracts\CrudConfigInterface;
 use Lle\CruditBundle\Datasource\DatasourceParams;
+use Lle\CruditBundle\Dto\Action\EditAction;
 use Lle\CruditBundle\Dto\Field\Field;
 use Lle\CruditBundle\Dto\FieldView;
 use Lle\CruditBundle\Exception\ExportLimitException;
@@ -75,6 +76,13 @@ trait TraitCrudController
         }
 
         $this->denyAccessUnlessGranted('ROLE_' . $this->config->getName() . '_EDIT', $resource);
+
+        $locked = $this->editLockedReason($resource);
+        if ($locked !== null) {
+            $this->addFlash('danger', $locked);
+
+            return $this->redirectToRoute($this->config->getRootRoute() . '_show', ['id' => $id]);
+        }
 
         $views = $this->getBrickBuilder()->build($this->config, CrudConfigInterface::EDIT);
         $response = $this->render('@LleCrudit/crud/index.html.twig', ['views' => $views]);
@@ -248,6 +256,17 @@ trait TraitCrudController
                     "status" => "ko",
                     "message" => $translator->trans("crudit.flash.error.eip.bad_request", [], "LleCruditBundle"),
                 ], Response::HTTP_BAD_REQUEST);
+            }
+
+            // canEdit() of the resource, as the button "Edit" (EditAction)
+            $locked = $this->editLockedReason($item);
+            if ($locked !== null) {
+                return new JsonResponse([
+                    "status" => "ko",
+                    "message" => $locked === 'crudit.flash.error.edit_locked'
+                        ? $translator->trans($locked, [], 'LleCruditBundle')
+                        : $translator->trans($locked, [], $this->config->getTranslationDomain()),
+                ], Response::HTTP_FORBIDDEN);
             }
 
             $this->denyAccessUnlessEipGranted($request, $item, $data);
@@ -543,6 +562,20 @@ trait TraitCrudController
         $words = array_filter(explode(' ', $query), fn(string $word) => $word !== '');
 
         return implode(' ', array_slice($words, 0, AutocompleteLimits::MAX_WORDS));
+    }
+
+
+    private function editLockedReason(object $resource): ?string
+    {
+        if (!method_exists($resource, EditAction::CALLBACK)) {
+            return null;
+        }
+        $canEdit = $resource->{EditAction::CALLBACK}();
+        if ($canEdit === true) {
+            return null;
+        }
+
+        return is_string($canEdit) && $canEdit !== '' ? $canEdit : 'crudit.flash.error.edit_locked';
     }
 
     private function getResource(Request $request, $allowCreate = true): ?object
