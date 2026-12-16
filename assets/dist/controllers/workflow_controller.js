@@ -26,7 +26,9 @@ export default class extends Controller {
     static values = {url: String, token: String, name: String, field: String, record: String, error: String};
 
     connect() {
-        // The record loaded again after a transition that locked it: its message. Not by a preview of Turbo (its cache).
+        // The record loaded again after a transition that locked it: its message, said by the record (brick/show_item: a
+        // locked status may have no transition left, so no controller), else by the first status of the record that
+        // connects. Not by a preview of Turbo (its cache).
         if (!this.recordValue || document.documentElement.hasAttribute('data-turbo-preview')) {
             return;
         }
@@ -38,7 +40,9 @@ export default class extends Controller {
         }
         if (said?.record === this.recordValue && said.path === location.pathname + location.search && Date.now() - said.time < SAID_FOR) {
             sessionStorage.removeItem(SAID);
-            this.toast(said.message, 'success');
+            // On the next task: the region of the toasts comes after the record in the page, its controller is not
+            // connected yet and would miss the event
+            setTimeout(() => this.toast(said.message, 'success'), 0);
         }
     }
 

@@ -2526,10 +2526,22 @@ page = await open(1440, '/intervention-record/show/4');
     await settle(page);
     await page.click(`${wfRecord} .crudit-ui-menu__item[data-transition=finish]`);
     await settle(page);
-    await page.click('#crudit-confirm .crudit-action');
-    const leave = `[id="${await page.$eval('form[name="intervention_record"]', (form) => form.id)}-leave"]`;
-    await page.waitForFunction((id) => document.querySelector(id)?.open, {timeout: 5000}, leave);
-    await page.keyboard.press('Escape');
+    // With Turbo, the visit is held by the dialog of the form guard; without it, the page is left by the browser, whose
+    // native warning (beforeunload) is the only question: stay, both times.
+    if (await page.evaluate(() => Boolean(window.Turbo?.visit))) {
+        await page.click('#crudit-confirm .crudit-action');
+        const leave = `[id="${await page.$eval('form[name="intervention_record"]', (form) => form.id)}-leave"]`;
+        await page.waitForFunction((id) => document.querySelector(id)?.open, {timeout: 5000}, leave);
+        await page.keyboard.press('Escape');
+    } else {
+        const warned = new Promise((resolve) => page.once('dialog', async (dialog) => {
+            await dialog.dismiss();
+            resolve(dialog.type());
+        }));
+        await page.click('#crudit-confirm .crudit-action');
+        const none = new Promise((resolve) => setTimeout(() => resolve(null), 5000));
+        assert.equal(await Promise.race([warned, none]), 'beforeunload', 'record: leaving with unsaved changes is asked first');
+    }
     await page.waitForFunction(() => document.querySelector('#crudit-ui-toasts')?.textContent.includes('INT-04: status changed from'), {timeout: 3000});
     const locked = await page.evaluate(() => {
         const form = document.querySelector('form[name="intervention_record"]');
