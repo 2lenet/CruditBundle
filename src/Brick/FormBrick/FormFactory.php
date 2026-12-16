@@ -15,6 +15,7 @@ use Lle\CruditBundle\Contracts\CrudConfigInterface;
 use Lle\CruditBundle\Dto\BrickView;
 use Lle\CruditBundle\Dto\Path;
 use Lle\CruditBundle\Exception\CruditException;
+use Lle\CruditBundle\Form\Type\GroupType;
 use Lle\CruditBundle\Resolver\ResourceResolver;
 use Lle\CruditBundle\Service\NavigationStack;
 use Symfony\Component\Form\Extension\Core\Type\FormType;
@@ -54,6 +55,11 @@ class FormFactory extends AbstractBasicBrickFactory
         $resource = $this->getResource($brickConfigurator);
 
         $form = $this->generateForm($brickConfigurator, $resource);
+        if ($brickConfigurator->isRecord()) {
+            // Before the request is read: a field of a section left out is not set to null
+            $this->keepSections($form, $brickConfigurator->getCrudConfig()->getShowFormSections());
+        }
+        $this->checkName($form, $brickConfigurator);
         $this->bindRequest($form, $brickConfigurator, $resource);
         /** @var FormConfig $brickConfigurator */
         $view = new BrickView($brickConfigurator);
@@ -66,7 +72,9 @@ class FormFactory extends AbstractBasicBrickFactory
                 'form' => $form->createView(),
                 'resource' => $resource,
                 'options' => $brickConfigurator->getOptions(),
-                'cancel_path' => $brickConfigurator->getCancelPath() ?? $this->getTabCancelPath($brickConfigurator),
+                'cancel_path' => $brickConfigurator->getCancelPath() ?? $this->getRecordPath($brickConfigurator) ?? $this->getTabCancelPath($brickConfigurator),
+                // The form is the record itself (lot 3.3.g): "Discard changes", the buttons disabled without changes, Ctrl+S
+                'record' => $brickConfigurator->isRecord(),
                 'default_path' => $brickConfigurator->getCrudConfig()->getPath(),
                 'back_url' => $this->navigationStack->peek(),
                 'columns' => $this->getColumns($brickConfigurator),
@@ -144,6 +152,95 @@ class FormFactory extends AbstractBasicBrickFactory
     }
 
     /**
+     * The record itself, for "Discard changes" of a form that is the record (lot 3.3.g): loaded again, its values saved.
+     * Null: another form.
+     */
+    private function getRecordPath(FormConfig $brickConfig): ?Path
+    {
+        $id = $this->getRequest()->attributes->get('id');
+        if (!$brickConfig->isRecord() || !$id) {
+            return null;
+        }
+
+        return $brickConfig->getCrudConfig()->getPath(CrudConfigInterface::SHOW, ['id' => $id]);
+    }
+
+    /**
+     * Only the sections of the form kept on the record (getShowFormSections(), lot 3.3.g): a section is a GroupType
+     * and the fields after it, up to the next one; the fields before the first section stay. A name that is not a
+     * section of the form is refused: the record would lose a section without a word.
+     *
+     * @param list<string>|null $sections
+     */
+    private function keepSections(FormInterface $form, ?array $sections): void
+    {
+        if (null === $sections) {
+            return;
+        }
+        $groups = [];
+        $kept = true;
+        foreach ($form->all() as $name => $child) {
+            if ($this->isSection($child)) {
+                $groups[] = (string) $name;
+                $kept = \in_array((string) $name, $sections, true);
+            }
+            if (!$kept) {
+                $form->remove((string) $name);
+            }
+        }
+        $unknown = array_diff($sections, $groups);
+        if ([] !== $unknown) {
+            throw new CruditException(sprintf(
+                'getShowFormSections() of %s gives "%s", which is not a section (GroupType) of the form; its sections: "%s".',
+                $form->getConfig()->getType()->getInnerType()::class,
+                implode('", "', $unknown),
+                implode('", "', $groups),
+            ));
+        }
+    }
+
+    /**
+     * A section of a form: a GroupType, or a type of the project whose parents lead to it (getParent()).
+     */
+    private function isSection(FormInterface $child): bool
+    {
+        for ($type = $child->getConfig()->getType(); null !== $type; $type = $type->getParent()) {
+            if ($type->getInnerType() instanceof GroupType) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * The form of the record and a form of its tabs (lot 3.3.g) share the page and its request: with the same name,
+     * both would be sent together, and saved. Refused: one of them must get another name (getBlockPrefix()). The name
+     * of the form of the record is kept in the request (not in this service: a worker serves several requests).
+     */
+    private function checkName(FormInterface $form, FormConfig $brickConfig): void
+    {
+        $attributes = $this->getRequest()->attributes;
+        $name = $form->getName();
+        // In both orders: a project may put the tabs before the form of the record (getShowFormBricks())
+        if ($brickConfig->isRecord()) {
+            $attributes->set('_crudit_record_form', $name);
+            /** @var list<string> $tabs */
+            $tabs = $attributes->get('_crudit_tab_forms', []);
+            $clash = \in_array($name, $tabs, true);
+        } else {
+            $attributes->set('_crudit_tab_forms', [...$attributes->get('_crudit_tab_forms', []), $name]);
+            $clash = $attributes->get('_crudit_record_form') === $name;
+        }
+        if ($clash) {
+            throw new CruditException(sprintf(
+                'The form "%s" of a tab has the name of the form of the record: both would be sent together. Give one of them another name (getBlockPrefix() of its type).',
+                $name,
+            ));
+        }
+    }
+
+    /**
      * Cancel in a form of a tab of the record: back to the record, on that tab (the changes are dropped), not to the
      * list. Null: the form is not in a tab, or the project gave its own path (setCancelPath()).
      */
@@ -168,7 +265,7 @@ class FormFactory extends AbstractBasicBrickFactory
     private function canSaveAndNew(FormConfig $brickConfig, object $resource): bool
     {
         $option = $brickConfig->getSaveAndNew();
-        if (false === $option || $brickConfig->isSublist() || ($brickConfig->getOptions()['horizontalForm'] ?? false)) {
+        if (false === $option || $brickConfig->isRecord() || $brickConfig->isSublist() || ($brickConfig->getOptions()['horizontalForm'] ?? false)) {
             return false;
         }
         if (null === $option && $this->isPersisted($resource)) {
@@ -316,7 +413,8 @@ class FormFactory extends AbstractBasicBrickFactory
     {
         // a form under a sublist: back to the record by default, on its tab, its form open again
         $paths = [$brickConfig->getSuccessRedirectPath()];
-        if ($brickConfig->isUnderSublist()) {
+        // the record that is its own form: the record again, saved
+        if ($brickConfig->isUnderSublist() || $brickConfig->isRecord()) {
             $paths[] = $brickConfig->getCrudConfig()->getPath(CrudConfigInterface::SHOW);
         }
         $paths[] = $brickConfig->getCrudConfig()->getAfterEditPath();

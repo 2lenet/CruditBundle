@@ -125,9 +125,10 @@ abstract class AbstractCrudConfig implements CrudConfigInterface
         )
             ->setRole(sprintf('ROLE_%s_%s', $this->getName(), CrudConfigInterface::SHOW));
 
+        // A record that is its own form (lot 3.3.g) is edited on the record: the edit page stays valid
         $actions[CrudConfigInterface::ACTION_EDIT] = EditAction::new(
             'action.edit',
-            $this->getPath(CrudConfigInterface::EDIT),
+            $this->getPath($this->getShowMode() === CrudConfigInterface::SHOW_MODE_FORM ? CrudConfigInterface::SHOW : CrudConfigInterface::EDIT),
             Icon::new('edit')
         )
             ->setRole(sprintf('ROLE_%s_%s', $this->getName(), CrudConfigInterface::EDIT));
@@ -284,7 +285,7 @@ abstract class AbstractCrudConfig implements CrudConfigInterface
             $showBricks[] = $tabs;
         }
 
-        return [
+        $bricks = [
             CrudConfigInterface::INDEX => $indexBricks,
             CrudConfigInterface::SHOW => $showBricks,
             CrudConfigInterface::EDIT => [
@@ -298,6 +299,38 @@ abstract class AbstractCrudConfig implements CrudConfigInterface
                     ->setForm($this->getFormType(CrudConfigInterface::NEW)),
             ],
         ];
+        if ($this->getShowMode() === CrudConfigInterface::SHOW_MODE_FORM) {
+            $bricks[CrudConfigInterface::SHOW_FORM] = $this->getShowFormBricks();
+        }
+
+        return $bricks;
+    }
+
+    /**
+     * The record that is its own form (lot 3.3.g): its header without "Edit" (Save is the primary action, in the bar
+     * of the form), its alert and key information (a ShowConfig without fields), the form to edit it (the one of the
+     * edit page, its sections of getShowFormSections()), then its tabs.
+     *
+     * @return BrickConfigInterface[]
+     */
+    protected function getShowFormBricks(): array
+    {
+        $actions = $this->getShowActions();
+        unset($actions[CrudConfigInterface::ACTION_EDIT]);
+
+        $bricks = [
+            LinksConfig::new(['title' => $this->getTitle('show')])->setActions($actions),
+            ShowConfig::new(),
+            FormConfig::new()
+                ->setForm($this->getFormType(CrudConfigInterface::EDIT))
+                ->setRecord(true),
+        ];
+        $tabs = $this->getTabConfig();
+        if ($tabs) {
+            $bricks[] = $tabs;
+        }
+
+        return $bricks;
     }
 
     public function getTabConfig(): ?TabConfig
@@ -507,5 +540,15 @@ abstract class AbstractCrudConfig implements CrudConfigInterface
     public function isShowStatusInHeader(): bool
     {
         return true;
+    }
+
+    public function getShowMode(): string
+    {
+        return CrudConfigInterface::SHOW_MODE_READ;
+    }
+
+    public function getShowFormSections(): ?array
+    {
+        return null;
     }
 }

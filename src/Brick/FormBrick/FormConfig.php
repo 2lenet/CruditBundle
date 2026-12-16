@@ -58,6 +58,9 @@ class FormConfig extends AbstractBrickConfig
     /** Names the record in the dialog of leaving with unsaved changes ("the visit V-0412") */
     private ?string $subject = null;
 
+    /** The form is the record itself (lot 3.3.g): see setRecord() */
+    private bool $record = false;
+
     public static function new(array $options = []): self
     {
         return new self($options);
@@ -186,6 +189,24 @@ class FormConfig extends AbstractBrickConfig
         $result = $this->datasource;
 
         return $result;
+    }
+
+    /**
+     * The form is the record itself (lot 3.3.g, CrudConfigInterface::SHOW_FORM): saved, the record is shown again with
+     * the message of success (unless setSuccessRedirectPath()); "Discard changes" loads the record again in place of
+     * Cancel; without changes, Discard and Save are disabled; Ctrl+S saves; no "Save and create another"; only the
+     * sections of CrudConfigInterface::getShowFormSections().
+     */
+    public function setRecord(bool $record): self
+    {
+        $this->record = $record;
+
+        return $this;
+    }
+
+    public function isRecord(): bool
+    {
+        return $this->record;
     }
 
     public function getCancelPath(): ?Path

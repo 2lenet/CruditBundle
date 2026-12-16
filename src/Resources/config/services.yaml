@@ -115,6 +115,8 @@ services:
     # The status of a record, beside its title (lot 3.3.a)
     Lle\CruditBundle\Brick\ShowBrick\ShowStatus: ~
 
+    Lle\CruditBundle\Brick\ShowBrick\ShowMode: ~
+
     Lle\CruditBundle\Builder\FilterViewBuilder: ~
 
     Lle\CruditBundle\Builder\PagerViewBuilder: ~

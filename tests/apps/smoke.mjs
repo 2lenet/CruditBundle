@@ -2473,6 +2473,145 @@ for (const [dark, rtl] of [[true, false], [false, true]]) {
 }
 ok('tags: toggle buttons grouped, saved at once, keyboard, announced, put back when refused, read only, phone');
 
+// ---------- The record that is its own form (lot 3.3.g): /client-record, the client 1 can be edited, the client 3 is
+// blocked. Without changes, Discard and Save are disabled and say so; Ctrl S saves and stays on the record; "Discard
+// changes" loads the record again without asking; a link asks before leaving the changes; a record locked is read.
+page = await open(1440, '/client-record/show/1');
+{
+    const recordBar = '.crudit-ui-form-actions--reset';
+    const said = (text) => page.waitForFunction((text) => document.querySelector('.crudit-ui-form-actions--reset [role="status"]')?.textContent === text, {timeout: 5000}, text);
+    const dirty = (value) => page.waitForFunction((value) => document.querySelector('form[name="client"]')?.dataset.formDirty === value, {timeout: 5000}, value);
+    const disabled = () => page.$$eval(`${recordBar} .crudit-ui-form-actions__cancel, ${recordBar} .crudit-ui-form-actions__save`, (buttons) => buttons.map((button) => button.getAttribute('aria-disabled')));
+    const ctrlS = async () => {
+        await page.keyboard.down('Control');
+        await page.keyboard.press('s');
+        await page.keyboard.up('Control');
+    };
+    await dirty('false');
+    const name = await page.$eval('#client_name', (input) => input.value);
+    assert.deepEqual(await disabled(), ['true', 'true'], 'record: without changes, Discard and Save are disabled');
+    assert.equal(await page.$eval(`${recordBar} .crudit-ui-form-actions__save`, (save) => save.getAttribute('aria-keyshortcuts')), 'Control+S Meta+S');
+    await page.click(`${recordBar} .crudit-ui-form-actions__save`);
+    await said('Nothing to save: no changes');
+    assert.ok(new URL(page.url()).pathname.endsWith('/client-record/show/1'), 'record: Save without changes sends nothing');
+
+    // "Discard changes": the record again, without the dialog, the values saved, said
+    await page.click('#client_name');
+    await page.fill('#client_name', `${name} X`);
+    await dirty('true');
+    assert.deepEqual(await disabled(), [null, null], 'record: with changes, Discard and Save are usable');
+    await page.click(`${recordBar} .crudit-ui-form-actions__cancel`);
+    await said('Changes discarded');
+    assert.equal(await page.$eval('#client_name', (input) => input.value), name, 'record: Discard changes gives back the values saved');
+    assert.equal(await page.evaluate(() => [...document.querySelectorAll('dialog')].some((dialog) => dialog.open)), false, 'record: Discard changes does not ask to leave');
+
+    // A link of the page with changes: asks first
+    await page.click('#client_name');
+    await page.fill('#client_name', `${name} X`);
+    await dirty('true');
+    await page.click('main a[href$="/client-record/"]');
+    await page.waitForFunction(() => [...document.querySelectorAll('dialog')].some((dialog) => dialog.open), {timeout: 5000});
+    await page.keyboard.press('Escape');
+    assert.equal(await page.$eval('#client_name', (input) => input.value), `${name} X`, 'record: staying keeps the changes');
+
+    // Ctrl S: saved, the record again with the message of success, still the form
+    await ctrlS();
+    await page.waitForFunction((title) => document.querySelector('h1')?.textContent.trim() === title, {timeout: 10000}, `${name} X`);
+    assert.ok(new URL(page.url()).pathname.endsWith('/client-record/show/1'), 'record: saved, the record is shown again');
+    // Under Turbo, the toast may come just after the title (its controller connected after the render)
+    await page.waitForFunction(() => document.querySelectorAll('.crudit-ui-toast').length > 0, {timeout: 3000});
+    await dirty('false');
+    assert.deepEqual(await disabled(), ['true', 'true'], 'record: saved, nothing more to save');
+    await axe(page, 'record that is its own form');
+    // Back as it was, for the next runs
+    await page.click('#client_name');
+    await page.fill('#client_name', name);
+    await dirty('true');
+    await ctrlS();
+    await page.waitForFunction((title) => document.querySelector('h1')?.textContent.trim() === title, {timeout: 10000}, name);
+
+    await page.setViewport({width: 360, height: 800});
+    await settle(page);
+    assert.deepEqual(await page.$eval(`${recordBar} .crudit-ui-form-actions__cancel`, (link) => [link.innerText.trim(), link.getAttribute('aria-label')]), ['Discard', 'Discard changes'], 'record: the short label on a phone');
+    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), 'record: no horizontal scroll on a phone');
+    await axe(page, 'record that is its own form at 360');
+}
+await page.close();
+page = await open(1440, '/client-record/show/3');
+assert.equal(await page.$('form[name="client"]'), null, 'record: a blocked client is read');
+assert.match(await page.$eval('.crudit-show__read-only', (alert) => alert.textContent), /Blocked client: it can no longer be edited\./, 'record: read, with the reason');
+await page.close();
+// A transition that locks the record (/intervention-record: done or cancelled is locked) loads the page again: the
+// record read, with the reason, the message of the transition said by the page loaded. INT-02 is still open here.
+page = await open(1440, '/intervention-record/show/2');
+{
+    const wfRecord = '[data-2lenet--crudit-bundle--workflow-record-value="INTERVENTIONRECORD-2"]';
+    assert.equal(await page.$eval('.crudit-show', (record) => record.dataset.cruditRecordMode), 'form', 'record: the mode shown');
+    assert.ok(await page.$('form[name="intervention_record"]'), 'record: an open intervention is the form');
+    // On the record, not on window: Turbo renders the page again without loading window again
+    await page.evaluate(() => { document.querySelector('.crudit-show').dataset.notReloaded = 'true'; });
+    await page.click(`${wfRecord} .crudit-workflow__trigger`);
+    await settle(page);
+    const lock = await page.$$eval(`${wfRecord} .crudit-ui-menu__item`, (items) => items.map((item) => item.dataset.transition).find((transition) => ['cancel', 'finish'].includes(transition)));
+    assert.ok(lock, 'record: a transition that locks it');
+    await page.click(`${wfRecord} .crudit-ui-menu__item[data-transition=${lock}]`);
+    await settle(page);
+    await Promise.all([page.waitForNavigation(), page.click('#crudit-confirm .crudit-action')]);
+    assert.equal(await page.$eval('.crudit-show', (record) => record.dataset.notReloaded), undefined, 'record: loaded again');
+    assert.equal(await page.$eval('.crudit-show', (record) => record.dataset.cruditRecordMode), 'read', 'record: locked, read');
+    assert.equal(await page.$('form[name="intervention_record"]'), null, 'record: no more form');
+    assert.match(await page.$eval('.crudit-show__read-only', (alert) => alert.textContent), /Done or cancelled intervention: it can no longer be edited\./, 'record: read, with the reason');
+    await page.waitForFunction(() => document.querySelector('#crudit-ui-toasts')?.textContent.includes('INT-02: status changed from'), {timeout: 3000});
+}
+await page.close();
+// The same with unsaved changes (INT-04, in progress): the page asks first; who stays sees the message and a form locked,
+// which sends nothing (Ctrl S included).
+page = await open(1440, '/intervention-record/show/4');
+{
+    const wfRecord = '[data-2lenet--crudit-bundle--workflow-record-value="INTERVENTIONRECORD-4"]';
+    await page.click('#intervention_record_technician');
+    await page.type('#intervention_record_technician', ' (backup)');
+    await page.waitForFunction(() => document.querySelector('form[name="intervention_record"]').dataset.formDirty === 'true', {timeout: 3000});
+    await page.click(`${wfRecord} .crudit-workflow__trigger`);
+    await settle(page);
+    await page.click(`${wfRecord} .crudit-ui-menu__item[data-transition=finish]`);
+    await settle(page);
+    // With Turbo, the visit is held by the dialog of the form guard; without it, the page is left by the browser, whose
+    // native warning (beforeunload) is the only question: stay, both times.
+    if (await page.evaluate(() => Boolean(window.Turbo?.visit))) {
+        await page.click('#crudit-confirm .crudit-action');
+        const leave = `[id="${await page.$eval('form[name="intervention_record"]', (form) => form.id)}-leave"]`;
+        await page.waitForFunction((id) => document.querySelector(id)?.open, {timeout: 5000}, leave);
+        await page.keyboard.press('Escape');
+    } else {
+        const warned = new Promise((resolve) => page.once('dialog', async (dialog) => {
+            await dialog.dismiss();
+            resolve(dialog.type());
+        }));
+        await page.click('#crudit-confirm .crudit-action');
+        const none = new Promise((resolve) => setTimeout(() => resolve(null), 5000));
+        assert.equal(await Promise.race([warned, none]), 'beforeunload', 'record: leaving with unsaved changes is asked first');
+    }
+    await page.waitForFunction(() => document.querySelector('#crudit-ui-toasts')?.textContent.includes('INT-04: status changed from'), {timeout: 3000});
+    const locked = await page.evaluate(() => {
+        const form = document.querySelector('form[name="intervention_record"]');
+        let sent = 0;
+        form.addEventListener('submit', () => sent++);
+        document.querySelector('#intervention_record_technician').dispatchEvent(new KeyboardEvent('keydown', {key: 's', code: 'KeyS', ctrlKey: true, bubbles: true, cancelable: true}));
+        return {
+            url: location.pathname,
+            locked: form.dataset.cruditLocked,
+            readOnly: document.querySelector('#intervention_record_technician').readOnly,
+            typed: document.querySelector('#intervention_record_technician').value.endsWith(' (backup)'),
+            save: document.querySelector(`[form="${CSS.escape(form.id)}"][type="submit"]`)?.getAttribute('aria-disabled'),
+            sent,
+        };
+    });
+    assert.deepEqual(locked, {url: '/intervention-record/show/4', locked: 'true', readOnly: true, typed: true, save: 'true', sent: 0}, 'record: locked with unsaved changes, who stays has a form locked that sends nothing');
+}
+await page.close();
+ok('record that is its own form: disabled without changes, Ctrl S, discard, leaving, locked, phone, locked by its status');
+
 // ---------- Turbo cache hook / reduced motion: no errors
 console.log(errors.length ? 'ERRORS:\n' + errors.join('\n') : 'no console errors');
 console.log(`${passed} checks passed`);

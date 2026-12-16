@@ -124,6 +124,9 @@ crudit:
         updated: "geändert am %date%"
         updated_by: "geändert am %date% von %author%"
         tabs: "Zugehörige Informationen"
+        read_only:
+            forbidden: "Sie können diesen Datensatz nicht bearbeiten: Ihnen fehlen die Rechte."
+            unavailable: "Dieser Datensatz kann nicht mehr bearbeitet werden."
 
     eip:
         edit: "%label% bearbeiten (%entity%)"
@@ -219,6 +222,7 @@ crudit:
             export: "Der Export konnte nicht erstellt werden."
             delete: "Dieses Objekt kann nicht gelöscht werden."
             resource_not_found: "Die Ressource wurde nicht gefunden."
+            record_locked: "Ihre Änderungen wurden nicht gespeichert: Dieser Datensatz kann nicht mehr bearbeitet werden."
 
     error:
         generic:

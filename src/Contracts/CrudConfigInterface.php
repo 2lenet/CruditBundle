@@ -18,11 +18,18 @@ interface CrudConfigInterface
 {
     public const INDEX = 'INDEX';
     public const SHOW = 'SHOW';
+    /** The record that is its own form (getShowMode() 'form', lot 3.3.g): its bricks in getBrickConfigs() */
+    public const SHOW_FORM = 'SHOW_FORM';
     public const EDIT = 'EDIT';
     public const NEW = 'NEW';
     public const DELETE = 'DELETE';
     public const EXPORT = 'EXPORT';
     public const SORT = 'SORT';
+
+    /** getShowMode(): the record is read, "Edit" leads to the edit page (the default) */
+    public const SHOW_MODE_READ = 'read';
+    /** getShowMode(): the record is the form to edit it, its tabs below (lot 3.3.g) */
+    public const SHOW_MODE_FORM = 'form';
 
     public const ACTION_LIST = 'list';
     public const ACTION_SHOW = 'show';
@@ -169,4 +176,19 @@ interface CrudConfigInterface
 
     /** The first workflow field of the record is its status, beside its title, rather than in its section */
     public function isShowStatusInHeader(): bool;
+
+    /**
+     * How the record is shown (lot 3.3.g): SHOW_MODE_READ (the default), or SHOW_MODE_FORM, the record is the form to
+     * edit it (the bricks of SHOW_FORM in getBrickConfigs()), when the user may edit it (ShowMode): else it is read,
+     * with the reason.
+     */
+    public function getShowMode(): string;
+
+    /**
+     * The sections of the form kept on a record that is its own form, by the names of their GroupType in the form
+     * (a section in a tab is not shown twice); the fields before the first section are always kept. Null: all of them.
+     *
+     * @return list<string>|null
+     */
+    public function getShowFormSections(): ?array;
 }

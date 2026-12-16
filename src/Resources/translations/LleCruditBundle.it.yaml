@@ -124,6 +124,9 @@ crudit:
         updated: "modificato il %date%"
         updated_by: "modificato il %date% da %author%"
         tabs: "Informazioni correlate"
+        read_only:
+            forbidden: "Non puoi modificare questa scheda: non hai i diritti."
+            unavailable: "Questa scheda non può più essere modificata."
 
     eip:
         edit: "Modifica %label% (%entity%)"
@@ -219,6 +222,7 @@ crudit:
             export: "Non è stato possibile generare l'esportazione."
             delete: "Impossibile eliminare questo oggetto."
             resource_not_found: "La risorsa non è stata trovata."
+            record_locked: "Le modifiche non sono state salvate: questa scheda non può più essere modificata."
 
     error:
         generic:

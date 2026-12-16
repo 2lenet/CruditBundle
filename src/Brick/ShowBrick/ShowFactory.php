@@ -10,6 +10,7 @@ use Lle\CruditBundle\Contracts\CrudConfigInterface;
 use Lle\CruditBundle\Dto\BrickView;
 use Lle\CruditBundle\Dto\Field\Field;
 use Lle\CruditBundle\Dto\FieldView;
+use Lle\CruditBundle\Dto\ResourceView;
 use Lle\CruditBundle\Exception\CruditException;
 use Lle\CruditBundle\Field\AbstractField;
 use Lle\CruditBundle\Registry\FieldRegistry;
@@ -24,6 +25,8 @@ use Symfony\Component\HttpFoundation\RequestStack;
  * sections are in 2 columns on a wide screen as soon as there are 2 with a title (the card without title does not count), a wide one (getShowWideSections()) alone on its
  * line. The status is beside the title
  * (ShowStatus): it is left out of its section. When the element was created and modified is in the header too.
+ * Lot 3.3.g: on a record that is its own form (SHOW_FORM), a ShowConfig without fields gives the alert and the key
+ * information above the form; a record that would be its own form and is read says why at its top (ShowMode).
  */
 class ShowFactory extends AbstractBasicBrickFactory
 {
@@ -32,6 +35,7 @@ class ShowFactory extends AbstractBasicBrickFactory
         RequestStack $requestStack,
         private readonly ShowStatus $showStatus,
         private readonly FieldRegistry $fieldRegistry,
+        private readonly ShowMode $showMode,
     ) {
         parent::__construct($resourceResolver, $requestStack);
     }
@@ -53,6 +57,8 @@ class ShowFactory extends AbstractBasicBrickFactory
             $sections = [];
             $highlights = [];
             $alert = null;
+            $readOnly = null;
+            $record = null;
             if ($item !== null) {
                 $resource = $this->resourceResolver->resolve(
                     $item,
@@ -67,6 +73,8 @@ class ShowFactory extends AbstractBasicBrickFactory
                         ->getFields();
                 }
                 $alert = $crudConfig->getShowAlert($item);
+                $readOnly = $this->getReadOnly($brickConfigurator, $item);
+                $record = $this->getRecord($brickConfigurator, $resource);
             }
 
             $view
@@ -79,11 +87,55 @@ class ShowFactory extends AbstractBasicBrickFactory
                     'sections' => $sections,
                     'highlights' => $highlights,
                     'alert' => $alert,
+                    'read_only' => $readOnly,
+                    'record' => $record,
                     'section_columns' => $this->getSectionColumns($sections),
                 ]);
         }
 
         return $view;
+    }
+
+    /**
+     * A record that would be its own form (lot 3.3.g) and is read: why, said at its top (ShowMode). Null: no reason
+     * (a record read by its configuration, or "Edit" hidden by displayIf()).
+     *
+     * @return array{reason: string, domain: ?string}|null
+     */
+    private function getReadOnly(ShowConfig $brickConfig, object $item): ?array
+    {
+        if ($brickConfig->getPageKey() !== CrudConfigInterface::SHOW) {
+            return null;
+        }
+        $decision = $this->showMode->resolve($brickConfig->getCrudConfig(), $item);
+        if ($decision->editable || $decision->reason === null) {
+            return null;
+        }
+
+        return ['reason' => $decision->reason, 'domain' => $decision->reasonDomain];
+    }
+
+    /**
+     * The record of a CRUD in mode form (lot 3.3.g): its key (<CRUD>-<id of the element>, as the status of
+     * field/workflow.html.twig gives it) and the mode shown, the form or read. A transition that changes the mode loads
+     * the page again (workflow_controller.js, TraitCrudController::workflowTransition()). Null: a record read by its
+     * configuration.
+     *
+     * @return array{key: string, mode: string}|null
+     */
+    private function getRecord(ShowConfig $brickConfig, ResourceView $resource): ?array
+    {
+        $crudConfig = $brickConfig->getCrudConfig();
+        if ($crudConfig->getShowMode() !== CrudConfigInterface::SHOW_MODE_FORM) {
+            return null;
+        }
+
+        return [
+            'key' => $crudConfig->getName() . '-' . $resource->getId(),
+            'mode' => $brickConfig->getPageKey() === CrudConfigInterface::SHOW_FORM
+                ? CrudConfigInterface::SHOW_MODE_FORM
+                : CrudConfigInterface::SHOW_MODE_READ,
+        ];
     }
 
     /**
@@ -98,7 +150,8 @@ class ShowFactory extends AbstractBasicBrickFactory
     private function withoutStatus(ShowConfig $brickConfig, array $fields): array
     {
         $crudConfig = $brickConfig->getCrudConfig();
-        $status = $brickConfig->getPageKey() === CrudConfigInterface::SHOW && $this->showStatus->hasHeader($crudConfig)
+        $status = \in_array($brickConfig->getPageKey(), [CrudConfigInterface::SHOW, CrudConfigInterface::SHOW_FORM], true)
+            && $this->showStatus->hasHeader($crudConfig)
             ? $this->showStatus->find($crudConfig)
             : null;
         if ($status === null) {
