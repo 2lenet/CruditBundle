@@ -17,8 +17,8 @@ const SAID_FOR = 30000;
  * On the record of a CRUD in mode form (lot 3.3.g, brick/show_item: data-crudit-record, data-crudit-record-mode), the
  * mode shown is sent: a transition that locks the record, or opens it again, answers `reload` and the page is loaded
  * again; the form guard asks first if there are unsaved changes, the status is replaced before. Opened again, the
- * message is a flash of the page loaded. Locked (`locked`), the message is said at once, and again by the page loaded
- * (sessionStorage: only that page, soon after), and the form of the record is locked before (its fields read only, its buttons disabled, a send refused): the user who stays on the page (unsaved
+ * message is a flash of the page loaded. Locked (`locked`), the message is said by the page loaded (sessionStorage: only
+ * that page, soon after), and at once too if the form has unsaved changes (the page asks first), and the form of the record is locked before (its fields read only, its buttons disabled, a send refused): the user who stays on the page (unsaved
  * changes) sees that the record can no longer be edited, and may still copy what was typed.
  */
 export default class extends Controller {
@@ -97,13 +97,19 @@ export default class extends Controller {
             // right if the visit is cancelled (the form guard)
             if (data.reload === true) {
                 if (data.locked === true) {
-                    this.toast(data.message, 'success');
+                    // Said at once only to who may stay on the page (unsaved changes: the form guard asks first), else
+                    // once, by the page loaded again
+                    let sayNow = this.recordFormDirty();
                     this.lockForm();
                     const url = new URL(window.location.href);
                     try {
                         sessionStorage.setItem(SAID, JSON.stringify({record: this.recordValue, path: url.pathname + url.search, time: Date.now(), message: data.message}));
                     } catch {
                         // Storage refused (private mode): said on this page only
+                        sayNow = true;
+                    }
+                    if (sayNow) {
+                        this.toast(data.message, 'success');
                     }
                 }
                 this.reload();
@@ -145,6 +151,11 @@ export default class extends Controller {
         const record = document.querySelector(`[data-crudit-record="${CSS.escape(this.recordValue)}"]`);
 
         return record?.dataset.cruditRecordMode ?? null;
+    }
+
+    // The form of the record has unsaved changes (data-form-dirty, the form guard of CruditUiBundle)
+    recordFormDirty() {
+        return [...document.querySelectorAll('form:has(input[name="_crudit_record"])')].some((form) => form.dataset.formDirty === 'true');
     }
 
     // The form of the record (brick/form: its field _crudit_record) locked: the fields that are typed in read only (what

@@ -70,7 +70,8 @@ trait TraitCrudController
         $views = $this->getBrickBuilder()->build($this->config, $page);
         $response = $this->render('@LleCrudit/crud/index.html.twig', ['views' => $views]);
         $response = $this->getBrickResponseCollector()->handle($request, $response);
-        if ($locked) {
+        // A brick that answers a redirect keeps it: a 409 would break it
+        if ($locked && !$response->isRedirection()) {
             $response->setStatusCode(Response::HTTP_CONFLICT);
         }
 

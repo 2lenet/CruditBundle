@@ -575,8 +575,9 @@ values saved) and **Save** (the record shown again, with the message of success)
   "Edit" hidden by `displayIf()` gives a record read, without reason.
 
 A change of status (workflow) that locks the record, or opens it again, loads the page again: the record is then read,
-or the form. The other changes of status replace the status in place. When it locks the record, its message is said at
-once (and by the page loaded) and the form is locked before the page leaves: who stays on the page (unsaved changes) can no longer send it.
+or the form. The other changes of status replace the status in place. When it locks the record, its message is said by
+the page loaded, and the form is locked before the page leaves. With unsaved changes, the page asks first: the message is
+then said at once too, and who stays on the page can no longer send the form.
 
 The form sent to a record locked meanwhile (a colleague changed its status) is refused: nothing is saved, the record is
 shown read, with "Your changes have not been saved" (an answer `409 Conflict`).
