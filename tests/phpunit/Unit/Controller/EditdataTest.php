@@ -7,6 +7,7 @@ use Lle\CruditBundle\Controller\AbstractCrudController;
 use Lle\CruditBundle\Controller\TraitCrudController;
 use Lle\CruditBundle\Datasource\AbstractDoctrineDatasource;
 use Lle\CruditBundle\Dto\Field\Field;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\LoggerInterface;
@@ -23,7 +24,7 @@ use Symfony\Contracts\Translation\TranslatorInterface;
 
 class EditdataTest extends TestCase
 {
-    private \stdClass $item;
+    private object $item;
 
     private AbstractDoctrineDatasource&MockObject $datasource;
 
@@ -222,6 +223,50 @@ class EditdataTest extends TestCase
         self::assertSame(Response::HTTP_BAD_REQUEST, $response->getStatusCode());
     }
 
+    public static function lockedProvider(): iterable
+    {
+        // The reason of the record in the domain of the CRUD, the message of Crudit without one
+        yield 'a reason' => ['order.locked_invoiced', 'order.locked_invoiced@orders'];
+        yield 'false' => [false, 'crudit.flash.error.edit_locked@LleCruditBundle'];
+    }
+
+    #[DataProvider('lockedProvider')]
+    public function testALockedResourceIsRefused(bool|string $canEdit, string $message): void
+    {
+        $this->item = new class ($canEdit) {
+            public function __construct(private bool|string $canEdit)
+            {
+            }
+
+            public function canEdit(): bool|string
+            {
+                return $this->canEdit;
+            }
+        };
+        $this->datasource->expects(self::never())->method('fillFromData');
+        $this->datasource->expects(self::never())->method('save');
+
+        $response = $this->editdata([Field::new('label')->setEditInPlace(true)], ['label' => 'new label']);
+
+        self::assertSame(Response::HTTP_FORBIDDEN, $response->getStatusCode());
+        self::assertSame(['status' => 'ko', 'message' => $message], json_decode($response->getContent(), true));
+    }
+
+    public function testAnEditableResourceIsSaved(): void
+    {
+        $this->item = new class {
+            public function canEdit(): bool
+            {
+                return true;
+            }
+        };
+        $this->datasource->expects(self::once())->method('fillFromData');
+
+        $response = $this->editdata([Field::new('label')->setEditInPlace(true)], ['label' => 'new label']);
+
+        self::assertSame(Response::HTTP_OK, $response->getStatusCode());
+    }
+
     /**
      * @param Field[] $eipFields
      * @param string[] $roles granted in addition to ROLE_ORDER_EDIT
@@ -239,6 +284,7 @@ class EditdataTest extends TestCase
         $config->method('getName')->willReturn('ORDER');
         $config->method('getDatasource')->willReturn($this->datasource);
         $config->method('getEipFields')->willReturn($eipFields);
+        $config->method('getTranslationDomain')->willReturn('orders');
 
         if ($editRole) {
             $roles[] = 'ROLE_ORDER_EDIT';
@@ -291,6 +337,9 @@ class EditdataTest extends TestCase
         );
         $request->setMethod('POST');
 
-        return $controller->editdata($id, $request, $this->createMock(TranslatorInterface::class), $validator);
+        $translator = $this->createMock(TranslatorInterface::class);
+        $translator->method('trans')->willReturnCallback(fn(string $id, array $parameters = [], ?string $domain = null) => $id . '@' . $domain);
+
+        return $controller->editdata($id, $request, $translator, $validator);
     }
 }
