@@ -2470,7 +2470,8 @@ page = await open(1440, '/client-record/show/1');
     await ctrlS();
     await page.waitForFunction((title) => document.querySelector('h1')?.textContent.trim() === title, {timeout: 10000}, `${name} X`);
     assert.ok(new URL(page.url()).pathname.endsWith('/client-record/show/1'), 'record: saved, the record is shown again');
-    assert.ok(await page.$$eval('.crudit-ui-toast', (toasts) => toasts.length > 0), 'record: the message of success');
+    // Under Turbo, the toast may come just after the title (its controller connected after the render)
+    await page.waitForFunction(() => document.querySelectorAll('.crudit-ui-toast').length > 0, {timeout: 3000});
     await dirty('false');
     assert.deepEqual(await disabled(), ['true', 'true'], 'record: saved, nothing more to save');
     await axe(page, 'record that is its own form');
@@ -2499,7 +2500,8 @@ page = await open(1440, '/intervention-record/show/2');
     const wfRecord = '[data-2lenet--crudit-bundle--workflow-record-value="INTERVENTIONRECORD-2"]';
     assert.equal(await page.$eval('.crudit-show', (record) => record.dataset.cruditRecordMode), 'form', 'record: the mode shown');
     assert.ok(await page.$('form[name="intervention_record"]'), 'record: an open intervention is the form');
-    await page.evaluate(() => { window.notReloaded = true; });
+    // On the record, not on window: Turbo renders the page again without loading window again
+    await page.evaluate(() => { document.querySelector('.crudit-show').dataset.notReloaded = 'true'; });
     await page.click(`${wfRecord} .crudit-workflow__trigger`);
     await settle(page);
     const lock = await page.$$eval(`${wfRecord} .crudit-ui-menu__item`, (items) => items.map((item) => item.dataset.transition).find((transition) => ['cancel', 'finish'].includes(transition)));
@@ -2507,7 +2509,7 @@ page = await open(1440, '/intervention-record/show/2');
     await page.click(`${wfRecord} .crudit-ui-menu__item[data-transition=${lock}]`);
     await settle(page);
     await Promise.all([page.waitForNavigation(), page.click('#crudit-confirm .crudit-action')]);
-    assert.equal(await page.evaluate(() => window.notReloaded), undefined, 'record: loaded again');
+    assert.equal(await page.$eval('.crudit-show', (record) => record.dataset.notReloaded), undefined, 'record: loaded again');
     assert.equal(await page.$eval('.crudit-show', (record) => record.dataset.cruditRecordMode), 'read', 'record: locked, read');
     assert.equal(await page.$('form[name="intervention_record"]'), null, 'record: no more form');
     assert.match(await page.$eval('.crudit-show__read-only', (alert) => alert.textContent), /Done or cancelled intervention: it can no longer be edited\./, 'record: read, with the reason');
