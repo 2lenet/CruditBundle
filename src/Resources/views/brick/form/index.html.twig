@@ -25,6 +25,13 @@
         {% set form_attributes = form_attributes|merge({'id': id}) %}
     {% endif %}
 
+    {% set locked = view.data.locked ?? null %}
+    {% if locked is not null %}
+        {# The record cannot be edited (canEdit()): the form is shown disabled, with the reason #}
+        <div class="alert alert-warning" role="alert">
+            {{ locked is same as('') ? 'crudit.flash.error.edit_locked'|trans({}, 'LleCruditBundle') : locked|trans({}, view.data.translation_domain ?? 'messages') }}
+        </div>
+    {% endif %}
     {{ form_start(form, {'attr': form_attributes}) }}
     {{ form_errors(form) }}
     <div class="row">
@@ -120,7 +127,7 @@
             <a class="btn btn-danger" href="{{ cancelHref }}">
                 {{ 'crudit.action.cancel'|trans({}, 'LleCruditBundle') }}
             </a>
-            <button class="ms-auto btn btn-primary" type="submit">
+            <button class="ms-auto btn btn-primary" type="submit"{% if locked is not null %} disabled{% endif %}>
                 {{ 'crudit.action.save'|trans({}, 'LleCruditBundle') }}
             </button>
         </div>

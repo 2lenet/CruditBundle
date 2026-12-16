@@ -173,6 +173,8 @@ Your users may notice these changes, but your code does not have to change.
   without the right to see it) with an error message (the string returned by `canEdit()`, a translation key of the domain
   of the CRUD, or "This record can no longer be edited."), and the edit in place answers a 403 with this message: nothing
   is saved.
+- A form of modification on another page (a tab of the record, a page of the project) checks it too: it is shown
+  disabled with the reason, and is not saved. A form of creation or of a sublist is not concerned.
 - Only `true` opens the edition: `1`, `null` or `'yes'` lock it too, as they already disabled the button. Return a
   boolean, or the reason as a string.
 
