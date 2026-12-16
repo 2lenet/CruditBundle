@@ -1,7 +1,7 @@
 {
     "devDependencies": {
         "@fortawesome/fontawesome-free": "^5.15.3",
-        "@symfony/webpack-encore": "^4.0.0",
+        "@symfony/webpack-encore": "^7.2.1",
         "eslint": "^8.0.0",
         "eslint-webpack-plugin": "^4.2.0",
         "file-loader": "^6.2.0",
