@@ -23,6 +23,7 @@ use Symfony\Component\Security\Core\Authorization\AuthorizationCheckerInterface;
 use Symfony\Component\Security\Core\Exception\AccessDeniedException;
 use Symfony\Component\Security\Csrf\CsrfToken;
 use Symfony\Component\Security\Csrf\CsrfTokenManagerInterface;
+use Symfony\Contracts\Translation\TranslatorInterface;
 use Twig\Environment;
 
 /**
@@ -139,8 +140,10 @@ class ResourceAccessTest extends TestCase
 
     public static function lockedProvider(): iterable
     {
-        yield 'false' => [false, 'crudit.flash.error.edit_locked'];
-        yield 'a reason' => ['order.locked_invoiced', 'order.locked_invoiced'];
+        // Translated before the flash (it translates in "messages" only): the reason of the record in the domain of
+        // the CRUD, as the button "Edit" and the edit in place, the message of Crudit without one
+        yield 'false' => [false, 'crudit.flash.error.edit_locked@LleCruditBundle'];
+        yield 'a reason' => ['order.locked_invoiced', 'order.locked_invoiced@orders'];
     }
 
     /**
@@ -149,7 +152,29 @@ class ResourceAccessTest extends TestCase
     #[DataProvider('lockedProvider')]
     public function testEditOfALockedResourceRedirectsToTheRecord(bool|string $canEdit, string $message): void
     {
-        $item = new class ($canEdit) {
+        $response = $this->call('edit', ['ROLE_ORDER_EDIT', 'ROLE_ORDER_SHOW'], $this->lockedItem($canEdit));
+
+        self::assertInstanceOf(RedirectResponse::class, $response);
+        self::assertSame('/app_crudit_order_show', $response->getTargetUrl());
+        self::assertSame(['danger' => [$message]], $this->session->getFlashBag()->peekAll());
+    }
+
+    /**
+     * Without the right to see the record (ROLE_X_EDIT without ROLE_X_SHOW, a voter), the record would answer 403:
+     * back to the list, with the reason.
+     */
+    public function testEditOfALockedResourceWithoutTheRecordRedirectsToTheList(): void
+    {
+        $response = $this->call('edit', ['ROLE_ORDER_EDIT'], $this->lockedItem('order.locked_invoiced'));
+
+        self::assertInstanceOf(RedirectResponse::class, $response);
+        self::assertSame('/app_crudit_order_index', $response->getTargetUrl());
+        self::assertSame(['danger' => ['order.locked_invoiced@orders']], $this->session->getFlashBag()->peekAll());
+    }
+
+    private function lockedItem(bool|string $canEdit): object
+    {
+        return new class ($canEdit) {
             public function __construct(private bool|string $canEdit)
             {
             }
@@ -159,12 +184,6 @@ class ResourceAccessTest extends TestCase
                 return $this->canEdit;
             }
         };
-
-        $response = $this->call('edit', ['ROLE_ORDER_EDIT'], $item);
-
-        self::assertInstanceOf(RedirectResponse::class, $response);
-        self::assertSame('/app_crudit_order_show', $response->getTargetUrl());
-        self::assertSame(['danger' => [$message]], $this->session->getFlashBag()->peekAll());
     }
 
     public function testEditOfAnEditableResourceIsOpened(): void
@@ -220,6 +239,7 @@ class ResourceAccessTest extends TestCase
         $config->method('getName')->willReturn('ORDER');
         $config->method('getRootRoute')->willReturn('app_crudit_order');
         $config->method('getDatasource')->willReturn($this->datasource);
+        $config->method('getTranslationDomain')->willReturn('orders');
 
         $authorizationChecker = $this->createMock(AuthorizationCheckerInterface::class);
         $authorizationChecker->method('isGranted')->willReturnCallback(
@@ -255,6 +275,9 @@ class ResourceAccessTest extends TestCase
         $container->set('router', $router);
         $container->set('request_stack', $requestStack);
         $container->set('security.csrf.token_manager', $csrfTokenManager);
+        $translator = $this->createMock(TranslatorInterface::class);
+        $translator->method('trans')->willReturnCallback(fn(string $id, array $parameters = [], ?string $domain = null) => $id . '@' . $domain);
+        $container->set('translator', $translator);
 
         // show and edit build the bricks and render the page
         $brickBuilder = $this->createMock(BrickBuilder::class);

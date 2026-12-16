@@ -169,9 +169,12 @@ Your users may notice these changes, but your code does not have to change.
 
 **Records that cannot be edited (`canEdit()`)**
 - `canEdit()` of an entity no longer only disables the "Edit" button: the form opened by its address (`/edit/{id}`) and the
-  edit in place (`editdata`) check it too. If it does not return `true`, `/edit/{id}` redirects to the record with an error
-  message (the string returned by `canEdit()`, a translation key, or "This record can no longer be edited."), and the edit
-  in place answers a 403 with this message: nothing is saved.
+  edit in place (`editdata`) check it too. If it does not return `true`, `/edit/{id}` redirects to the record (to the list
+  without the right to see it) with an error message (the string returned by `canEdit()`, a translation key of the domain
+  of the CRUD, or "This record can no longer be edited."), and the edit in place answers a 403 with this message: nothing
+  is saved.
+- Only `true` opens the edition: `1`, `null` or `'yes'` lock it too, as they already disabled the button. Return a
+  boolean, or the reason as a string.
 
 **URL field**
 - A value that is not an `http(s)` URL (`mailto:`, `ftp:`, `www.example.com`, a relative path...) is displayed as text, no longer as a link: use an `EmailField` for an email address, saved without `mailto:`.

@@ -10,6 +10,7 @@ use Lle\CruditBundle\Builder\BrickBuilder;
 use Psr\Log\LoggerInterface;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\Serializer\SerializerInterface;
+use Symfony\Contracts\Translation\TranslatorInterface;
 
 abstract class AbstractCrudController extends AbstractController
 {
@@ -21,6 +22,7 @@ abstract class AbstractCrudController extends AbstractController
         $subscribeds[BrickResponseCollector::class] = '?' . BrickResponseCollector::class;
         $subscribeds['doctrine'] = '?' . ManagerRegistry::class;
         $subscribeds['logger'] = '?' . LoggerInterface::class;
+        $subscribeds['translator'] = '?' . TranslatorInterface::class;
 
         return $subscribeds;
     }

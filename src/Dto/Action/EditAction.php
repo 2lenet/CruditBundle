@@ -8,33 +8,31 @@ class EditAction extends ItemAction
 {
     public const CALLBACK = "canEdit";
 
-    public function getTitle(): string
+    public static function lockedReasonOf(object $resource): ?string
     {
-        if ($this->getResource() !== null) {
-            $canEdit = true;
-            if (method_exists($this->getResource(), static::CALLBACK)) {
-                $canEdit = $this->getResource()->{static::CALLBACK}();
-            }
-
-            if (is_string($canEdit)) {
-                return $canEdit;
-            }
+        if (!method_exists($resource, static::CALLBACK)) {
+            return null;
+        }
+        $canEdit = $resource->{static::CALLBACK}();
+        if ($canEdit === true) {
+            return null;
         }
 
-        return parent::getLabel();
+        return is_string($canEdit) ? $canEdit : '';
+    }
+
+    public function getTitle(): string
+    {
+        $resource = $this->getResource();
+        $reason = $resource !== null ? static::lockedReasonOf($resource) : null;
+
+        return $reason !== null && $reason !== '' ? $reason : parent::getLabel();
     }
 
     public function isDisabled(): bool
     {
-        if ($this->getResource() !== null) {
-            $canEdit = true;
-            if (method_exists($this->getResource(), static::CALLBACK)) {
-                $canEdit = $this->getResource()->{static::CALLBACK}();
-            }
+        $resource = $this->getResource();
 
-            return $canEdit !== true;
-        }
-
-        return false;
+        return $resource !== null && static::lockedReasonOf($resource) !== null;
     }
 }

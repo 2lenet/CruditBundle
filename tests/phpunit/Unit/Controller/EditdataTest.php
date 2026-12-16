@@ -7,6 +7,7 @@ use Lle\CruditBundle\Controller\AbstractCrudController;
 use Lle\CruditBundle\Controller\TraitCrudController;
 use Lle\CruditBundle\Datasource\AbstractDoctrineDatasource;
 use Lle\CruditBundle\Dto\Field\Field;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\LoggerInterface;
@@ -222,16 +223,24 @@ class EditdataTest extends TestCase
         self::assertSame(Response::HTTP_BAD_REQUEST, $response->getStatusCode());
     }
 
-    /**
-     * @param Field[] $eipFields
-     * @param string[] $roles granted in addition to ROLE_ORDER_EDIT
-     */
-    public function testALockedResourceIsRefused(): void
+    public static function lockedProvider(): iterable
     {
-        $this->item = new class {
-            public function canEdit(): string
+        // The reason of the record in the domain of the CRUD, the message of Crudit without one
+        yield 'a reason' => ['order.locked_invoiced', 'order.locked_invoiced@orders'];
+        yield 'false' => [false, 'crudit.flash.error.edit_locked@LleCruditBundle'];
+    }
+
+    #[DataProvider('lockedProvider')]
+    public function testALockedResourceIsRefused(bool|string $canEdit, string $message): void
+    {
+        $this->item = new class ($canEdit) {
+            public function __construct(private bool|string $canEdit)
             {
-                return 'order.locked_invoiced';
+            }
+
+            public function canEdit(): bool|string
+            {
+                return $this->canEdit;
             }
         };
         $this->datasource->expects(self::never())->method('fillFromData');
@@ -240,7 +249,7 @@ class EditdataTest extends TestCase
         $response = $this->editdata([Field::new('label')->setEditInPlace(true)], ['label' => 'new label']);
 
         self::assertSame(Response::HTTP_FORBIDDEN, $response->getStatusCode());
-        self::assertSame(['status' => 'ko', 'message' => 'order.locked_invoiced@orders'], json_decode($response->getContent(), true));
+        self::assertSame(['status' => 'ko', 'message' => $message], json_decode($response->getContent(), true));
     }
 
     public function testAnEditableResourceIsSaved(): void
@@ -258,6 +267,10 @@ class EditdataTest extends TestCase
         self::assertSame(Response::HTTP_OK, $response->getStatusCode());
     }
 
+    /**
+     * @param Field[] $eipFields
+     * @param string[] $roles granted in addition to ROLE_ORDER_EDIT
+     */
     private function editdata(
         array $eipFields,
         mixed $data,

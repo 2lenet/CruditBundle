@@ -77,11 +77,14 @@ trait TraitCrudController
 
         $this->denyAccessUnlessGranted('ROLE_' . $this->config->getName() . '_EDIT', $resource);
 
-        $locked = $this->editLockedReason($resource);
+        $locked = $this->editLockedMessage($resource, $this->container->get('translator'));
         if ($locked !== null) {
             $this->addFlash('danger', $locked);
+            $show = $this->isGranted('ROLE_' . $this->config->getName() . '_SHOW', $resource);
 
-            return $this->redirectToRoute($this->config->getRootRoute() . '_show', ['id' => $id]);
+            return $show
+                ? $this->redirectToRoute($this->config->getRootRoute() . '_show', ['id' => $id])
+                : $this->redirectToRoute($this->config->getRootRoute() . '_index');
         }
 
         $views = $this->getBrickBuilder()->build($this->config, CrudConfigInterface::EDIT);
@@ -259,13 +262,11 @@ trait TraitCrudController
             }
 
             // canEdit() of the resource, as the button "Edit" (EditAction)
-            $locked = $this->editLockedReason($item);
+            $locked = $this->editLockedMessage($item, $translator);
             if ($locked !== null) {
                 return new JsonResponse([
                     "status" => "ko",
-                    "message" => $locked === 'crudit.flash.error.edit_locked'
-                        ? $translator->trans($locked, [], 'LleCruditBundle')
-                        : $translator->trans($locked, [], $this->config->getTranslationDomain()),
+                    "message" => $locked,
                 ], Response::HTTP_FORBIDDEN);
             }
 
@@ -564,18 +565,21 @@ trait TraitCrudController
         return implode(' ', array_slice($words, 0, AutocompleteLimits::MAX_WORDS));
     }
 
-
-    private function editLockedReason(object $resource): ?string
+    /**
+     * Why the record cannot be edited (EditAction::lockedReasonOf(), the rule of the button "Edit"), translated as the
+     * button translates it: the reason of the record in the domain of the CRUD, the message of Crudit without one.
+     * Null: it can be edited.
+     */
+    private function editLockedMessage(object $resource, TranslatorInterface $translator): ?string
     {
-        if (!method_exists($resource, EditAction::CALLBACK)) {
-            return null;
-        }
-        $canEdit = $resource->{EditAction::CALLBACK}();
-        if ($canEdit === true) {
+        $reason = EditAction::lockedReasonOf($resource);
+        if ($reason === null) {
             return null;
         }
 
-        return is_string($canEdit) && $canEdit !== '' ? $canEdit : 'crudit.flash.error.edit_locked';
+        return $reason === ''
+            ? $translator->trans('crudit.flash.error.edit_locked', [], 'LleCruditBundle')
+            : $translator->trans($reason, [], $this->config->getTranslationDomain());
     }
 
     private function getResource(Request $request, $allowCreate = true): ?object
