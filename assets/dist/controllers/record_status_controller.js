@@ -85,6 +85,8 @@ export default class extends Controller {
         this.request = request;
         let data = null;
         const body = new FormData(this.form);
+        // Not the files chosen: the statuses do not need them, and they would be sent again on each pause
+        [...body.entries()].filter(([, value]) => value instanceof File).forEach(([name]) => body.delete(name));
         const headers = {Accept: 'application/json', 'X-Requested-With': 'XMLHttpRequest'};
         const cookie = this.csrf(body, headers);
         try {

@@ -151,12 +151,12 @@ class EditableShowTest extends AppTestCase
 
         $data = $this->transition($crawler, $id, 'cancel', 'form');
         self::assertTrue($data['reload'], 'cancelled, the record is locked: loaded again');
-        self::assertTrue($data['locked'], 'the page says the message and locks the form at once');
+        self::assertArrayNotHasKey('locked', $data, 'the page loaded again says it');
         self::assertStringContainsString('Cancelled', $data['html'], 'the status, if the visit is cancelled');
 
-        // No flash (said by the page already, who stays on it would see it on another page), the record read with the reason
+        // The message is a flash of the page loaded again, the record read with the reason
         $crawler = $this->client->request('GET', '/intervention-record/show/' . $id);
-        self::assertStringNotContainsString($data['message'], (string) $this->client->getResponse()->getContent());
+        self::assertStringContainsString($data['message'], (string) $this->client->getResponse()->getContent());
         self::assertSame('read', $crawler->filter('.crudit-show')->attr('data-crudit-record-mode'));
         self::assertCount(0, $crawler->filter('form[name="intervention_record"]'));
         self::assertStringEndsWith(': Done or cancelled intervention: it can no longer be edited.', trim($crawler->filter('.crudit-show__read-only')->text()));
@@ -186,7 +186,6 @@ class EditableShowTest extends AppTestCase
 
         $data = $this->transition($crawler, $id, 'start', 'read');
         self::assertTrue($data['reload']);
-        self::assertFalse($data['locked']);
         // Opened again: the message is the flash of the page loaded again
         $this->client->request('GET', '/intervention-record/show/' . $id);
         self::assertStringContainsString($data['message'], (string) $this->client->getResponse()->getContent());
@@ -333,6 +332,20 @@ class EditableShowTest extends AppTestCase
         return $data;
     }
 
+    public function testThePreviewOfARecordWithoutStatusIsNotFoundNotExpired(): void
+    {
+        $id = $this->idOf('Bob');
+        $crawler = $this->client->request('GET', '/client-record/show/' . $id);
+        $values = $crawler->filter('form[name="client"]')->form()->getPhpValues();
+
+        $this->client->request('POST', '/client-record/status-preview/' . $id, $values, [], ['HTTP_ACCEPT' => 'application/json']);
+
+        self::assertResponseStatusCodeSame(404);
+        /** @var array{status: string, message: string} $data */
+        $data = json_decode((string) $this->client->getResponse()->getContent(), true);
+        self::assertSame('This record has no status to preview.', $data['message'], 'not "the page has expired"');
+    }
+
     /**
      * @return array<string, string> the value of each option, its text
      */
@@ -368,7 +381,7 @@ class EditableShowTest extends AppTestCase
         $this->client->request('POST', '/intervention-record/workflow/' . $id, $parameters, [], ['HTTP_ACCEPT' => 'application/json']);
 
         self::assertResponseIsSuccessful();
-        /** @var array{status: string, reload: bool, locked: bool, message: string, html: string} $data */
+        /** @var array{status: string, reload: bool, message: string, html: string} $data */
         $data = json_decode((string) $this->client->getResponse()->getContent(), true);
         self::assertSame('ok', $data['status']);
 

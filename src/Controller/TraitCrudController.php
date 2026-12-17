@@ -572,9 +572,8 @@ trait TraitCrudController
      * element, wherever it was displayed: list, record, sublist, template of the project); `field` only names the
      * copies to replace in the page. Else a flash and back to the page.
      * On the record of a CRUD in mode form (lot 3.3.g), `record_mode` is the mode shown (form or read): if the transition
-     * changes it (the record locked, or open again), the answer says `reload`. Open again, the message is a flash, shown by
-     * the page loaded again; locked, the answer says `locked` too and the page says the message and locks the form at once
-     * (the user may stay on the page, with unsaved changes).
+     * changes it (the record locked, or open again), the answer says `reload` and the message is a flash, shown by the
+     * page loaded again.
      */
     #[Route('/workflow/{id}', methods: ['POST'])]
     public function workflowTransition(
@@ -659,23 +658,19 @@ trait TraitCrudController
         }
 
         $reload = false;
-        $locked = false;
         $recordMode = (string) $request->request->get('record_mode');
         if (\in_array($recordMode, [CrudConfigInterface::SHOW_MODE_FORM, CrudConfigInterface::SHOW_MODE_READ], true)) {
             $editable = $this->getShowMode()->resolve($this->config, $item, true)->editable;
             $reload = $editable !== ($recordMode === CrudConfigInterface::SHOW_MODE_FORM);
-            $locked = $reload && !$editable;
         }
-        // Opened again: the message is a flash of the page loaded again. Locked: said at once by the page (a toast), which
-        // locks the form, as the user may stay on it (unsaved changes): no flash left for another page.
-        if ($reload && !$locked) {
+        // The record changes mode: the message is a flash of the page loaded again
+        if ($reload) {
             $this->addFlash('success', $message);
         }
 
         return new JsonResponse([
             'status' => 'ok',
             'reload' => $reload,
-            'locked' => $locked,
             'message' => $message,
             'html' => $this->renderView('@LleCrudit/field/workflow.html.twig', [
                 'resource' => $item,
@@ -716,10 +711,8 @@ trait TraitCrudController
         $preview = null;
         foreach ($this->config->getBrickConfigs()[CrudConfigInterface::SHOW_FORM] ?? [] as $position => $brickConfig) {
             if ($brickConfig instanceof FormConfig && $brickConfig->isRecord()) {
-                // As BrickBuilder::build() prepares it for the record
-                $brickConfig->setCrudConfig($this->config);
-                $brickConfig->setPageKey(CrudConfigInterface::SHOW_FORM);
-                $brickConfig->setId(md5(\get_class($this->config) . '-' . CrudConfigInterface::SHOW_FORM . '-' . $position . '-0'));
+                // As BrickBuilder::build() prepares it for the record: the same id
+                $this->getBrickBuilder()->prepare($this->config, CrudConfigInterface::SHOW_FORM, $position, $brickConfig);
                 $request->attributes->set(RecordStatus::PREVIEW, true);
                 $preview = $this->getBrickBuilder()->buildBrick($this->config, CrudConfigInterface::SHOW_FORM, $brickConfig)
                     ->getData()['status_preview'] ?? null;
@@ -727,7 +720,11 @@ trait TraitCrudController
             }
         }
         if (!\is_array($preview)) {
-            // No status in the form, or the token of the form is not valid (the page expired)
+            // No form of the record, or no status in it
+            return $fail('crudit.workflow.no_status', Response::HTTP_NOT_FOUND);
+        }
+        if ($preview['expired'] ?? false) {
+            // The token of the form is not valid
             return $fail('crudit.workflow.expired', Response::HTTP_BAD_REQUEST);
         }
 

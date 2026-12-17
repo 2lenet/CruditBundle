@@ -131,7 +131,8 @@ class FormFactory extends AbstractBasicBrickFactory
     }
 
     /**
-     * @return array<string, mixed>|null
+     * @return array<string, mixed>|null the statuses the values typed allow, `['expired' => true]` for a token not valid,
+     *                                    null without status in the form
      */
     private function preview(FormInterface $form, object $resource): ?array
     {
@@ -140,7 +141,8 @@ class FormFactory extends AbstractBasicBrickFactory
         }
         $form->handleRequest($this->getRequest());
         if (!$form->isSubmitted() || !$this->isTokenValid($form)) {
-            return null;
+            // The page expired, told apart from a form without status (null)
+            return ['expired' => true];
         }
 
         return $this->recordStatus->preview($form, $resource);

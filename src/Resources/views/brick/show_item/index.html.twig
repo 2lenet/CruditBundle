@@ -17,10 +17,8 @@
 {% endblock %}
 {%- set show_domain = view.config.translation_domain -%}
 {%- set show_resource = view.data.resource -%}
-{#- The controller workflow on a record that is its own form: the message of a transition that locked it, said by the
- # page loaded again (a locked status may have no transition left, and its field no controller) -#}
 <div class="crudit-show {{ show_resource.resource.getCssClass ?? '' }}"{% if show_resource %} id="{{ show_resource.id }}"{% endif %}
-    {%- if view.data.record ?? null %} data-crudit-record="{{ view.data.record.key }}" data-crudit-record-mode="{{ view.data.record.mode }}" data-controller="2lenet--crudit-bundle--workflow" data-2lenet--crudit-bundle--workflow-record-value="{{ view.data.record.key }}"{% endif %}>
+    {%- if view.data.record ?? null %} data-crudit-record="{{ view.data.record.key }}" data-crudit-record-mode="{{ view.data.record.mode }}"{% endif %}>
     {#- Lot 3.3.g: a record that would be its own form and is read says why, first (ShowMode) -#}
     {%- if view.data.read_only ?? null -%}
         <twig:LleCruditUi:Alert tone="info" class="crudit-show__alert crudit-show__read-only">{{ view.data.read_only.reason|trans(domain: view.data.read_only.domain ?? show_domain) }}</twig:LleCruditUi:Alert>

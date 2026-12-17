@@ -153,6 +153,7 @@ crudit:
         unavailable: "Questo cambio di stato non è più possibile: lo stato non è cambiato."
         forbidden: "Non hai il diritto di effettuare questo cambio di stato."
         expired: "La pagina è scaduta: ricaricala e riprova."
+        no_status: "Questa scheda non ha uno stato da visualizzare in anteprima."
         error: "Non è stato possibile cambiare lo stato."
         not_possible: "«%to%» non è possibile con questi valori."
         restored: "Stato riportato a «%from%»: «%to%» non è più possibile."

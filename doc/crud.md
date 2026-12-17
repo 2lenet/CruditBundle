@@ -577,7 +577,8 @@ values saved) and **Save** (the record shown again, with the message of success)
 **Status.** The status of the record (the first workflow field, as in the header of the record read) is the first
 field of the form, in its first section (before the sections when fields come first), and no longer in the header. It
 offers the current state and the states that the transitions lead to, those the user may apply (the role
-`ROLE_<WORKFLOW>_WF_<TRANSITION>`); without any, it is read only. The transition chosen is applied **with the save**, in one go:
+`ROLE_<WORKFLOW>_WF_<TRANSITION>`); without any, it is read only. The role of the field (`setRole()`) applies in
+the form too: without it, no status. The transition chosen is applied **with the save**, in one go:
 - **the guards are evaluated on the values typed**: as the user changes a field, the page asks the server which
   statuses those values allow (nothing is saved) and offers those only, with the CSRF token of the form (a stateless
   token, `stateless_token_ids`, is double-submitted as the recipe of Symfony does it). A guard that needs a technician
@@ -586,7 +587,8 @@ offers the current state and the states that the transitions lead to, those the 
   the reason the guard gives (a `TransitionBlocker` added by a listener: its message is a translation key or a text;
   the expression of `guard:` gives none);
 - on the save, the transition is checked again (role and guards, on the element as typed): refused, it is an error of
-  the field and nothing is saved;
+  the field and nothing is saved. Allowed, it is applied just before the save, as the route of the transitions does:
+  its events (`entered`, `completed`…) are sent even if the save then fails;
 - a transition `danger` (metadata of the workflow) is confirmed before the save, as in the menu of the status;
 - a status that locks the record (Done, Cancelled…) shows it read after the save.
 
@@ -599,6 +601,9 @@ public function __invoke(GuardEvent $event): void
     }
 }
 ```
+
+To give the statuses, the page fills the element with the values typed, without saving it: a guard, or a listener
+of that request, must not flush (the values typed would be saved).
 
 With `isShowStatusInHeader()` returning `false`, the status is not in the form either: change it in its own section
 of the record read, or in the form of the project.

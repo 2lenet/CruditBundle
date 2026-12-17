@@ -21,7 +21,12 @@ class BrickBuilder
         $this->brickProvider = $brickProvider;
     }
 
-    private function init(
+    /**
+     * A brick of a page made ready to be built: its CRUD, its page and its id (and those of its children), the id from
+     * its position in the page. Also used by the preview of the status (TraitCrudController::statusPreview()), which
+     * builds the form of the record alone, with the same id.
+     */
+    public function prepare(
         CrudConfigInterface $crudConfig,
         string $pageKey,
         int $position,
@@ -39,7 +44,7 @@ class BrickBuilder
     {
         $bricks = [];
         foreach ($crudConfig->getBrickConfigs()[$pageKey] as $k => $brickConfig) {
-            $this->init($crudConfig, $pageKey, $k, $brickConfig);
+            $this->prepare($crudConfig, $pageKey, $k, $brickConfig);
             $bricks[] = $this->buildBrick($crudConfig, $pageKey, $brickConfig);
         }
 
@@ -63,7 +68,7 @@ class BrickBuilder
     {
         foreach ($crudConfig->getBrickConfigs() as $pageKey => $page) {
             foreach ($page as $k => $brickConfig) {
-                $this->init($crudConfig, $pageKey, $k, $brickConfig);
+                $this->prepare($crudConfig, $pageKey, $k, $brickConfig);
                 if ($brickConfig->getId() === $id) {
                     return $this->buildBrick($crudConfig, $pageKey, $brickConfig);
                 }

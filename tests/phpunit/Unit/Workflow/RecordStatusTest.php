@@ -80,12 +80,13 @@ class RecordStatusTest extends TestCase
 
     public function testTheStatusIsTheFirstFieldOfTheFirstSection(): void
     {
-        $form = $this->form(new RecordTicket('to_plan'), sections: true);
+        $ticket = new RecordTicket('to_plan');
+        $form = $this->form($ticket, sections: true);
+        $view = $form->createView();
+        self::assertSame(RecordStatus::FIELD, array_key_first($view->children), 'the first field of the form');
 
-        self::assertSame(
-            ['main', RecordStatus::FIELD, 'technician', 'other', 'note'],
-            array_keys($form->createView()->children),
-        );
+        $this->recordStatus()->finishView($view, $form, $ticket);
+        self::assertSame(['main', RecordStatus::FIELD, 'technician', 'other', 'note'], array_keys($view->children));
     }
 
     public function testNoStatusWithoutWorkflowFieldNotPutForwardOrWithoutState(): void
@@ -93,6 +94,16 @@ class RecordStatusTest extends TestCase
         self::assertFalse($this->form(new RecordTicket('to_plan'), [Field::new('technician')])->has(RecordStatus::FIELD));
         self::assertFalse($this->form(new RecordTicket('to_plan'), null, false)->has(RecordStatus::FIELD));
         self::assertFalse($this->form(new RecordTicket(null))->has(RecordStatus::FIELD));
+    }
+
+    public function testNoStatusWithoutTheRoleOfTheField(): void
+    {
+        $fields = [Field::new('status', 'workflow')->setRole('ROLE_STATUS'), Field::new('technician')];
+
+        self::assertFalse($this->form(new RecordTicket('to_plan'), $fields)->has(RecordStatus::FIELD));
+
+        $this->roles[] = 'ROLE_STATUS';
+        self::assertTrue($this->form(new RecordTicket('to_plan'), $fields)->has(RecordStatus::FIELD));
     }
 
     public function testTheChoicesAreTheTransitionsOfTheRole(): void
@@ -276,6 +287,7 @@ class RecordStatusTest extends TestCase
             new WorkflowStates($registry, $authorizationChecker),
             new IdentityTranslator(),
             $urlGenerator,
+            $authorizationChecker,
         );
     }
 }

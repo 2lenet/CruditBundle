@@ -7,12 +7,12 @@ namespace Lle\CruditBundle\Workflow;
 use Lle\CruditBundle\Brick\ShowBrick\ShowStatus;
 use Lle\CruditBundle\Contracts\CrudConfigInterface;
 use Lle\CruditBundle\Action\ActionView;
-use Lle\CruditBundle\Form\Type\GroupType;
 use Symfony\Component\Form\Extension\Core\Type\ChoiceType;
 use Symfony\Component\Form\FormError;
 use Symfony\Component\Form\FormInterface;
 use Symfony\Component\Form\FormView;
 use Symfony\Component\Routing\Generator\UrlGeneratorInterface;
+use Symfony\Component\Security\Core\Authorization\AuthorizationCheckerInterface;
 use Symfony\Component\Workflow\Exception\LogicException as WorkflowLogicException;
 use Symfony\Component\Workflow\TransitionBlocker;
 use Symfony\Component\Workflow\WorkflowInterface;
@@ -43,6 +43,7 @@ class RecordStatus
         private readonly WorkflowStates $workflowStates,
         private readonly TranslatorInterface $translator,
         private readonly UrlGeneratorInterface $urlGenerator,
+        private readonly AuthorizationCheckerInterface $authorizationChecker,
     ) {
     }
 
@@ -73,6 +74,10 @@ class RecordStatus
         if ($workflow === null || $field === null) {
             return;
         }
+        // The role of the field, as the ResourceResolver checks it in the header of the record read: no status without it
+        if ($field->getRole() !== null && !$this->authorizationChecker->isGranted($field->getRole())) {
+            return;
+        }
 
         $current = $this->current($workflow, $resource);
         $choices = [$current => ''];
@@ -95,6 +100,8 @@ class RecordStatus
             'required' => false,
             'placeholder' => false,
             'disabled' => \count($choices) === 1,
+            // The first field of the form; shown in its first section (finishView())
+            'priority' => 1000,
             'attr' => [
                 'data-crudit-record-status' => $workflow->getName(),
                 'data-controller' => self::CONTROLLER,
@@ -111,26 +118,6 @@ class RecordStatus
                 ),
             ],
         ]);
-        $this->place($form);
-    }
-
-    /**
-     * The status is the first field of the first section (GroupType), as in the mock-up; the first field of the form
-     * when fields come before the sections. The fields after it are taken out and put back after the status, in their
-     * order (a form has no "add after").
-     */
-    private function place(FormInterface $form): void
-    {
-        $first = true;
-        foreach ($form->all() as $name => $child) {
-            $leading = $first && GroupType::isSection($child);
-            $first = false;
-            if ($leading || $name === self::FIELD) {
-                continue;
-            }
-            $form->remove((string) $name);
-            $form->add($child);
-        }
     }
 
     /**
@@ -142,6 +129,7 @@ class RecordStatus
         if (!$form->has(self::FIELD) || !isset($view->children[self::FIELD])) {
             return;
         }
+        $this->place($view);
         $workflow = $this->workflowStates->workflow($resource, $this->name($form));
         $enabled = array_keys($this->enabled($workflow, $resource));
         $field = $view->children[self::FIELD];
@@ -151,6 +139,19 @@ class RecordStatus
             $choices,
             static fn ($choice): bool => $choice->value === '' || \in_array($choice->value, $enabled, true),
         );
+    }
+
+    /**
+     * The status is the first field of the first section (GroupType), as in the mock-up: the view only is ordered, the
+     * form is not touched (a field taken out and put back would be given the data of the element again).
+     */
+    private function place(FormView $view): void
+    {
+        $status = $view->children[self::FIELD];
+        $others = array_diff_key($view->children, [self::FIELD => true]);
+        $first = array_key_first($others);
+        $section = $first !== null && ($others[$first]->vars['isGroup'] ?? false) ? [$first => $others[$first]] : [];
+        $view->children = $section + [self::FIELD => $status] + $others;
     }
 
     /**
