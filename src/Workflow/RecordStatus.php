@@ -4,9 +4,9 @@ declare(strict_types=1);
 
 namespace Lle\CruditBundle\Workflow;
 
+use Lle\CruditBundle\Action\ActionView;
 use Lle\CruditBundle\Brick\ShowBrick\ShowStatus;
 use Lle\CruditBundle\Contracts\CrudConfigInterface;
-use Lle\CruditBundle\Action\ActionView;
 use Symfony\Component\Form\Extension\Core\Type\ChoiceType;
 use Symfony\Component\Form\FormError;
 use Symfony\Component\Form\FormInterface;
@@ -38,6 +38,13 @@ class RecordStatus
 
     private const CONTROLLER = '2lenet--crudit-bundle--record-status';
 
+    /** The blockers that are not words for the user: the expression of a guard (`guard:`), the marking */
+    private const TECHNICAL_BLOCKERS = [
+        TransitionBlocker::BLOCKED_BY_MARKING,
+        TransitionBlocker::BLOCKED_BY_EXPRESSION_GUARD_LISTENER,
+        TransitionBlocker::UNKNOWN,
+    ];
+
     public function __construct(
         private readonly ShowStatus $showStatus,
         private readonly WorkflowStates $workflowStates,
@@ -45,6 +52,21 @@ class RecordStatus
         private readonly UrlGeneratorInterface $urlGenerator,
         private readonly AuthorizationCheckerInterface $authorizationChecker,
     ) {
+    }
+
+    /**
+     * Whether the form of the record has the status (add()): a workflow with a state for the element, the field of the
+     * status and its role (as the ResourceResolver checks it in the header of the record read). The header shows it
+     * when the form does not (LinksFactory).
+     */
+    public function shows(CrudConfigInterface $crudConfig, object $resource): bool
+    {
+        $field = $this->showStatus->find($crudConfig);
+        if ($field === null || $this->workflow($crudConfig, $resource) === null) {
+            return false;
+        }
+
+        return $field->getRole() === null || $this->authorizationChecker->isGranted($field->getRole());
     }
 
     public function workflow(CrudConfigInterface $crudConfig, object $resource): ?WorkflowInterface
@@ -71,27 +93,26 @@ class RecordStatus
     {
         $workflow = $this->workflow($crudConfig, $resource);
         $field = $this->showStatus->find($crudConfig);
-        if ($workflow === null || $field === null) {
-            return;
-        }
-        // The role of the field, as the ResourceResolver checks it in the header of the record read: no status without it
-        if ($field->getRole() !== null && !$this->authorizationChecker->isGranted($field->getRole())) {
+        if ($workflow === null || $field === null || !$this->shows($crudConfig, $resource)) {
             return;
         }
 
         $current = $this->current($workflow, $resource);
-        $choices = [$current => ''];
+        // The values are the names of the transitions (the current state: an empty value), never their labels: two
+        // transitions to the same state, or one that loops on the current state, keep their own choice
+        $labels = ['' => $current];
         $attributes = ['' => ['data-tone' => $this->tone($workflow, $resource)]];
         foreach ($this->candidates($workflow, $resource) as $transition) {
-            $label = $this->stateLabel($transition->to->place);
-            $choices[$label] = $transition->name;
+            $labels[$transition->name] = $this->stateLabel($transition->to->place);
             $attributes[$transition->name] = $this->optionAttributes($transition, $resource);
         }
+        $choices = array_map('strval', array_keys($labels));
 
         $form->add(self::FIELD, ChoiceType::class, [
             'label' => $field->getLabel(),
             'translation_domain' => $crudConfig->getTranslationDomain(),
             'choices' => $choices,
+            'choice_label' => static fn (mixed $choice): string => $labels[(string) $choice] ?? (string) $choice,
             'choice_translation_domain' => false,
             'choice_attr' => static fn (mixed $choice, mixed $key, mixed $value): array => $attributes[(string) $value] ?? [],
             'data' => '',
@@ -290,12 +311,7 @@ class RecordStatus
     private function reason(WorkflowInterface $workflow, object $resource, string $transition): ?string
     {
         foreach ($workflow->buildTransitionBlockerList($resource, $transition) as $blocker) {
-            $technical = [
-                TransitionBlocker::BLOCKED_BY_MARKING,
-                TransitionBlocker::BLOCKED_BY_EXPRESSION_GUARD_LISTENER,
-                TransitionBlocker::UNKNOWN,
-            ];
-            if (\in_array($blocker->getCode(), $technical, true)) {
+            if (\in_array($blocker->getCode(), self::TECHNICAL_BLOCKERS, true)) {
                 continue;
             }
 

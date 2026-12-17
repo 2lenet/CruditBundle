@@ -255,6 +255,32 @@ class EditableShowTest extends AppTestCase
         self::assertSame('INT-TP', $intervention->getReference(), 'nothing is saved');
     }
 
+    public function testTheExpressionOfAGuardRefusesWithoutReason(): void
+    {
+        $id = $this->planned();
+        $crawler = $this->client->request('GET', '/intervention-record/show/' . $id);
+        $form = $crawler->filter('form[name="intervention_record"]')->form();
+        $values = $form->getPhpValues();
+
+        // "start": `guard:` needs a technician, an expression gives no words for the user
+        $values['intervention_record']['technician'] = '';
+        $data = $this->preview($id, $values);
+        self::assertSame(['cancel'], array_column($data['transitions'], 'value'));
+        self::assertSame(['start' => ''], $data['blocked']);
+
+        $form->disableValidation();
+        $form->setValues(['intervention_record[technician]' => '', 'intervention_record[_crudit_status]' => 'start']);
+        $crawler = $this->client->submit($form);
+        self::assertResponseStatusCodeSame(422);
+        self::assertSame(
+            '"In progress" is not possible with these values.',
+            trim($crawler->filter('#intervention_record__crudit_status_error')->text()),
+        );
+        $intervention = $this->intervention($id);
+        self::assertSame('planned', $intervention->getStatus());
+        self::assertSame('Camille', $intervention->getTechnician());
+    }
+
     public function testCancelledTheRecordIsReadAfterTheSave(): void
     {
         $id = $this->planned();
@@ -285,7 +311,8 @@ class EditableShowTest extends AppTestCase
         self::assertSame(['plan', 'cancel'], array_column($data['transitions'], 'value'));
         self::assertSame('Planned', $data['transitions'][0]['label']);
         self::assertArrayHasKey('data-danger', $data['transitions'][1]['attr']);
-        self::assertNull($this->intervention($id)->getTechnician(), 'the preview saves nothing');
+        // FlushAfterPreviewListener flushes at the end of the request: the element was loaded again before
+        self::assertNull($this->intervention($id)->getTechnician(), 'the preview saves nothing, even with a flush after it');
 
         // Without technician: refused, with the reason of the guard
         $values['intervention_record']['technician'] = '';

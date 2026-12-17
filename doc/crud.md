@@ -587,8 +587,12 @@ the form too: without it, no status. The transition chosen is applied **with the
   the reason the guard gives (a `TransitionBlocker` added by a listener: its message is a translation key or a text;
   the expression of `guard:` gives none);
 - on the save, the transition is checked again (role and guards, on the element as typed): refused, it is an error of
-  the field and nothing is saved. Allowed, it is applied just before the save, as the route of the transitions does:
-  its events (`entered`, `completed`…) are sent even if the save then fails;
+  the field and nothing is saved. Allowed, it is applied once the form is valid, just before the save, as the route of
+  the transitions does: its events (`entered`, `completed`…) are sent even if the save then fails (a choice: the
+  transition is not applied twice, nor undone);
+- the constraints of the element are validated **before** the transition, on the state saved: a rule that depends on
+  the state the transition leads to ("closedAt required once Done") is a guard of that transition, which gives its
+  reason to the user, not a constraint;
 - a transition `danger` (metadata of the workflow) is confirmed before the save, as in the menu of the status;
 - a status that locks the record (Done, Cancelled…) shows it read after the save.
 
@@ -602,8 +606,12 @@ public function __invoke(GuardEvent $event): void
 }
 ```
 
-To give the statuses, the page fills the element with the values typed, without saving it: a guard, or a listener
-of that request, must not flush (the values typed would be saved).
+To give the statuses, the page fills the element with the values typed, without saving it, then loads it again
+from the database (`refresh()`, when Doctrine manages it): a flush later in that request saves nothing typed. A guard
+must still not flush (the values typed would be saved).
+
+The status is in the form when its form of the record has it (a `FormConfig` with `isRecord()`, the field of the
+status and its role): else it stays in the header of the record.
 
 With `isShowStatusInHeader()` returning `false`, the status is not in the form either: change it in its own section
 of the record read, or in the form of the project.

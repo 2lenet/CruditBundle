@@ -48,6 +48,9 @@ class RecordStatusTest extends TestCase
     /** @var list<string> */
     private array $roles = ['ROLE_TICKET_WF_PLAN', 'ROLE_TICKET_WF_CANCEL'];
 
+    /** @var list<Transition> transitions from "to_plan" more than "plan" and "cancel" */
+    private array $transitions = [];
+
     protected function setUp(): void
     {
         $this->dispatcher = new EventDispatcher();
@@ -72,7 +75,7 @@ class RecordStatusTest extends TestCase
 
         self::assertSame([RecordStatus::FIELD, 'technician'], array_keys($form->createView()->children));
         $options = $form->get(RecordStatus::FIELD)->getConfig()->getOptions();
-        self::assertSame(['wf.state.to_plan' => '', 'wf.state.planned' => 'plan', 'wf.state.cancelled' => 'cancel'], $options['choices']);
+        self::assertSame(['' => 'wf.state.to_plan', 'plan' => 'wf.state.planned', 'cancel' => 'wf.state.cancelled'], $this->labels($form));
         self::assertFalse($options['mapped']);
         self::assertFalse($options['disabled']);
         self::assertSame('/ticket/status-preview/1', $options['attr']['data-2lenet--crudit-bundle--record-status-url-value']);
@@ -109,9 +112,10 @@ class RecordStatusTest extends TestCase
     public function testTheChoicesAreTheTransitionsOfTheRole(): void
     {
         $this->roles = ['ROLE_TICKET_WF_CANCEL'];
-        $options = $this->form(new RecordTicket('to_plan'))->get(RecordStatus::FIELD)->getConfig()->getOptions();
+        $form = $this->form(new RecordTicket('to_plan'));
+        $options = $form->get(RecordStatus::FIELD)->getConfig()->getOptions();
 
-        self::assertSame(['wf.state.to_plan' => '', 'wf.state.cancelled' => 'cancel'], $options['choices']);
+        self::assertSame(['' => 'wf.state.to_plan', 'cancel' => 'wf.state.cancelled'], $this->labels($form));
         // A transition `danger` is confirmed before the save
         $attributes = $options['choice_attr'](null, null, 'cancel');
         self::assertArrayHasKey('data-danger', $attributes);
@@ -121,9 +125,10 @@ class RecordStatusTest extends TestCase
     public function testReadOnlyWithoutTransition(): void
     {
         $this->roles = [];
-        $options = $this->form(new RecordTicket('to_plan'))->get(RecordStatus::FIELD)->getConfig()->getOptions();
+        $form = $this->form(new RecordTicket('to_plan'));
+        $options = $form->get(RecordStatus::FIELD)->getConfig()->getOptions();
 
-        self::assertSame(['wf.state.to_plan' => ''], $options['choices']);
+        self::assertSame(['' => 'wf.state.to_plan'], $this->labels($form));
         self::assertTrue($options['disabled']);
     }
 
@@ -139,6 +144,30 @@ class RecordStatusTest extends TestCase
         $form->submit([RecordStatus::FIELD => '', 'technician' => 'Alice']);
 
         self::assertSame(['', 'plan', 'cancel'], $this->viewChoices($form, $ticket));
+    }
+
+    public function testTransitionsToTheSameStateOrToTheCurrentOneKeepTheirChoice(): void
+    {
+        // "schedule" leads to "planned" as "plan" does, "retry" loops on "to_plan", the current state
+        $this->transitions = [new Transition('schedule', 'to_plan', 'planned'), new Transition('retry', 'to_plan', 'to_plan')];
+        array_push($this->roles, 'ROLE_TICKET_WF_SCHEDULE', 'ROLE_TICKET_WF_RETRY');
+        $ticket = new RecordTicket('to_plan');
+        $ticket->setTechnician('Alice');
+        $form = $this->form($ticket);
+
+        self::assertSame([
+            '' => 'wf.state.to_plan',
+            'plan' => 'wf.state.planned',
+            'cancel' => 'wf.state.cancelled',
+            'schedule' => 'wf.state.planned',
+            'retry' => 'wf.state.to_plan',
+        ], $this->labels($form), 'the status kept is still a choice, the first: the one of the page');
+        self::assertSame(['', 'plan', 'cancel', 'schedule', 'retry'], $this->viewChoices($form, $ticket));
+
+        $form->submit(['technician' => 'Alice']);
+        self::assertTrue($this->recordStatus()->apply($form, $ticket));
+        self::assertSame('to_plan', $ticket->getStatus(), 'nothing chosen, nothing applied');
+        self::assertSame(['schedule', 'retry'], array_slice(array_column($this->recordStatus()->preview($form, $ticket)['transitions'], 'value'), 2));
     }
 
     public function testTheTransitionIsAppliedWithTheSave(): void
@@ -209,6 +238,19 @@ class RecordStatusTest extends TestCase
     }
 
     /**
+     * @return array<string, string> the value of each choice, its label
+     */
+    private function labels(FormInterface $form): array
+    {
+        $labels = [];
+        foreach ($form->createView()->children[RecordStatus::FIELD]->vars['choices'] as $choice) {
+            $labels[$choice->value] = (string) $choice->label;
+        }
+
+        return $labels;
+    }
+
+    /**
      * @return list<string>
      */
     private function viewChoices(FormInterface $form, RecordTicket $ticket): array
@@ -254,6 +296,7 @@ class RecordStatusTest extends TestCase
         $transitions = [
             new Transition('plan', 'to_plan', 'planned'),
             new Transition('cancel', 'to_plan', 'cancelled'),
+            ...$this->transitions,
         ];
         /** @var \SplObjectStorage<Transition, array> $transitionsMetadata */
         $transitionsMetadata = new \SplObjectStorage();

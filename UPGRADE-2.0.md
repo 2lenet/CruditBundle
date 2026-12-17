@@ -1675,8 +1675,10 @@ set it, except:
   `record-status` of CruditBundle in `assets/controllers.json` (`enabled: true, fetch: eager`): without it, the status
   offers the transitions the values saved allow, a transition `danger` is not confirmed, and the save still checks
   them.
-- **`FormFactory`** takes a `RecordStatus` as an eighth argument, **optional**: a project that extends it must pass it
-  on from its constructor, or the record that is its own form has no status in its form.
+- **`FormFactory`** takes a `RecordStatus` as a ninth argument, **optional**: a project that extends it must pass it
+  on from its constructor, or the record that is its own form has no status in its form, and none in its header
+  either: `LinksFactory` (`RecordStatus` as a sixth argument, optional) takes it out of the header when the form of
+  the record should have it.
 
 ### Workflows *(lot 3.4.c)*
 

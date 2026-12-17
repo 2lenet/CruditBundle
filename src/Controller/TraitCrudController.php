@@ -709,15 +709,21 @@ trait TraitCrudController
         }
 
         $preview = null;
-        foreach ($this->config->getBrickConfigs()[CrudConfigInterface::SHOW_FORM] ?? [] as $position => $brickConfig) {
-            if ($brickConfig instanceof FormConfig && $brickConfig->isRecord()) {
-                // As BrickBuilder::build() prepares it for the record: the same id
-                $this->getBrickBuilder()->prepare($this->config, CrudConfigInterface::SHOW_FORM, $position, $brickConfig);
-                $request->attributes->set(RecordStatus::PREVIEW, true);
-                $preview = $this->getBrickBuilder()->buildBrick($this->config, CrudConfigInterface::SHOW_FORM, $brickConfig)
-                    ->getData()['status_preview'] ?? null;
-                break;
+        try {
+            foreach ($this->config->getBrickConfigs()[CrudConfigInterface::SHOW_FORM] ?? [] as $position => $brickConfig) {
+                if ($brickConfig instanceof FormConfig && $brickConfig->isRecord()) {
+                    // As BrickBuilder::build() prepares it for the record: the same id
+                    $this->getBrickBuilder()->prepare($this->config, CrudConfigInterface::SHOW_FORM, $position, $brickConfig);
+                    $request->attributes->set(RecordStatus::PREVIEW, true);
+                    $preview = $this->getBrickBuilder()->buildBrick($this->config, CrudConfigInterface::SHOW_FORM, $brickConfig)
+                        ->getData()['status_preview'] ?? null;
+                    break;
+                }
             }
+        } finally {
+            // The form has filled the element with the values typed, never validated: a flush later in the request (a
+            // listener, a handler of the project) must not save them
+            $this->reloadResource($resource);
         }
         if (!\is_array($preview)) {
             // No form of the record, or no status in it
@@ -729,6 +735,20 @@ trait TraitCrudController
         }
 
         return new JsonResponse(['status' => 'ok', 'locked' => false] + $preview);
+    }
+
+    /**
+     * The element as it is saved again, when Doctrine manages it (refresh(): its fields and its collections).
+     */
+    private function reloadResource(object $resource): void
+    {
+        if (!$this->container->has('doctrine')) {
+            return;
+        }
+        $manager = $this->container->get('doctrine')->getManagerForClass($resource::class);
+        if ($manager !== null && $manager->contains($resource)) {
+            $manager->refresh($resource);
+        }
     }
 
     private function getResource(Request $request, $allowCreate = true): ?object

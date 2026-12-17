@@ -1,8 +1,8 @@
 framework:
     workflows:
         # Lot 3.4.c: a tone per state (metadata of the places), a guard (plan needs a technician: TechnicianGuardListener,
-        # which gives the reason), a destructive transition (cancel, confirmed in danger) and one refused by its role
-        # (archive: AllowAllVoter).
+        # which gives the reason; start: the expression of `guard:`, without reason), a destructive transition (cancel,
+        # confirmed in danger) and one refused by its role (archive: AllowAllVoter).
         intervention:
             type: state_machine
             marking_store:
@@ -22,9 +22,11 @@ framework:
                 plan:
                     from: to_plan
                     to: planned
+                # The expression of a guard: refused without reason (RecordStatus says "not possible", nothing more)
                 start:
                     from: planned
                     to: in_progress
+                    guard: "subject.getTechnician() not in [null, '']"
                 finish:
                     from: in_progress
                     to: done
