@@ -152,6 +152,11 @@ services:
 
     Lle\CruditBundle\Workflow\WorkflowCounter: ~
 
+    # The status in the form of the record that is its own form
+    Lle\CruditBundle\Workflow\RecordStatus: ~
+    Lle\CruditBundle\Workflow\PreviewChanges:
+        arguments: ['@?doctrine']
+
     # crudit_workflow() and crudit_workflow_counters() by #[AsTwigFunction]
     Lle\CruditBundle\Twig\WorkflowExtension: ~
 

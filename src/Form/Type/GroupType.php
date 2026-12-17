@@ -41,6 +41,20 @@ class GroupType extends AbstractType
         $view->vars['columns'] = $options['columns'];
     }
 
+    /**
+     * A section of a form: a GroupType, or a type of the project whose parents lead to it (getParent()).
+     */
+    public static function isSection(FormInterface $child): bool
+    {
+        for ($type = $child->getConfig()->getType(); null !== $type; $type = $type->getParent()) {
+            if ($type->getInnerType() instanceof self) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
     public function getName(): string
     {
         return 'crudit_group';

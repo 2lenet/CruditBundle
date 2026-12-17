@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Tests\Functional;
 
 use App\Entity\Client;
+use App\Security\UserProvider;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Component\DomCrawler\Crawler;
 
@@ -159,6 +160,23 @@ class FormBehaviorsTest extends AppTestCase
             $target = ltrim((string) $link->getAttribute('href'), '#');
             self::assertCount(1, $crawler->filter('main [id="' . $target . '"]'), $target);
         }
+    }
+
+    public function testSaveAndNewOnAModificationNeedsTheRightToCreate(): void
+    {
+        // The edit page of /client-record offers it (ClientRecordCrudConfig), to whom may create: not bob (AllowAllVoter)
+        $path = '/client-record/edit/' . $this->idOf('Alice');
+        $button = 'main .crudit-ui-form-actions [name="crudit_save_and_new"]';
+
+        $this->client->loginUser((new UserProvider())->loadUserByIdentifier('alice'));
+        $this->client->request('GET', $path);
+        self::assertResponseIsSuccessful();
+        self::assertCount(1, $this->client->getCrawler()->filter($button));
+
+        $this->client->loginUser((new UserProvider())->loadUserByIdentifier('bob'));
+        $this->client->request('GET', $path);
+        self::assertResponseIsSuccessful();
+        self::assertCount(0, $this->client->getCrawler()->filter($button), 'bob may not create a client');
     }
 
     private function idOf(string $name): int

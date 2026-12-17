@@ -8,6 +8,7 @@ use Doctrine\Persistence\ManagerRegistry;
 use Lle\CruditBundle\Brick\BrickResponseCollector;
 use Lle\CruditBundle\Brick\ShowBrick\ShowMode;
 use Lle\CruditBundle\Builder\BrickBuilder;
+use Lle\CruditBundle\Workflow\PreviewChanges;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\Serializer\SerializerInterface;
 
@@ -21,6 +22,7 @@ abstract class AbstractCrudController extends AbstractController
         $subscribeds[BrickResponseCollector::class] = '?' . BrickResponseCollector::class;
         $subscribeds[ShowMode::class] = '?' . ShowMode::class;
         $subscribeds['doctrine'] = '?' . ManagerRegistry::class;
+        $subscribeds[PreviewChanges::class] = '?' . PreviewChanges::class;
 
         return $subscribeds;
     }

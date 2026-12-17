@@ -67,6 +67,12 @@
                 "fetch": "eager",
                 "enabled": true
             },
+            "record-status": {
+                "main": "dist/controllers/record_status_controller.js",
+                "webpackMode": "eager",
+                "fetch": "eager",
+                "enabled": true
+            },
             "inline-edit": {
                 "main": "dist/controllers/inline_edit_controller.js",
                 "webpackMode": "eager",

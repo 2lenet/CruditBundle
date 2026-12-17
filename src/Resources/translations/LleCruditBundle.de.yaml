@@ -153,7 +153,10 @@ crudit:
         unavailable: "Dieser Statuswechsel ist nicht mehr möglich: Der Status wurde nicht geändert."
         forbidden: "Sie dürfen diesen Statuswechsel nicht vornehmen."
         expired: "Die Seite ist abgelaufen: Laden Sie sie neu und versuchen Sie es erneut."
+        no_status: "Dieser Datensatz hat keinen Status zur Vorschau."
         error: "Der Status konnte nicht geändert werden."
+        not_possible: "„%to%“ ist mit diesen Werten nicht möglich."
+        restored: "Status auf „%from%“ zurückgesetzt: „%to%“ ist nicht mehr möglich."
 
     form:
         required_legend: "Mit einem Sternchen (*) gekennzeichnete Felder sind Pflichtfelder."

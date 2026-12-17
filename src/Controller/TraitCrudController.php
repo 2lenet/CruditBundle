@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Lle\CruditBundle\Controller;
 
 use Lle\CruditBundle\Action\ActionView;
+use Lle\CruditBundle\Brick\FormBrick\FormConfig;
 use Lle\CruditBundle\Contracts\CrudConfigInterface;
 use Lle\CruditBundle\Datasource\DatasourceParams;
 use Lle\CruditBundle\Dto\Field\Field;
@@ -17,6 +18,8 @@ use Lle\CruditBundle\Resolver\FieldResolver;
 use Lle\CruditBundle\Resolver\ResourceResolver;
 use Lle\CruditBundle\Service\NavigationStack;
 use Lle\CruditBundle\Twig\EditInPlaceExtension;
+use Lle\CruditBundle\Workflow\PreviewChanges;
+use Lle\CruditBundle\Workflow\RecordStatus;
 use Lle\CruditBundle\Workflow\WorkflowStates;
 use Symfony\Component\HttpFoundation\BinaryFileResponse;
 use Symfony\Component\HttpFoundation\HeaderUtils;
@@ -570,9 +573,8 @@ trait TraitCrudController
      * element, wherever it was displayed: list, record, sublist, template of the project); `field` only names the
      * copies to replace in the page. Else a flash and back to the page.
      * On the record of a CRUD in mode form (lot 3.3.g), `record_mode` is the mode shown (form or read): if the transition
-     * changes it (the record locked, or open again), the answer says `reload`. Open again, the message is a flash, shown by
-     * the page loaded again; locked, the answer says `locked` too and the page says the message and locks the form at once
-     * (the user may stay on the page, with unsaved changes).
+     * changes it (the record locked, or open again), the answer says `reload` and the message is a flash, shown by the
+     * page loaded again.
      */
     #[Route('/workflow/{id}', methods: ['POST'])]
     public function workflowTransition(
@@ -657,23 +659,19 @@ trait TraitCrudController
         }
 
         $reload = false;
-        $locked = false;
         $recordMode = (string) $request->request->get('record_mode');
         if (\in_array($recordMode, [CrudConfigInterface::SHOW_MODE_FORM, CrudConfigInterface::SHOW_MODE_READ], true)) {
             $editable = $this->getShowMode()->resolve($this->config, $item, true)->editable;
             $reload = $editable !== ($recordMode === CrudConfigInterface::SHOW_MODE_FORM);
-            $locked = $reload && !$editable;
         }
-        // Opened again: the message is a flash of the page loaded again. Locked: said at once by the page (a toast), which
-        // locks the form, as the user may stay on it (unsaved changes): no flash left for another page.
-        if ($reload && !$locked) {
+        // The record changes mode: the message is a flash of the page loaded again
+        if ($reload) {
             $this->addFlash('success', $message);
         }
 
         return new JsonResponse([
             'status' => 'ok',
             'reload' => $reload,
-            'locked' => $locked,
             'message' => $message,
             'html' => $this->renderView('@LleCrudit/field/workflow.html.twig', [
                 'resource' => $item,
@@ -682,6 +680,64 @@ trait TraitCrudController
                 'view' => ['config' => $this->config, 'field' => ['name' => (string) $request->request->get('field')]],
             ]),
         ]);
+    }
+
+    #[Route('/status-preview/{id}', methods: ['POST'])]
+    public function statusPreview(Request $request, TranslatorInterface $translator): JsonResponse
+    {
+        $fail = fn (string $message, int $status): JsonResponse => new JsonResponse([
+            'status' => 'ko',
+            'message' => $translator->trans($message, [], 'LleCruditBundle'),
+        ], $status);
+
+        $resource = $this->getResource($request, false);
+        if ($resource === null) {
+            return $fail('crudit.flash.error.resource_not_found', Response::HTTP_NOT_FOUND);
+        }
+        if (!$this->isGranted('ROLE_' . $this->config->getName() . '_EDIT', $resource)) {
+            return $fail('crudit.workflow.forbidden', Response::HTTP_FORBIDDEN);
+        }
+        $decision = $this->getShowMode()->resolve($this->config, $resource, true);
+        if (!$decision->editable) {
+            // Why, as the record read says it at its top
+            return new JsonResponse([
+                'status' => 'ok',
+                'locked' => true,
+                'message' => $decision->reason !== null
+                    ? $translator->trans($decision->reason, [], $decision->reasonDomain ?? $this->config->getTranslationDomain())
+                    : $translator->trans('crudit.show.read_only.unavailable', [], 'LleCruditBundle'),
+            ]);
+        }
+
+        // The form fills the element (and the elements it changes) with the values typed, never validated: undone
+        // after it (PreviewChanges), a flush later in the request (a listener, a handler of the project) must not save them
+        $build = function () use ($request): mixed {
+            foreach ($this->config->getBrickConfigs()[CrudConfigInterface::SHOW_FORM] ?? [] as $position => $brickConfig) {
+                if ($brickConfig instanceof FormConfig && $brickConfig->isRecord()) {
+                    // As BrickBuilder::build() prepares it for the record: the same id
+                    $this->getBrickBuilder()->prepare($this->config, CrudConfigInterface::SHOW_FORM, $position, $brickConfig);
+                    $request->attributes->set(RecordStatus::PREVIEW, true);
+
+                    return $this->getBrickBuilder()->buildBrick($this->config, CrudConfigInterface::SHOW_FORM, $brickConfig)
+                        ->getData()['status_preview'] ?? null;
+                }
+            }
+
+            return null;
+        };
+        $preview = $this->container->has(PreviewChanges::class)
+            ? $this->container->get(PreviewChanges::class)->run($resource, $build)
+            : $build();
+        if (!\is_array($preview)) {
+            // No form of the record, or no status in it
+            return $fail('crudit.workflow.no_status', Response::HTTP_NOT_FOUND);
+        }
+        if ($preview['expired'] ?? false) {
+            // The token of the form is not valid
+            return $fail('crudit.workflow.expired', Response::HTTP_BAD_REQUEST);
+        }
+
+        return new JsonResponse(['status' => 'ok', 'locked' => false] + $preview);
     }
 
     private function getResource(Request $request, $allowCreate = true): ?object

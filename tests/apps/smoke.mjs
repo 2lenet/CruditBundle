@@ -2541,76 +2541,101 @@ page = await open(1440, '/client-record/show/3');
 assert.equal(await page.$('form[name="client"]'), null, 'record: a blocked client is read');
 assert.match(await page.$eval('.crudit-show__read-only', (alert) => alert.textContent), /Blocked client: it can no longer be edited\./, 'record: read, with the reason');
 await page.close();
-// A transition that locks the record (/intervention-record: done or cancelled is locked) loads the page again: the
-// record read, with the reason, the message of the transition said by the page loaded. INT-02 is still open here.
+// The status in the form (lot 3.3.g PR 2, /intervention-record): first field, not in the header; the statuses read again
+// on each change of the form (the guard of "plan" needs a technician, TechnicianGuardListener); a status chosen that the
+// values no longer allow goes back to the status saved, with the reason in a toast, as the mock-up. INT-01 is to plan, INT-02 planned (the
+// workflow above), INT-04 in progress.
+const recordStatus = '#intervention_record__crudit_status';
+const statuses = (page) => page.$$eval(`${recordStatus} option`, (options) => options.map((option) => option.value));
+const changeTo = (page, selector, value) => page.$eval(selector, (element, value) => {
+    element.value = value;
+    element.dispatchEvent(new Event('input', {bubbles: true}));
+    element.dispatchEvent(new Event('change', {bubbles: true}));
+}, value);
+// Typed, the field not left: the event "input" only
+const typeIn = (page, selector, value) => page.$eval(selector, (element, value) => {
+    element.value = value;
+    element.dispatchEvent(new Event('input', {bubbles: true}));
+}, value);
+page = await open(1440, '/intervention-record/show/1');
+{
+    const saved = await page.$eval('#intervention_record_technician', (input) => input.value);
+    assert.equal(await page.$('.crudit-show .crudit-workflow__trigger'), null, 'record: no status in the header of the form');
+    assert.equal(await page.$eval('form[name="intervention_record"] select, form[name="intervention_record"] input:not([type="hidden"])', (field) => field.id), recordStatus.slice(1), 'record: the status is the first field');
+    // A technician typed (another than the one saved, the edition in place above): "Planned" is offered. Clicked first:
+    // the guard of the form counts the changes of the user only.
+    await page.click('#intervention_record_technician');
+    await changeTo(page, '#intervention_record_technician', 'Zoé Martin');
+    await page.waitForFunction((select) => Boolean(document.querySelector(`${select} option[value="plan"]`)), {timeout: 5000}, recordStatus);
+    assert.deepEqual(await statuses(page), ['', 'plan', 'cancel'], 'record: the statuses of a technician assigned');
+    await changeTo(page, recordStatus, 'plan');
+    // The technician removed, while typing (the field not left): "Planned" is no longer possible, the status saved is
+    // back, a toast says why
+    await typeIn(page, '#intervention_record_technician', '');
+    await page.waitForFunction((select) => document.querySelector(select).value === '' && !document.querySelector(`${select} option[value="plan"]`), {timeout: 5000}, recordStatus);
+    await page.waitForFunction((text) => document.querySelector('#crudit-ui-toasts')?.textContent.includes(text), {timeout: 3000}, 'Status set back to "To plan": "Planned" is no longer possible. Assign a technician first.');
+    assert.deepEqual(await statuses(page), ['', 'cancel'], 'record: without technician, "Planned" is not offered');
+    // A technician typed again: "Planned" again
+    await changeTo(page, '#intervention_record_technician', 'Zoé Martin');
+    await page.waitForFunction((select) => Boolean(document.querySelector(`${select} option[value="plan"]`)), {timeout: 5000}, recordStatus);
+    await axe(page, 'record with the status in the form');
+    // "Discard changes": the values saved are back
+    await page.click('.crudit-ui-form-actions--reset .crudit-ui-form-actions__cancel');
+    await page.waitForFunction((saved) => document.querySelector('#intervention_record_technician')?.value === saved, {timeout: 5000}, saved);
+}
+await page.close();
+// A destructive status (cancel) is confirmed before the save; saved, the record is locked: read, with the reason
 page = await open(1440, '/intervention-record/show/2');
 {
-    const wfRecord = '[data-2lenet--crudit-bundle--workflow-record-value="INTERVENTIONRECORD-2"]';
-    assert.equal(await page.$eval('.crudit-show', (record) => record.dataset.cruditRecordMode), 'form', 'record: the mode shown');
-    assert.ok(await page.$('form[name="intervention_record"]'), 'record: an open intervention is the form');
-    // On the record, not on window: Turbo renders the page again without loading window again
-    await page.evaluate(() => { document.querySelector('.crudit-show').dataset.notReloaded = 'true'; });
-    await page.click(`${wfRecord} .crudit-workflow__trigger`);
+    await page.click(recordStatus);
+    await changeTo(page, recordStatus, 'cancel');
+    await page.waitForFunction(() => document.querySelector('form[name="intervention_record"]').dataset.formDirty === 'true', {timeout: 3000});
+    await page.click('.crudit-ui-form-actions--reset .crudit-ui-form-actions__save');
     await settle(page);
-    const lock = await page.$$eval(`${wfRecord} .crudit-ui-menu__item`, (items) => items.map((item) => item.dataset.transition).find((transition) => ['cancel', 'finish'].includes(transition)));
-    assert.ok(lock, 'record: a transition that locks it');
-    await page.click(`${wfRecord} .crudit-ui-menu__item[data-transition=${lock}]`);
+    assert.equal(await page.$eval('#crudit-confirm', (dialog) => dialog.open), true, 'record: a destructive status is confirmed');
+    assert.match(await page.$eval('#crudit-confirm-title', (title) => title.textContent), /INT-02: move to “Cancelled”\?/, 'record: the confirmation names the element');
+    // Cancel: nothing sent
+    await page.keyboard.press('Escape');
+    await settle(page);
+    assert.ok(await page.$('form[name="intervention_record"]'), 'record: cancelled, nothing sent');
+    await page.click('.crudit-ui-form-actions--reset .crudit-ui-form-actions__save');
     await settle(page);
     await Promise.all([page.waitForNavigation(), page.click('#crudit-confirm .crudit-action')]);
-    assert.equal(await page.$eval('.crudit-show', (record) => record.dataset.notReloaded), undefined, 'record: loaded again');
-    assert.equal(await page.$eval('.crudit-show', (record) => record.dataset.cruditRecordMode), 'read', 'record: locked, read');
-    assert.equal(await page.$('form[name="intervention_record"]'), null, 'record: no more form');
+    await page.waitForFunction(() => document.querySelector('.crudit-show')?.dataset.cruditRecordMode === 'read', {timeout: 10000});
+    assert.equal(await page.$('form[name="intervention_record"]'), null, 'record: cancelled, no more form');
     assert.match(await page.$eval('.crudit-show__read-only', (alert) => alert.textContent), /Done or cancelled intervention: it can no longer be edited\./, 'record: read, with the reason');
-    await page.waitForFunction(() => document.querySelector('#crudit-ui-toasts')?.textContent.includes('INT-02: status changed from'), {timeout: 3000});
+    assert.match(await page.$eval('main', (main) => main.textContent), /Cancelled/, 'record: the status saved, in the header');
 }
 await page.close();
-// The same with unsaved changes (INT-04, in progress): the page asks first; who stays sees the message and a form locked,
-// which sends nothing (Ctrl S included).
+// Locked meanwhile (INT-04, finished in the list by a colleague): the page says it as soon as a field changes; the save
+// shows the record read.
 page = await open(1440, '/intervention-record/show/4');
 {
-    const wfRecord = '[data-2lenet--crudit-bundle--workflow-record-value="INTERVENTIONRECORD-4"]';
+    const colleague = await browser.newPage();
+    // At the width of a computer: on a phone the list shows its cards, the row of the table is hidden
+    await colleague.setViewport({width: 1440, height: 800});
+    await colleague.goto(base + '/intervention/', {waitUntil: 'networkidle0'});
+    const row = await wfRow(colleague, 'INT-04');
+    await colleague.click(`${row} .crudit-workflow__trigger`);
+    await settle(colleague);
+    await colleague.click(`${row} .crudit-workflow .crudit-ui-menu__item[data-transition=finish]`);
+    await settle(colleague);
+    await colleague.click('#crudit-confirm .crudit-action');
+    await colleague.waitForFunction((row) => document.querySelector(`${row} .crudit-workflow`)?.textContent.includes('Done'), {timeout: 5000}, row);
+    await colleague.close();
+
     await page.click('#intervention_record_technician');
-    await page.type('#intervention_record_technician', ' (backup)');
-    await page.waitForFunction(() => document.querySelector('form[name="intervention_record"]').dataset.formDirty === 'true', {timeout: 3000});
-    await page.click(`${wfRecord} .crudit-workflow__trigger`);
-    await settle(page);
-    await page.click(`${wfRecord} .crudit-ui-menu__item[data-transition=finish]`);
-    await settle(page);
-    // With Turbo, the visit is held by the dialog of the form guard; without it, the page is left by the browser, whose
-    // native warning (beforeunload) is the only question: stay, both times.
-    if (await page.evaluate(() => Boolean(window.Turbo?.visit))) {
-        await page.click('#crudit-confirm .crudit-action');
-        const leave = `[id="${await page.$eval('form[name="intervention_record"]', (form) => form.id)}-leave"]`;
-        await page.waitForFunction((id) => document.querySelector(id)?.open, {timeout: 5000}, leave);
-        await page.keyboard.press('Escape');
-    } else {
-        const warned = new Promise((resolve) => page.once('dialog', async (dialog) => {
-            await dialog.dismiss();
-            resolve(dialog.type());
-        }));
-        await page.click('#crudit-confirm .crudit-action');
-        const none = new Promise((resolve) => setTimeout(() => resolve(null), 5000));
-        assert.equal(await Promise.race([warned, none]), 'beforeunload', 'record: leaving with unsaved changes is asked first');
-    }
-    await page.waitForFunction(() => document.querySelector('#crudit-ui-toasts')?.textContent.includes('INT-04: status changed from'), {timeout: 3000});
-    const locked = await page.evaluate(() => {
-        const form = document.querySelector('form[name="intervention_record"]');
-        let sent = 0;
-        form.addEventListener('submit', () => sent++);
-        document.querySelector('#intervention_record_technician').dispatchEvent(new KeyboardEvent('keydown', {key: 's', code: 'KeyS', ctrlKey: true, bubbles: true, cancelable: true}));
-        return {
-            url: location.pathname,
-            locked: form.dataset.cruditLocked,
-            readOnly: document.querySelector('#intervention_record_technician').readOnly,
-            typed: document.querySelector('#intervention_record_technician').value.endsWith(' (backup)'),
-            save: document.querySelector(`[form="${CSS.escape(form.id)}"][type="submit"]`)?.getAttribute('aria-disabled'),
-            sent,
-        };
-    });
-    assert.deepEqual(locked, {url: '/intervention-record/show/4', locked: 'true', readOnly: true, typed: true, save: 'true', sent: 0}, 'record: locked with unsaved changes, who stays has a form locked that sends nothing');
+    await changeTo(page, '#intervention_record_technician', 'Camille Martin (backup)');
+    await page.waitForFunction(() => document.querySelector('#crudit-ui-toasts')?.textContent.includes('Done or cancelled intervention: it can no longer be edited.'), {timeout: 5000});
+    // Turbo renders the answer 409 without loading a page: the record read is waited for, not a navigation
+    await page.click('.crudit-ui-form-actions--reset .crudit-ui-form-actions__save');
+    await page.waitForFunction(() => document.querySelector('.crudit-show')?.dataset.cruditRecordMode === 'read', {timeout: 10000});
+    assert.equal(await page.$('form[name="intervention_record"]'), null, 'record: locked meanwhile, the save shows it read');
 }
 await page.close();
-ok('record that is its own form: disabled without changes, Ctrl S, discard, leaving, locked, phone, locked by its status');
+// The save refused (409, the record locked meanwhile) is logged by the browser: expected
+errors.splice(0, errors.length, ...errors.filter((error) => !error.includes('status of 409')));
+ok('record that is its own form: disabled without changes, Ctrl S, discard, leaving, locked, phone, the status in the form (guards on the values typed, restored, confirmed, locked meanwhile)');
 
 // ---------- Turbo cache hook / reduced motion: no errors
 console.log(errors.length ? 'ERRORS:\n' + errors.join('\n') : 'no console errors');

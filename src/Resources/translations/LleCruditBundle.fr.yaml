@@ -153,7 +153,10 @@ crudit:
         unavailable: "Ce changement de statut n'est plus possible : le statut n'a pas changé."
         forbidden: "Vous n'avez pas le droit de faire ce changement de statut."
         expired: "La page a expiré : rechargez-la, puis recommencez."
+        no_status: "Cette fiche n'a pas de statut à prévisualiser."
         error: "Le statut n'a pas pu être changé."
+        not_possible: "« %to% » n'est pas possible avec ces valeurs."
+        restored: "Statut rétabli à « %from% » : « %to% » n'est plus possible."
 
     form:
         required_legend: "Les champs marqués d'un astérisque (*) sont obligatoires."

@@ -6,6 +6,7 @@ namespace Lle\CruditBundle\Brick\LinksBrick;
 
 use Lle\CruditBundle\Action\PageActionsBuilder;
 use Lle\CruditBundle\Brick\AbstractBasicBrickFactory;
+use Lle\CruditBundle\Brick\FormBrick\FormConfig;
 use Lle\CruditBundle\Brick\ShowBrick\ShowStatus;
 use Lle\CruditBundle\Contracts\BrickConfigInterface;
 use Lle\CruditBundle\Contracts\CrudConfigInterface;
@@ -14,6 +15,7 @@ use Lle\CruditBundle\Dto\BrickView;
 use Lle\CruditBundle\Dto\FieldView;
 use Lle\CruditBundle\Resolver\ResourceResolver;
 use Lle\CruditBundle\Service\NavigationStack;
+use Lle\CruditBundle\Workflow\RecordStatus;
 use Symfony\Component\HttpFoundation\RequestStack;
 
 class LinksFactory extends AbstractBasicBrickFactory
@@ -24,6 +26,7 @@ class LinksFactory extends AbstractBasicBrickFactory
         protected NavigationStack $navigationStack,
         protected PageActionsBuilder $pageActionsBuilder,
         protected ShowStatus $showStatus,
+        protected ?RecordStatus $recordStatus = null,
     ) {
         parent::__construct($resourceResolver, $requestStack);
     }
@@ -58,10 +61,29 @@ class LinksFactory extends AbstractBasicBrickFactory
     }
 
     /**
-     * The header of a record (lot 3.3.a): its status (the first workflow field, isShowStatusInHeader()) beside the
-     * title, a subtitle (getShowSubtitle()) and when it was created and modified, by whom (getCreatedAt(),
-     * getCreatedBy(), getUpdatedAt(), getUpdatedBy() of the element, as in the 1.x where they were at the foot of
-     * the record).
+     * On the record that is its own form, the status is in the form (RecordStatus::add()) when the form of the record
+     * has it: else it stays in the header, so that it is always shown.
+     */
+    private function isStatusInForm(LinksConfig $brickConfig, object $resource): bool
+    {
+        if ($brickConfig->getPageKey() !== CrudConfigInterface::SHOW_FORM || $this->recordStatus === null) {
+            return false;
+        }
+        $crudConfig = $brickConfig->getCrudConfig();
+        foreach ($crudConfig->getBrickConfigs()[CrudConfigInterface::SHOW_FORM] ?? [] as $form) {
+            if ($form instanceof FormConfig && $form->isRecord()) {
+                return $this->recordStatus->shows($crudConfig, $resource);
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * The header of a record (lot 3.3.a): its status (the first workflow field, isShowStatusInHeader(); in the form on
+     * the record that is its own form, isStatusInForm()) beside the title, a subtitle (getShowSubtitle()) and when it was created and
+     * modified, by whom (getCreatedAt(), getCreatedBy(), getUpdatedAt(), getUpdatedBy() of the element, as in the 1.x
+     * where they were at the foot of the record).
      *
      * @return array{status?: FieldView, subtitle?: string, meta?: array<string, mixed>}
      */
@@ -75,7 +97,7 @@ class LinksFactory extends AbstractBasicBrickFactory
         $crudConfig = $brickConfig->getCrudConfig();
         $header = [];
 
-        $field = $this->showStatus->find($crudConfig);
+        $field = $this->isStatusInForm($brickConfig, $resource) ? null : $this->showStatus->find($crudConfig);
         if ($field !== null) {
             // The role of the field is checked by the resolver: no status if it is refused
             $status = $this->resourceResolver
