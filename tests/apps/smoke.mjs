@@ -2612,6 +2612,8 @@ await page.close();
 page = await open(1440, '/intervention-record/show/4');
 {
     const colleague = await browser.newPage();
+    // At the width of a computer: on a phone the list shows its cards, the row of the table is hidden
+    await colleague.setViewport({width: 1440, height: 800});
     await colleague.goto(base + '/intervention/', {waitUntil: 'networkidle0'});
     const row = await wfRow(colleague, 'INT-04');
     await colleague.click(`${row} .crudit-workflow__trigger`);
