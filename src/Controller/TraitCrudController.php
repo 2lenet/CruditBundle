@@ -709,25 +709,25 @@ trait TraitCrudController
             ]);
         }
 
-        $preview = null;
-        try {
+        // The form fills the element (and the elements it changes) with the values typed, never validated: undone
+        // after it (PreviewChanges), a flush later in the request (a listener, a handler of the project) must not save them
+        $build = function () use ($request): mixed {
             foreach ($this->config->getBrickConfigs()[CrudConfigInterface::SHOW_FORM] ?? [] as $position => $brickConfig) {
                 if ($brickConfig instanceof FormConfig && $brickConfig->isRecord()) {
                     // As BrickBuilder::build() prepares it for the record: the same id
                     $this->getBrickBuilder()->prepare($this->config, CrudConfigInterface::SHOW_FORM, $position, $brickConfig);
                     $request->attributes->set(RecordStatus::PREVIEW, true);
-                    $preview = $this->getBrickBuilder()->buildBrick($this->config, CrudConfigInterface::SHOW_FORM, $brickConfig)
+
+                    return $this->getBrickBuilder()->buildBrick($this->config, CrudConfigInterface::SHOW_FORM, $brickConfig)
                         ->getData()['status_preview'] ?? null;
-                    break;
                 }
             }
-        } finally {
-            // The form has filled the element (and the elements it changed) with the values typed, never validated: a
-            // flush later in the request (a listener, a handler of the project) must not save them
-            if ($this->container->has(PreviewChanges::class)) {
-                $this->container->get(PreviewChanges::class)->discard($resource);
-            }
-        }
+
+            return null;
+        };
+        $preview = $this->container->has(PreviewChanges::class)
+            ? $this->container->get(PreviewChanges::class)->run($resource, $build)
+            : $build();
         if (!\is_array($preview)) {
             // No form of the record, or no status in it
             return $fail('crudit.workflow.no_status', Response::HTTP_NOT_FOUND);

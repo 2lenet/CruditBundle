@@ -5,10 +5,9 @@ declare(strict_types=1);
 namespace App\Tests\Functional;
 
 use App\Entity\Client;
+use App\Security\UserProvider;
 use Doctrine\ORM\EntityManagerInterface;
-use Lle\CruditBundle\Brick\FormBrick\FormFactory;
 use Symfony\Component\DomCrawler\Crawler;
-use Symfony\Component\Security\Core\Authorization\AuthorizationCheckerInterface;
 
 /**
  * The behaviours of the form (lot 3.2.d): the sticky bar of the actions, "Save and create a new item", the summary of
@@ -163,14 +162,21 @@ class FormBehaviorsTest extends AppTestCase
         }
     }
 
-    public function testSaveAndNewChecksTheRightToCreate(): void
+    public function testSaveAndNewOnAModificationNeedsTheRightToCreate(): void
     {
-        // The role NEW of "Save and create a new item" (FormFactory::canSaveAndNew()) needs the checker of the project
-        $factory = static::getContainer()->get(FormFactory::class);
-        self::assertInstanceOf(
-            AuthorizationCheckerInterface::class,
-            (new \ReflectionProperty(FormFactory::class, 'authorizationChecker'))->getValue($factory),
-        );
+        // The edit page of /client-record offers it (ClientRecordCrudConfig), to whom may create: not bob (AllowAllVoter)
+        $path = '/client-record/edit/' . $this->idOf('Alice');
+        $button = 'main .crudit-ui-form-actions [name="crudit_save_and_new"]';
+
+        $this->client->loginUser((new UserProvider())->loadUserByIdentifier('alice'));
+        $this->client->request('GET', $path);
+        self::assertResponseIsSuccessful();
+        self::assertCount(1, $this->client->getCrawler()->filter($button));
+
+        $this->client->loginUser((new UserProvider())->loadUserByIdentifier('bob'));
+        $this->client->request('GET', $path);
+        self::assertResponseIsSuccessful();
+        self::assertCount(0, $this->client->getCrawler()->filter($button), 'bob may not create a client');
     }
 
     private function idOf(string $name): int

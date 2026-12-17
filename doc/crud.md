@@ -609,7 +609,8 @@ public function __invoke(GuardEvent $event): void
 To give the statuses, the page fills the element with the values typed, without saving it, then loads it again
 from the database (`refresh()`, when Doctrine manages it), with the elements the form changed (the lines of a
 collection, the element of a subform); a new element typed is not saved: a flush later in that request saves nothing
-typed. A guard must still not flush (the values typed would be saved).
+typed. Only what the preview changed is loaded again: an element changed before it in the request (the last activity
+of the user…) keeps its change. A guard must still not flush (the values typed would be saved).
 
 The status is in the form when its form of the record has it (a `FormConfig` with `isRecord()`, the field of the
 status and its role): else it stays in the header of the record.
