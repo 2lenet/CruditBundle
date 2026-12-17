@@ -41,6 +41,10 @@
                 "enabled": true,
                 "fetch": "eager"
             },
+            "record-status": {
+                "enabled": true,
+                "fetch": "eager"
+            },
             "inline-edit": {
                 "enabled": true,
                 "fetch": "eager"

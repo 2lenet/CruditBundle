@@ -1668,7 +1668,15 @@ set it, except:
   (`AbstractCrudController::getShowMode()`).
 - **Forms of the record and of its tabs**: they share the page, so they must not share their name (the block
   prefix of their type): refused with an exception, both would be sent together.
-- **The status** stays in the header of the record that is its own form, for now (it will be a field of the form).
+- **The status** (the first workflow field, `isShowStatusInHeader()`) leaves the header of the record that is its own
+  form: it is the first field of the form (of its first section), its transition applied with the save, its guards evaluated on the values
+  typed (see [doc/crud.md](doc/crud.md#the-record-that-is-its-own-form)). A route more, `<crud>_statuspreview`
+  (`POST /status-preview/{id}`), in the controllers of the CRUD (`TraitCrudController`); enable the Stimulus controller
+  `record-status` of CruditBundle in `assets/controllers.json` (`enabled: true, fetch: eager`): without it, the status
+  offers the transitions the values saved allow, a transition `danger` is not confirmed, and the save still checks
+  them.
+- **`FormFactory`** takes a `RecordStatus` as an eighth argument, **optional**: a project that extends it must pass it
+  on from its constructor, or the record that is its own form has no status in its form.
 
 ### Workflows *(lot 3.4.c)*
 

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Lle\CruditBundle\Controller;
 
 use Lle\CruditBundle\Action\ActionView;
+use Lle\CruditBundle\Brick\FormBrick\FormConfig;
 use Lle\CruditBundle\Contracts\CrudConfigInterface;
 use Lle\CruditBundle\Datasource\DatasourceParams;
 use Lle\CruditBundle\Dto\Field\Field;
@@ -17,6 +18,7 @@ use Lle\CruditBundle\Resolver\FieldResolver;
 use Lle\CruditBundle\Resolver\ResourceResolver;
 use Lle\CruditBundle\Service\NavigationStack;
 use Lle\CruditBundle\Twig\EditInPlaceExtension;
+use Lle\CruditBundle\Workflow\RecordStatus;
 use Lle\CruditBundle\Workflow\WorkflowStates;
 use Symfony\Component\HttpFoundation\BinaryFileResponse;
 use Symfony\Component\HttpFoundation\HeaderUtils;
@@ -682,6 +684,54 @@ trait TraitCrudController
                 'view' => ['config' => $this->config, 'field' => ['name' => (string) $request->request->get('field')]],
             ]),
         ]);
+    }
+
+    #[Route('/status-preview/{id}', methods: ['POST'])]
+    public function statusPreview(Request $request, TranslatorInterface $translator): JsonResponse
+    {
+        $fail = fn (string $message, int $status): JsonResponse => new JsonResponse([
+            'status' => 'ko',
+            'message' => $translator->trans($message, [], 'LleCruditBundle'),
+        ], $status);
+
+        $resource = $this->getResource($request, false);
+        if ($resource === null) {
+            return $fail('crudit.flash.error.resource_not_found', Response::HTTP_NOT_FOUND);
+        }
+        if (!$this->isGranted('ROLE_' . $this->config->getName() . '_EDIT', $resource)) {
+            return $fail('crudit.workflow.forbidden', Response::HTTP_FORBIDDEN);
+        }
+        $decision = $this->getShowMode()->resolve($this->config, $resource, true);
+        if (!$decision->editable) {
+            // Why, as the record read says it at its top
+            return new JsonResponse([
+                'status' => 'ok',
+                'locked' => true,
+                'message' => $decision->reason !== null
+                    ? $translator->trans($decision->reason, [], $decision->reasonDomain ?? $this->config->getTranslationDomain())
+                    : $translator->trans('crudit.show.read_only.unavailable', [], 'LleCruditBundle'),
+            ]);
+        }
+
+        $preview = null;
+        foreach ($this->config->getBrickConfigs()[CrudConfigInterface::SHOW_FORM] ?? [] as $position => $brickConfig) {
+            if ($brickConfig instanceof FormConfig && $brickConfig->isRecord()) {
+                // As BrickBuilder::build() prepares it for the record
+                $brickConfig->setCrudConfig($this->config);
+                $brickConfig->setPageKey(CrudConfigInterface::SHOW_FORM);
+                $brickConfig->setId(md5(\get_class($this->config) . '-' . CrudConfigInterface::SHOW_FORM . '-' . $position . '-0'));
+                $request->attributes->set(RecordStatus::PREVIEW, true);
+                $preview = $this->getBrickBuilder()->buildBrick($this->config, CrudConfigInterface::SHOW_FORM, $brickConfig)
+                    ->getData()['status_preview'] ?? null;
+                break;
+            }
+        }
+        if (!\is_array($preview)) {
+            // No status in the form, or the token of the form is not valid (the page expired)
+            return $fail('crudit.workflow.expired', Response::HTTP_BAD_REQUEST);
+        }
+
+        return new JsonResponse(['status' => 'ok', 'locked' => false] + $preview);
     }
 
     private function getResource(Request $request, $allowCreate = true): ?object

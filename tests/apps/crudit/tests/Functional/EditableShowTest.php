@@ -14,7 +14,8 @@ use Symfony\Component\DomCrawler\Crawler;
  * record, Alice is blocked (the reason of "Edit"), Chloé is inactive (the right refused, AllowAllVoter): both are read,
  * with the reason. The form keeps the sections Identity and Contact of the edit form. The interventions
  * (InterventionRecordCrudConfig on /intervention-record): a transition that locks the record, or opens it again, loads
- * the page again.
+ * the page again. Their status is the first field of the form (lot 3.3.g PR 2, RecordStatus), applied with the save:
+ * its guards evaluated on the values typed.
  */
 class EditableShowTest extends AppTestCase
 {
@@ -191,12 +192,170 @@ class EditableShowTest extends AppTestCase
         self::assertStringContainsString($data['message'], (string) $this->client->getResponse()->getContent());
     }
 
+    public function testTheStatusIsTheFirstFieldOfTheFormNotInTheHeader(): void
+    {
+        $id = $this->planned();
+        $crawler = $this->client->request('GET', '/intervention-record/show/' . $id);
+
+        self::assertCount(0, $crawler->filter('.crudit-value--workflow'), 'no status in the header: it is changed in the form');
+        $form = $crawler->filter('form[name="intervention_record"]');
+        $status = $form->filter('select')->first();
+        self::assertSame('intervention_record[_crudit_status]', $status->attr('name'), 'the first field of the form');
+        self::assertSame('Status', trim($form->filter('label[for="' . $status->attr('id') . '"]')->text()));
+        self::assertSame('2lenet--crudit-bundle--record-status', $status->attr('data-controller'));
+        self::assertSame('/intervention-record/status-preview/' . $id, $status->attr('data-2lenet--crudit-bundle--record-status-url-value'));
+        self::assertSame(
+            ['' => 'Planned', 'start' => 'In progress', 'cancel' => 'Cancelled'],
+            $this->options($status),
+            'the current state (kept), then the states of the transitions allowed',
+        );
+        self::assertSame('selected', $status->filter('option[value=""]')->attr('selected'));
+        // A destructive transition is confirmed before the save, with the question of the menu of the status
+        $cancel = $status->filter('option[value="cancel"]');
+        self::assertNotNull($cancel->attr('data-danger'));
+        self::assertSame('INT-R: move to “Cancelled”?', $cancel->attr('data-confirm-text'));
+        self::assertNull($status->filter('option[value="start"]')->attr('data-danger'));
+    }
+
+    public function testTheGuardsAreEvaluatedOnTheValuesTypedInOneSave(): void
+    {
+        $id = $this->toPlan();
+        $crawler = $this->client->request('GET', '/intervention-record/show/' . $id);
+        $status = $crawler->filter('select[name="intervention_record[_crudit_status]"]');
+        self::assertSame(['' => 'To plan', 'cancel' => 'Cancelled'], $this->options($status), '"Planned" needs a technician');
+
+        // A technician typed and "Planned" chosen: saved together
+        $form = $crawler->filter('form[name="intervention_record"]')->form();
+        $form->disableValidation();
+        $form->setValues(['intervention_record[technician]' => 'Camille', 'intervention_record[_crudit_status]' => 'plan']);
+        $this->client->submit($form);
+
+        self::assertResponseRedirects('/intervention-record/show/' . $id);
+        $intervention = $this->intervention($id);
+        self::assertSame('planned', $intervention->getStatus());
+        self::assertSame('Camille', $intervention->getTechnician());
+    }
+
+    public function testAStatusTheValuesDoNotAllowIsAnErrorAndNothingIsSaved(): void
+    {
+        $id = $this->toPlan();
+        $crawler = $this->client->request('GET', '/intervention-record/show/' . $id);
+        $form = $crawler->filter('form[name="intervention_record"]')->form();
+        $form->disableValidation();
+        $form->setValues(['intervention_record[reference]' => 'INT-CHANGED', 'intervention_record[_crudit_status]' => 'plan']);
+        $crawler = $this->client->submit($form);
+
+        self::assertResponseStatusCodeSame(422);
+        self::assertSame(
+            '"Planned" is not possible with these values. Assign a technician first.',
+            trim($crawler->filter('#intervention_record__crudit_status_error')->text()),
+            'the error of the status, with the reason of the guard',
+        );
+        $intervention = $this->intervention($id);
+        self::assertSame('to_plan', $intervention->getStatus());
+        self::assertSame('INT-TP', $intervention->getReference(), 'nothing is saved');
+    }
+
+    public function testCancelledTheRecordIsReadAfterTheSave(): void
+    {
+        $id = $this->planned();
+        $crawler = $this->client->request('GET', '/intervention-record/show/' . $id);
+        $form = $crawler->filter('form[name="intervention_record"]')->form();
+        $form->setValues(['intervention_record[_crudit_status]' => 'cancel']);
+        $this->client->submit($form);
+
+        self::assertResponseRedirects('/intervention-record/show/' . $id);
+        $crawler = $this->client->followRedirect();
+        self::assertSame('read', $crawler->filter('.crudit-show')->attr('data-crudit-record-mode'), 'locked: read, its status in the header');
+        self::assertCount(0, $crawler->filter('form[name="intervention_record"]'));
+        self::assertStringContainsString('Cancelled', $crawler->filter('.crudit-value--workflow')->text());
+        self::assertSame('cancelled', $this->intervention($id)->getStatus());
+    }
+
+    public function testThePreviewGivesTheStatusesOfTheValuesTyped(): void
+    {
+        $id = $this->toPlan();
+        $crawler = $this->client->request('GET', '/intervention-record/show/' . $id);
+        $form = $crawler->filter('form[name="intervention_record"]')->form();
+        $values = $form->getPhpValues();
+
+        // A technician typed: "Planned" allowed; nothing is saved
+        $values['intervention_record']['technician'] = 'Camille';
+        $data = $this->preview($id, $values);
+        self::assertSame('To plan', $data['current']);
+        self::assertSame(['plan', 'cancel'], array_column($data['transitions'], 'value'));
+        self::assertSame('Planned', $data['transitions'][0]['label']);
+        self::assertArrayHasKey('data-danger', $data['transitions'][1]['attr']);
+        self::assertNull($this->intervention($id)->getTechnician(), 'the preview saves nothing');
+
+        // Without technician: refused, with the reason of the guard
+        $values['intervention_record']['technician'] = '';
+        $data = $this->preview($id, $values);
+        self::assertSame(['cancel'], array_column($data['transitions'], 'value'));
+        self::assertSame(['plan' => 'Assign a technician first.'], $data['blocked']);
+
+        // The token of the form is checked (a page expired)
+        $values['intervention_record']['_token'] = 'expired';
+        $this->client->request('POST', '/intervention-record/status-preview/' . $id, $values, [], ['HTTP_ACCEPT' => 'application/json']);
+        self::assertResponseStatusCodeSame(400);
+    }
+
+    public function testThePreviewOfARecordLockedMeanwhileSaysIt(): void
+    {
+        $id = $this->planned();
+        $crawler = $this->client->request('GET', '/intervention-record/show/' . $id);
+        $values = $crawler->filter('form[name="intervention_record"]')->form()->getPhpValues();
+        // A colleague cancels it
+        $em = $this->em();
+        $intervention = $em->find(Intervention::class, $id);
+        self::assertNotNull($intervention);
+        $intervention->setStatus('cancelled');
+        $em->flush();
+
+        $data = $this->preview($id, $values);
+        self::assertTrue($data['locked']);
+        self::assertSame('Done or cancelled intervention: it can no longer be edited.', $data['message'], 'why, as the record read says it');
+    }
+
     /**
+     * @param array<string, mixed> $values
+     *
+     * @return array<string, mixed>
+     */
+    private function preview(int $id, array $values): array
+    {
+        $this->client->request('POST', '/intervention-record/status-preview/' . $id, $values, [], ['HTTP_ACCEPT' => 'application/json']);
+        self::assertResponseIsSuccessful();
+        /** @var array<string, mixed> $data */
+        $data = json_decode((string) $this->client->getResponse()->getContent(), true);
+        self::assertSame('ok', $data['status']);
+
+        return $data;
+    }
+
+    /**
+     * @return array<string, string> the value of each option, its text
+     */
+    private function options(Crawler $select): array
+    {
+        $options = [];
+        $select->filter('option')->each(static function (Crawler $option) use (&$options): void {
+            $options[(string) $option->attr('value')] = trim($option->text());
+        });
+
+        return $options;
+    }
+
+    /**
+     * The token of a transition, read on the record read of the intervention (/intervention: the record that is a form
+     * has its status in the form, without the menu): the same token, the workflow and the id.
+     *
      * @return array{status: string, reload: bool, locked: bool, message: string, html: string}
      */
     private function transition(Crawler $crawler, int $id, string $transition, ?string $mode): array
     {
-        $field = $crawler->filter('.crudit-value--workflow[data-2lenet--crudit-bundle--workflow-record-value="INTERVENTIONRECORD-' . $id . '"]')->first();
+        $crawler = $this->client->request('GET', '/intervention/show/' . $id);
+        $field = $crawler->filter('.crudit-value--workflow[data-2lenet--crudit-bundle--workflow-record-value="INTERVENTION-' . $id . '"]')->first();
         $parameters = [
             '_token' => (string) $field->attr('data-2lenet--crudit-bundle--workflow-token-value'),
             'transition' => $transition,
@@ -225,6 +384,27 @@ class EditableShowTest extends AppTestCase
         $em->flush();
 
         return (int) $intervention->getId();
+    }
+
+    // An intervention to plan, without technician: "plan" refused by its guard
+    private function toPlan(): int
+    {
+        $intervention = (new Intervention())->setReference('INT-TP')->setStatus('to_plan');
+        $em = $this->em();
+        $em->persist($intervention);
+        $em->flush();
+
+        return (int) $intervention->getId();
+    }
+
+    private function intervention(int $id): Intervention
+    {
+        $em = $this->em();
+        $em->clear();
+        $intervention = $em->find(Intervention::class, $id);
+        self::assertNotNull($intervention);
+
+        return $intervention;
     }
 
     private function idOf(string $name): int

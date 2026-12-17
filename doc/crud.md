@@ -574,13 +574,38 @@ values saved) and **Save** (the record shown again, with the message of success)
   `setDisabledReason()` (see [How to disable an action, with its reason](#how-to-disable-an-action-with-its-reason)).
   "Edit" hidden by `displayIf()` gives a record read, without reason.
 
-A change of status (workflow) that locks the record, or opens it again, loads the page again: the record is then read,
-or the form. The other changes of status replace the status in place. When it locks the record, its message is said by
-the page loaded, and the form is locked before the page leaves. With unsaved changes, the page asks first: the message is
-then said at once too, and who stays on the page can no longer send the form.
+**Status.** The status of the record (the first workflow field, as in the header of the record read) is the first
+field of the form, in its first section (before the sections when fields come first), and no longer in the header. It
+offers the current state and the states that the transitions lead to, those the user may apply (the role
+`ROLE_<WORKFLOW>_WF_<TRANSITION>`); without any, it is read only. The transition chosen is applied **with the save**, in one go:
+- **the guards are evaluated on the values typed**: as the user changes a field, the page asks the server which
+  statuses those values allow (nothing is saved) and offers those only, with the CSRF token of the form (a stateless
+  token, `stateless_token_ids`, is double-submitted as the recipe of Symfony does it). A guard that needs a technician
+  offers "Planned" once the technician is typed;
+- a status chosen that the values no longer allow goes back to the status saved, with a warning in a toast, and
+  the reason the guard gives (a `TransitionBlocker` added by a listener: its message is a translation key or a text;
+  the expression of `guard:` gives none);
+- on the save, the transition is checked again (role and guards, on the element as typed): refused, it is an error of
+  the field and nothing is saved;
+- a transition `danger` (metadata of the workflow) is confirmed before the save, as in the menu of the status;
+- a status that locks the record (Done, Cancelled…) shows it read after the save.
+
+```php
+#[AsEventListener(event: 'workflow.intervention.guard.plan')]
+public function __invoke(GuardEvent $event): void
+{
+    if ($event->getSubject()->getTechnician() === null) {
+        $event->addTransitionBlocker(new TransitionBlocker('intervention.guard.technician', 'technician'));
+    }
+}
+```
+
+With `isShowStatusInHeader()` returning `false`, the status is not in the form either: change it in its own section
+of the record read, or in the form of the project.
 
 The form sent to a record locked meanwhile (a colleague changed its status) is refused: nothing is saved, the record is
-shown read, with "Your changes have not been saved" (an answer `409 Conflict`).
+shown read, with "Your changes have not been saved" (an answer `409 Conflict`). The page says it as soon as the user
+changes a field after the record was locked.
 
 **Validation.** The sections left out by `getShowFormSections()` are not in the form, but the entity is validated as a
 whole: a constraint that fails on a field of a section left out (a `NotBlank` on a value empty in the database) prevents

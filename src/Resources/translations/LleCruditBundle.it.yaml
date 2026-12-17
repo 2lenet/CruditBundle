@@ -154,6 +154,8 @@ crudit:
         forbidden: "Non hai il diritto di effettuare questo cambio di stato."
         expired: "La pagina è scaduta: ricaricala e riprova."
         error: "Non è stato possibile cambiare lo stato."
+        not_possible: "«%to%» non è possibile con questi valori."
+        restored: "Stato riportato a «%from%»: «%to%» non è più possibile."
 
     form:
         required_legend: "I campi contrassegnati da un asterisco (*) sono obbligatori."

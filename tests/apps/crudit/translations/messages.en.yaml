@@ -135,6 +135,9 @@ intervention:
     new: "New intervention"
     reason:
         closed: "Done or cancelled intervention: it can no longer be edited."
+    # The guard of "plan" (TechnicianGuardListener)
+    guard:
+        technician: "Assign a technician first."
     category:
         repair: "Repair"
         maintenance: "Maintenance"

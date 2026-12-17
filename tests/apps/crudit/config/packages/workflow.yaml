@@ -1,7 +1,8 @@
 framework:
     workflows:
-        # Lot 3.4.c: a tone per state (metadata of the places), a guard (plan needs a technician), a destructive
-        # transition (cancel, confirmed in danger) and one refused by its role (archive: AllowAllVoter).
+        # Lot 3.4.c: a tone per state (metadata of the places), a guard (plan needs a technician: TechnicianGuardListener,
+        # which gives the reason), a destructive transition (cancel, confirmed in danger) and one refused by its role
+        # (archive: AllowAllVoter).
         intervention:
             type: state_machine
             marking_store:
@@ -21,7 +22,6 @@ framework:
                 plan:
                     from: to_plan
                     to: planned
-                    guard: "subject.getTechnician() !== null"
                 start:
                     from: planned
                     to: in_progress

@@ -58,10 +58,10 @@ class LinksFactory extends AbstractBasicBrickFactory
     }
 
     /**
-     * The header of a record (lot 3.3.a): its status (the first workflow field, isShowStatusInHeader()) beside the
-     * title, a subtitle (getShowSubtitle()) and when it was created and modified, by whom (getCreatedAt(),
-     * getCreatedBy(), getUpdatedAt(), getUpdatedBy() of the element, as in the 1.x where they were at the foot of
-     * the record).
+     * The header of a record (lot 3.3.a): its status (the first workflow field, isShowStatusInHeader(); in the form on
+     * the record that is its own form) beside the title, a subtitle (getShowSubtitle()) and when it was created and
+     * modified, by whom (getCreatedAt(), getCreatedBy(), getUpdatedAt(), getUpdatedBy() of the element, as in the 1.x
+     * where they were at the foot of the record).
      *
      * @return array{status?: FieldView, subtitle?: string, meta?: array<string, mixed>}
      */
@@ -75,7 +75,7 @@ class LinksFactory extends AbstractBasicBrickFactory
         $crudConfig = $brickConfig->getCrudConfig();
         $header = [];
 
-        $field = $this->showStatus->find($crudConfig);
+        $field = $brickConfig->getPageKey() === CrudConfigInterface::SHOW_FORM ? null : $this->showStatus->find($crudConfig);
         if ($field !== null) {
             // The role of the field is checked by the resolver: no status if it is refused
             $status = $this->resourceResolver

@@ -18,6 +18,7 @@ use Lle\CruditBundle\Exception\CruditException;
 use Lle\CruditBundle\Form\Type\GroupType;
 use Lle\CruditBundle\Resolver\ResourceResolver;
 use Lle\CruditBundle\Service\NavigationStack;
+use Lle\CruditBundle\Workflow\RecordStatus;
 use Symfony\Component\Form\Extension\Core\Type\FormType;
 use Symfony\Component\Form\FormFactoryInterface;
 use Symfony\Component\Form\FormInterface;
@@ -28,6 +29,7 @@ use Symfony\Component\PropertyAccess\PropertyAccessorInterface;
 use Symfony\Component\Routing\Exception\RouteNotFoundException;
 use Symfony\Component\Routing\Generator\UrlGeneratorInterface;
 use Symfony\Component\Security\Core\Authorization\AuthorizationCheckerInterface;
+use Symfony\Component\Security\Csrf\CsrfToken;
 
 class FormFactory extends AbstractBasicBrickFactory
 {
@@ -40,6 +42,7 @@ class FormFactory extends AbstractBasicBrickFactory
         protected PropertyAccessorInterface $propertyAccessor,
         protected NavigationStack $navigationStack,
         protected ?AuthorizationCheckerInterface $authorizationChecker = null,
+        protected ?RecordStatus $recordStatus = null,
     ) {
         parent::__construct($resourceResolver, $requestStack);
     }
@@ -55,12 +58,22 @@ class FormFactory extends AbstractBasicBrickFactory
         $resource = $this->getResource($brickConfigurator);
 
         $form = $this->generateForm($brickConfigurator, $resource);
+        $preview = null;
         if ($brickConfigurator->isRecord()) {
             // Before the request is read: a field of a section left out is not set to null
             $this->keepSections($form, $brickConfigurator->getCrudConfig()->getShowFormSections());
+            $this->recordStatus?->add($form, $brickConfigurator->getCrudConfig(), $resource);
         }
         $this->checkName($form, $brickConfigurator);
-        $this->bindRequest($form, $brickConfigurator, $resource);
+        if ($brickConfigurator->isRecord() && $this->getRequest()->attributes->get(RecordStatus::PREVIEW) === true) {
+            $preview = $this->preview($form, $resource);
+        } else {
+            $this->bindRequest($form, $brickConfigurator, $resource);
+        }
+        $formView = $form->createView();
+        if ($brickConfigurator->isRecord()) {
+            $this->recordStatus?->finishView($formView, $form, $resource);
+        }
         /** @var FormConfig $brickConfigurator */
         $view = new BrickView($brickConfigurator);
         $view
@@ -69,7 +82,8 @@ class FormFactory extends AbstractBasicBrickFactory
             ->setData([
                 'title' => $brickConfigurator->getTitle(),
                 'titleCss' => $brickConfigurator->getTitleCss(),
-                'form' => $form->createView(),
+                'form' => $formView,
+                'status_preview' => $preview,
                 'resource' => $resource,
                 'options' => $brickConfigurator->getOptions(),
                 'cancel_path' => $brickConfigurator->getCancelPath() ?? $this->getRecordPath($brickConfigurator) ?? $this->getTabCancelPath($brickConfigurator),
@@ -116,11 +130,42 @@ class FormFactory extends AbstractBasicBrickFactory
         return $columns;
     }
 
+    /**
+     * @return array<string, mixed>|null
+     */
+    private function preview(FormInterface $form, object $resource): ?array
+    {
+        if ($this->recordStatus === null || !$form->has(RecordStatus::FIELD)) {
+            return null;
+        }
+        $form->handleRequest($this->getRequest());
+        if (!$form->isSubmitted() || !$this->isTokenValid($form)) {
+            return null;
+        }
+
+        return $this->recordStatus->preview($form, $resource);
+    }
+
+    /**
+     * The CSRF token of the form, as Symfony checked it on the submit (CsrfValidationListener: an error caused by the
+     * CsrfToken), so with the token id and the manager of the project (a stateless token, `stateless_token_ids`).
+     */
+    private function isTokenValid(FormInterface $form): bool
+    {
+        foreach ($form->getErrors() as $error) {
+            if ($error->getCause() instanceof CsrfToken) {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
     private function bindRequest(FormInterface $form, FormConfig $brickConfig, object $resource): void
     {
         $form->handleRequest($this->getRequest());
         if ($this->getRequest()->getMethod() === 'POST' && $form->isSubmitted()) {
-            if ($form->isValid()) {
+            if ($form->isValid() && ($this->recordStatus === null || $this->recordStatus->apply($form, $resource))) {
                 $saveAndNew = $this->getRequest()->request->has('crudit_save_and_new') && $this->canSaveAndNew($brickConfig, $resource);
 
                 if ($brickConfig->getDataSource()->save($resource)) {
@@ -180,7 +225,7 @@ class FormFactory extends AbstractBasicBrickFactory
         $groups = [];
         $kept = true;
         foreach ($form->all() as $name => $child) {
-            if ($this->isSection($child)) {
+            if (GroupType::isSection($child)) {
                 $groups[] = (string) $name;
                 $kept = \in_array((string) $name, $sections, true);
             }
@@ -197,20 +242,6 @@ class FormFactory extends AbstractBasicBrickFactory
                 implode('", "', $groups),
             ));
         }
-    }
-
-    /**
-     * A section of a form: a GroupType, or a type of the project whose parents lead to it (getParent()).
-     */
-    private function isSection(FormInterface $child): bool
-    {
-        for ($type = $child->getConfig()->getType(); null !== $type; $type = $type->getParent()) {
-            if ($type->getInnerType() instanceof GroupType) {
-                return true;
-            }
-        }
-
-        return false;
     }
 
     /**
