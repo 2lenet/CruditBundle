@@ -6,7 +6,9 @@ namespace App\Tests\Functional;
 
 use App\Entity\Client;
 use Doctrine\ORM\EntityManagerInterface;
+use Lle\CruditBundle\Brick\FormBrick\FormFactory;
 use Symfony\Component\DomCrawler\Crawler;
+use Symfony\Component\Security\Core\Authorization\AuthorizationCheckerInterface;
 
 /**
  * The behaviours of the form (lot 3.2.d): the sticky bar of the actions, "Save and create a new item", the summary of
@@ -159,6 +161,16 @@ class FormBehaviorsTest extends AppTestCase
             $target = ltrim((string) $link->getAttribute('href'), '#');
             self::assertCount(1, $crawler->filter('main [id="' . $target . '"]'), $target);
         }
+    }
+
+    public function testSaveAndNewChecksTheRightToCreate(): void
+    {
+        // The role NEW of "Save and create a new item" (FormFactory::canSaveAndNew()) needs the checker of the project
+        $factory = static::getContainer()->get(FormFactory::class);
+        self::assertInstanceOf(
+            AuthorizationCheckerInterface::class,
+            (new \ReflectionProperty(FormFactory::class, 'authorizationChecker'))->getValue($factory),
+        );
     }
 
     private function idOf(string $name): int

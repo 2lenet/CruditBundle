@@ -18,6 +18,7 @@ use Lle\CruditBundle\Resolver\FieldResolver;
 use Lle\CruditBundle\Resolver\ResourceResolver;
 use Lle\CruditBundle\Service\NavigationStack;
 use Lle\CruditBundle\Twig\EditInPlaceExtension;
+use Lle\CruditBundle\Workflow\PreviewChanges;
 use Lle\CruditBundle\Workflow\RecordStatus;
 use Lle\CruditBundle\Workflow\WorkflowStates;
 use Symfony\Component\HttpFoundation\BinaryFileResponse;
@@ -721,9 +722,11 @@ trait TraitCrudController
                 }
             }
         } finally {
-            // The form has filled the element with the values typed, never validated: a flush later in the request (a
-            // listener, a handler of the project) must not save them
-            $this->reloadResource($resource);
+            // The form has filled the element (and the elements it changed) with the values typed, never validated: a
+            // flush later in the request (a listener, a handler of the project) must not save them
+            if ($this->container->has(PreviewChanges::class)) {
+                $this->container->get(PreviewChanges::class)->discard($resource);
+            }
         }
         if (!\is_array($preview)) {
             // No form of the record, or no status in it
@@ -735,20 +738,6 @@ trait TraitCrudController
         }
 
         return new JsonResponse(['status' => 'ok', 'locked' => false] + $preview);
-    }
-
-    /**
-     * The element as it is saved again, when Doctrine manages it (refresh(): its fields and its collections).
-     */
-    private function reloadResource(object $resource): void
-    {
-        if (!$this->container->has('doctrine')) {
-            return;
-        }
-        $manager = $this->container->get('doctrine')->getManagerForClass($resource::class);
-        if ($manager !== null && $manager->contains($resource)) {
-            $manager->refresh($resource);
-        }
     }
 
     private function getResource(Request $request, $allowCreate = true): ?object
