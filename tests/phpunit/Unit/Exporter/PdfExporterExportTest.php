@@ -8,6 +8,7 @@ use Lle\CruditBundle\Dto\ResourceView;
 use Lle\CruditBundle\Exporter\ExportParams;
 use Lle\CruditBundle\Exporter\Pdf\PdfWriter;
 use Lle\CruditBundle\Exporter\PdfExporter;
+use Lle\CruditBundle\Field\CurrencyField;
 use Lle\CruditBundle\Field\IntegerField;
 use PHPUnit\Framework\TestCase;
 use Symfony\Contracts\Translation\TranslatorInterface;
@@ -67,6 +68,27 @@ class PdfExporterExportTest extends TestCase
 
         self::assertSame(1, substr_count($pdf, '(crudit.boolean.yes)'));
         self::assertSame(1, substr_count($pdf, '(crudit.boolean.no)'));
+    }
+
+    public function testCurrencyThousandsSeparatorIsPrintable(): void
+    {
+        $translator = $this->createStub(TranslatorInterface::class);
+        $translator->method('trans')->willReturnCallback(static fn(string $id): string => $id);
+        $amount = Field::new('amount', CurrencyField::class, ['locale' => 'fr_FR', 'currency' => 'EUR']);
+        $resources = [new ResourceView(1, new \stdClass(), [$this->fieldView($amount, 2960, '2960')])];
+        $exporter = new class ($translator) extends PdfExporter {
+            protected function createWriter(array $pdfParams): PdfWriter
+            {
+                return new PdfWriter($pdfParams, false);
+            }
+        };
+
+        $path = $exporter->export($resources, ExportParams::new());
+        $pdf = (string)file_get_contents($path);
+        unlink($path);
+
+        // WinAnsi encoding of the core Helvetica font: 0xA0 = no-break space, 0x80 = euro sign
+        self::assertStringContainsString("(2\xA0960,00\xA0\x80)", $pdf);
     }
 
     private function fieldView(Field $field, mixed $raw, string $string): FieldView
