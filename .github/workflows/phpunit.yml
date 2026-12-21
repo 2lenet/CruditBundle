@@ -34,7 +34,7 @@ jobs:
                 uses: php-actions/phpunit@1789d1964b1bfda259b1cb42a72b65299c2cae35 # v4
                 with:
                     php_version: ${{ matrix.php_version }}
-                    php_extensions: xdebug
+                    php_extensions: xdebug intl
                     version: 10.3
                     configuration: tests/phpunit/phpunit.xml
                     bootstrap: vendor/autoload.php
