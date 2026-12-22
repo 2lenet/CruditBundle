@@ -1,6 +1,7 @@
 'use strict';
 
 import { getCsrfToken } from './csrf';
+import { initTomSelect } from './filters';
 
 //called when the DOM tree is built (before load)
 //avoid checkbox to be checked/unchecked before the click event is set
@@ -111,6 +112,7 @@ function submitEIP(eip_elem, eip_input, eip_val) {
                             }
                         }
                     });
+                    initTomSelect();
                 }
             });
         } else if (response.status >= 400) {
