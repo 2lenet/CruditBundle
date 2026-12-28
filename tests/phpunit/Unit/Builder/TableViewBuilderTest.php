@@ -105,6 +105,20 @@ class TableViewBuilderTest extends TestCase
         self::assertStringStartsWith('tab.referred, ', $table['caption'], 'named by its heading (the label of its tab)');
     }
 
+    public function testTheFirstClickSortsADateFromTheMostRecent(): void
+    {
+        $fields = [Field::new('date', 'datetime'), Field::new('birth', 'date')->setFirstSortOrder('asc'), Field::new('amount')->setFirstSortOrder('desc')];
+        $orders = fn (?DatasourceParams $params): array => array_map(
+            static fn (array $column): string => (string) substr((string) strrchr((string) $column['sortUrl'], '='), 1),
+            $this->build($fields, [], params: $params)['columns'],
+        );
+
+        $sorted = fn (string $order): DatasourceParams => (new DatasourceParams(30, 0, [['date', $order]]))->setCount(10);
+        self::assertSame(['asc', 'asc', 'desc'], $orders($sorted('DESC')), 'sorted: the link reverses the order');
+        self::assertSame(['desc', 'asc', 'desc'], $orders($sorted('ASC')));
+        self::assertSame(['desc', 'asc', 'desc'], $orders((new DatasourceParams(30, 0, [['other', 'ASC']]))->setCount(10)));
+    }
+
     public function testNotSortableColumnHasNoLink(): void
     {
         $table = $this->build([Field::new('name')->setSortable(false)], []);

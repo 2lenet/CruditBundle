@@ -25,6 +25,15 @@ That's it! Several files have been created:
     }
 ```
 
+### Order of the first click on a column header
+
+The first click on a date column sorts the most recent first; any other column sorts ascending. A column is a date when its type is `date`, `date_immutable`, `datetime`, `datetime_immutable`, `datetimetz`, `datetimetz_immutable`, `DateField` or `DateTimeField`, whether the type is set on the field or guessed from the Doctrine mapping. The type is only guessed when rows are displayed, so an empty list sorts ascending on the first click. Use `setFirstSortOrder()` to force the order of a column (`asc` or `desc`, any other value throws an `InvalidArgumentException`):
+
+```php
+Field::new('birthDate')->setFirstSortOrder(Field::SORT_ASC),  // oldest first
+Field::new('amount')->setFirstSortOrder(Field::SORT_DESC),    // highest first
+```
+
 ## How to change the default sorting of your autocomplete route
 
 ```php
@@ -423,6 +432,44 @@ public function fieldsToUpdate(int|string $id): array
 
 > Since 2.0 (edit in place, lot 3.4.b), the refreshed cells are highlighted for a moment, and a field rendered again
 > with `setEditable()` is edited in place without more work: `eipToUpdate()` is no longer needed (it is ignored).
+
+## Which fields can be edited in place
+
+The `editdata` route only modifies the fields returned by `getEipFields()` of the crud config that owns the route.
+For each submitted field, it also checks server side the rules the templates apply before displaying the edit in place:
+the field `role`, its `editRole` (granted on the resource) and its `editableIf` callback.
+Any other field is refused with a 403 response and a warning is logged, except a field of a sublist:
+its cell carries a signed scope, for this element only, so it needs no declaration (see the limits in `UPGRADE-2.0.md`, "Edit in place").
+
+By default, `getEipFields()` returns the fields set editable in place:
+- in `getFields()`, for each key of `BASIC_FIELDS_KEYS` (`INDEX`, `SHOW`, `EDIT`, `NEW`, `DELETE`, `EXPORT`) and `ADDITIONAL_FIELDS_KEYS`,
+- in the list and show bricks of this crud (tabs included) that display its own resources.
+
+If your editable fields come from a custom `getFields()` key, add it to `ADDITIONAL_FIELDS_KEYS`:
+
+```php
+class YourEntityCrudConfig extends AbstractCrudConfig
+{
+    public const ADDITIONAL_FIELDS_KEYS = ['SUBLIST'];
+}
+```
+
+If they are rendered elsewhere without `crudit_eip()` (custom template, custom JS...), or to give the server the options
+of a sublist field (its choices, its format, `setEditableIf()`), declare them by overriding `getEipFields()` in the crud config that owns the `editdata` route:
+
+```php
+public function getEipFields(): array
+{
+    return array_merge(parent::getEipFields(), [
+        Field::new('qte')->setEditable('app_crudit_yourentity_editdata', 'ROLE_YOURENTITY_QTE_EIP'),
+    ]);
+}
+```
+
+The fields are matched on the key sent by the edit in place (the field id, i.e. its name with `.` replaced by `_`, or its name).
+
+While migrating an application, you can set `eip_strict: false` (see [Config](config.md)):
+undeclared fields are then still saved, and a warning is logged for each of them.
 
 ## How to auto refresh the page:
 

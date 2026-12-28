@@ -111,6 +111,10 @@ class Configuration implements ConfigurationInterface
                 ->min(1)
                 ->max(4)
             ->end()
+            ->booleanNode('eip_strict')
+                ->info('Refuse the edit in place of fields not declared in CrudConfigInterface::getEipFields()')
+                ->defaultTrue()
+            ->end()
             // Global search of the layout (lot 2.2.c): the entities asked, never all those that have an autocomplete.
             ->arrayNode('search')
                 ->addDefaultsIfNotSet()

@@ -758,6 +758,8 @@ CruditUiBundle (a table from `md` up, cards below, the same data), fed by the Tw
   cells (`list-<name>-<id>-<field>-<label>`), so the scripts that refresh a cell still find it (the cards repeat them
   as `data-row-id` and `data-cell-id`, the page has each id once); `Field::linkTo()` (the cell is a link and the row
   opens it); the ruptures, subtotals and totals; the manual order (`getSortableField()`).
+- **The first click on a column** sorts a date from the most recent, any other column in ascending order;
+  `Field::setFirstSortOrder()` forces it (since 1.21.2).
 - **Removed blocks**: `heading_cell`, `items_actions`, `dropdown_actions`, `actions`, `kebab_dropdown_actions`.
   The templates `_heading_cell.html.twig` and `_footer.html.twig` are deleted. To add something above the table
   (a help text, which used to hijack `autorefresh`), extend the template and put it in its block `before` (just above the table).
@@ -1399,6 +1401,8 @@ fed by `crudit_export()`, `ExportViewBuilder`): the format as cards (icon, name,
   request has a `download_token`): a light page with the status 422, whose element `data-crudit-export-error` holds the
   message, shown in the dialog (a redirection would have rendered the whole list in the hidden frame, which also used up
   the flash). The temporary file of an export that fails is deleted.
+- **The PDF** is written by `tecnickcom/tc-lib-pdf`, since 1.22: `mpdf/mpdf` is no longer a dependency. A class that
+  extends `PdfExporter` must be adapted, see the upgrade note of `doc/export.md`.
 - **Values that are not text** in the CSV and Excel files: a Doctrine collection is joined like a list, a date is
   formatted like the dates of the exports (`d/m/Y`, with the time `d/m/Y H:i` when it has one). A boolean is still `1`
   or empty.
@@ -1775,8 +1779,8 @@ new. Enable the controller `inline-edit` of `@2lenet/crudit-bundle` in your `ass
 - **CSRF token** (new): the POST of `editdata` must carry `_token`, valid for the editors
   (id `crudit_eip`, one for all the cells). `crudit_eip()` puts it in the cell and the controller sends it; a request without it, or with
   a wrong one, gets a 403 and nothing is saved. The POST also checks, as the GET does, that the field is declared
-  editable in the CRUD (list or record), that `setEditableIf()` says yes and that `editRole` is granted (the first definition that is editable and allowed
-  wins), and it takes
+  editable by the CRUD (`getEipFields()`, since 1.21: `getFields()` and the list and show bricks, but no longer the sublists, whose cells are signed), that its role and `editRole` are granted and that `setEditableIf()` says yes (the first definition that is editable and allowed
+  wins; a refusal is logged with its reason), and it takes
   **one field** per request: a request that writes another property gets a 403 (a 400 when `data` is not an object with
   one key). **The fields of a sublist** are declared on the parent CRUD but saved by the CRUD of the element, which does not
   declare them: the cell signs the address of its element, its field, its `editRole` and an expiry of 12 hours (`_scope`, HMAC with
@@ -1786,6 +1790,9 @@ new. Enable the controller `inline-edit` of `@2lenet/crudit-bundle` in your `ass
   not editable in a sublist of another CRUD, and the value shown after the save is not formatted by the sublist.
   A boolean whose value is `null` is shown as « No » by its switch and becomes true on the first click.
   A project that posts to `editdata` by its own script must send it.
+- **`lle_crudit.eip_strict: false`** still accepts, with a warning in the logs, a field that is not declared or that its
+  role, `editRole` or `setEditableIf()` refuse. For the time of a migration only: the CSRF token, one field per request
+  and `ROLE_<CRUD>_EDIT` are required all the same.
 - **CSS and JS hooks**: `crudit-eip`, `crudit-eip-value`, `crudit-eip-input`, `crudit-eip-submit`, `crudit-eip-cancel`
   and `.editable-error-block` are **removed**. The root of an editable value is `crudit-value crudit-eip`; the pencil
   `crudit-eip__trigger`; the panel `crudit-eip__panel`; a value just saved `crudit-eip--updated`. Style them with the

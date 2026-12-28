@@ -52,7 +52,7 @@ class BreadcrumbBuilder
         $home = ['label' => $this->translator->trans('crudit.layout.breadcrumb_home', [], 'LleCruditBundle'), 'url' => $this->homeUrl->url()];
         $items = [];
         foreach ($request !== null ? $this->menuTrail($request) : [] as [$element, $button]) {
-            $item = ['label' => $this->translator->trans((string) $element->getLibelle())];
+            $item = ['label' => $this->translator->trans((string) $element->getLibelle(), [], $element instanceof LinkElement ? $element->getTranslationDomain() : null)];
             // A sub-menu is a button in the menu: a text here, even with a path
             $path = $element instanceof LinkElement && !$button ? $element->getPath() : null;
             if ($path !== null) {

@@ -143,6 +143,7 @@ class LleCruditExtension extends Extension implements ExtensionInterface, Prepen
         $container->setParameter('lle_crudit.exit_impersonation_path', $processedConfig['exit_impersonation_path']);
         $container->setParameter('lle_crudit.generate_default_role', $processedConfig['generate_default_role']);
         $container->setParameter('lle_crudit.ignore_referer_routes', $processedConfig['ignore_referer_routes']);
+        $container->setParameter('lle_crudit.eip_strict', $processedConfig['eip_strict']);
         $container->setParameter('lle_crudit.form_columns', $processedConfig['form_columns']);
         $container->setParameter('lle_crudit.show_columns', $processedConfig['show_columns']);
         $container->setParameter('lle_crudit.sanitizer.extra_elements', $processedConfig['sanitizer']['extra_elements']);

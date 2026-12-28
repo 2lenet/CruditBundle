@@ -274,7 +274,7 @@ trait TraitCrudController
             $data = json_decode((string) $request->request->get("data", "{}"), true);
             $item = is_array($data) && count($data) === 1 ? $this->getResource($request) : null;
 
-            if (!$item) {
+            if (!$item || !is_array($data)) {
                 return new JsonResponse([
                     "status" => "ko",
                     "message" => $translator->trans("crudit.flash.error.eip.bad_request", [], "LleCruditBundle"),
@@ -368,12 +368,14 @@ trait TraitCrudController
     }
 
     /**
-     * The field that this request edits, if the user may edit it in this element: the first definition of the list or
-     * of the record that is editable in place (`setEditable()`) and that `setEditableIf()` and `editRole` allow. A field
-     * that no definition of this CRUD makes editable is accepted only with the scope that the cell signed
-     * (EditInPlaceExtension::scope(), bound to the address of this element and to the field, for some hours): the fields of
-     * a sublist are declared on the parent CRUD, and the request goes to the CRUD of the element. Then `editRole` is the one of the signature; `setEditableIf()` was checked at the
-     * rendering only. Else, nothing is made up from the name of the request.
+     * The field that this request edits, if the user may edit it in this element: the first field declared by
+     * CrudConfigInterface::getEipFields() that has this name (or this id) and that its role, `editRole` and
+     * `setEditableIf()` allow. A field that this CRUD does not declare is accepted only with the scope that the cell
+     * signed (EditInPlaceExtension::scope(), bound to the address of this element and to the field, for some hours): the
+     * fields of a sublist are declared on the parent CRUD, and the request goes to the CRUD of the element. Then
+     * `editRole` is the one of the signature; `setEditableIf()` was checked at the rendering only. Else, nothing is made
+     * up from the name of the request, and the refusal is logged with its reason. With `lle_crudit.eip_strict: false`
+     * (a project that migrates), the refusal is only logged: the field is accepted.
      *
      * @throws AccessDeniedException
      */
@@ -384,49 +386,53 @@ trait TraitCrudController
         Request $request,
         EditInPlaceExtension $eip,
     ): Field {
-        $fields = array_values(array_filter($this->eipFields($name), static fn (Field $field): bool => $field->getEditInPlace()));
+        $fields = array_filter(
+            $this->config->getEipFields(),
+            static fn (Field $field): bool => $field->getEditInPlace() && in_array($name, [$field->getName(), $field->getId()], true),
+        );
         foreach ($fields as $field) {
-            $role = $field->getOptions()['editRole'] ?? null;
+            $editRole = $field->getOptions()['editRole'] ?? null;
             $view = $fieldResolver->resolveView($field, $item, $this->config->getDatasource(), $this->config);
-            if ($view->isEditable($item) && (!$role || $this->isGranted($role, $item))) {
+            if (
+                $view->isEditable($item)
+                && ($field->getRole() === null || $this->isGranted($field->getRole()))
+                && (!$editRole || $this->isGranted($editRole, $item))
+            ) {
                 return $field;
             }
         }
         if ($fields !== []) {
-            throw $this->createAccessDeniedException();
+            $this->refuseEip($name, $request, 'role, editRole or editableIf not satisfied');
+
+            return reset($fields);
         }
 
         $scope = $eip->verifyScope((string) ($request->request->get('_scope') ?? $request->query->get('scope')), $request->getPathInfo(), $name);
-        if ($scope === null || ($scope['role'] && !$this->isGranted($scope['role'], $item))) {
-            throw $this->createAccessDeniedException();
+        if ($scope === null) {
+            $this->refuseEip($name, $request, sprintf('not declared in %s::getEipFields(), no valid scope', get_class($this->config)));
+        } elseif ($scope['role'] && !$this->isGranted($scope['role'], $item)) {
+            $this->refuseEip($name, $request, 'editRole not satisfied');
         }
 
         return Field::new($name)->setEditInPlace(true);
     }
 
     /**
-     * The fields of the list and of the record that have this name (the options of their display: choices, format…).
-     *
-     * @return list<Field>
+     * @throws AccessDeniedException unless `lle_crudit.eip_strict` is false
      */
-    private function eipFields(string $name): array
+    private function refuseEip(string $name, Request $request, string $reason): void
     {
-        $found = [];
-        $find = function (mixed $fields) use (&$find, &$found, $name): void {
-            if ($fields instanceof Field) {
-                if ($fields->getName() === $name) {
-                    $found[] = $fields;
-                }
-            } elseif (is_iterable($fields)) {
-                foreach ($fields as $field) {
-                    $find($field);
-                }
-            }
-        };
-        $find($this->config->getFields(CrudConfigInterface::INDEX));
-        $find($this->config->getFields(CrudConfigInterface::SHOW));
+        $strict = (bool) $this->getParameter('lle_crudit.eip_strict');
+        $this->getLogger()?->warning('Edit in place of "{field}" {outcome} on route "{route}": {reason}.', [
+            'field' => $name,
+            'outcome' => $strict ? 'refused' : 'allowed because lle_crudit.eip_strict is false',
+            'route' => $request->attributes->get('_route'),
+            'reason' => $reason,
+        ]);
 
-        return $found;
+        if ($strict) {
+            throw $this->createAccessDeniedException(sprintf('Field "%s" is not editable in place.', $name));
+        }
     }
 
     #[Route('/export')]

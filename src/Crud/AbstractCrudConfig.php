@@ -34,6 +34,9 @@ use Symfony\Contracts\Service\Attribute\Required;
 
 abstract class AbstractCrudConfig implements CrudConfigInterface
 {
+    public const SORT_FIELD_PATTERN = '/^[a-z_]\w*(\.[a-z_]\w*)*$/i';
+    public const SORT_ORDERS = ['ASC', 'DESC'];
+
     protected DatasourceInterface $datasource;
 
     protected ParameterBagInterface $parameterBag;
@@ -212,8 +215,9 @@ abstract class AbstractCrudConfig implements CrudConfigInterface
 
         $sortField = $request->query->get(strtolower($name) . '_sort');
         $sortOrder = $request->query->get(strtolower($name) . '_sort_order');
-        if ($sortField !== null) {
-            $params['sorts'] = [[$sortField, $sortOrder]];
+        // Le tri est concaténé dans le ORDER BY DQL : seul un chemin de propriété et un sens ASC/DESC passent.
+        if ($sortField !== null && preg_match(self::SORT_FIELD_PATTERN, $sortField) === 1) {
+            $params['sorts'] = [[$sortField, $this->normalizeSortOrder($sortOrder)]];
         }
 
         $request->getSession()->set($sessionKey, $params);
@@ -230,6 +234,13 @@ abstract class AbstractCrudConfig implements CrudConfigInterface
             $params['offset'] = max($offset, 0);
             $session->set($sessionKey, $params);
         }
+    }
+
+    protected function normalizeSortOrder(?string $sortOrder): ?string
+    {
+        $sortOrder = strtoupper((string)$sortOrder);
+
+        return in_array($sortOrder, self::SORT_ORDERS, true) ? $sortOrder : null;
     }
 
     public function getDatasourceParamsKey(): string
@@ -451,6 +462,46 @@ abstract class AbstractCrudConfig implements CrudConfigInterface
     public function eipToUpdate(int|string $id): array
     {
         return [];
+    }
+
+    /**
+     * By default: the fields set editable in place in getFields() (for BASIC_FIELDS_KEYS and ADDITIONAL_FIELDS_KEYS)
+     * and in the list and show bricks of this crud that display its own resources (tabs included).
+     * Not those of a sublist: its cells sign their element and their field (EditInPlaceExtension::scope()), declared
+     * here they would be editable in every element of the crud.
+     * Override it to allow fields rendered elsewhere: custom template, custom JS...
+     *
+     * @return Field[]
+     */
+    public function getEipFields(): array
+    {
+        $fields = [];
+        foreach (array_merge(static::BASIC_FIELDS_KEYS, static::ADDITIONAL_FIELDS_KEYS) as $key) {
+            $fields[] = $this->getFields($key);
+        }
+
+        $className = $this->getDatasource()->getClassName();
+        foreach ($this->getBrickConfigs() as $brickConfigs) {
+            foreach ($brickConfigs as $brickConfig) {
+                foreach (array_merge([$brickConfig], $brickConfig->getChildren()) as $brick) {
+                    if (
+                        ($brick instanceof ListConfig || $brick instanceof ShowConfig)
+                        && $brick->setCrudConfig($this)->getDatasource()->getClassName() === $className
+                    ) {
+                        $fields[] = $brick->getFields();
+                    }
+                }
+            }
+        }
+
+        $eipFields = [];
+        array_walk_recursive($fields, function (mixed $field) use (&$eipFields): void {
+            if ($field instanceof Field && $field->getEditInPlace()) {
+                $eipFields[] = $field;
+            }
+        });
+
+        return $eipFields;
     }
 
     public function getTotalFields(): array

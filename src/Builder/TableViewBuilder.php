@@ -204,7 +204,7 @@ class TableViewBuilder
         if ($field->isSortable()) {
             $query = array_merge(ListLinkQuery::of($this->request(), $tab), [
                 $name . '_sort' => $property,
-                $name . '_sort_order' => $sorted && $sortDir === 'asc' ? 'desc' : 'asc',
+                $name . '_sort_order' => $sorted ? ($sortDir === 'asc' ? 'desc' : 'asc') : $field->getFirstSortOrder(),
             ]);
             $url = ($this->request()?->getPathInfo() ?? '') . '?' . http_build_query($query);
         }

@@ -14,6 +14,8 @@ parameters:
     excludePaths:
         - '../src/Resources/skeleton'
         - '../tests/apps'
+        # uses TraitCrudController, which would make PHPStan analyse the whole trait
+        - '../tests/phpunit/Unit/Controller/EditdataTest.php'
     ignoreErrors:
         -
             identifier: missingType.iterableValue

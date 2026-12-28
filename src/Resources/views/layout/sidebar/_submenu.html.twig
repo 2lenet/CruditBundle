@@ -5,7 +5,7 @@
  # these links are not rendered (the controller and the filter do not handle a third level).
  #}
 {% set active = crudit_menu_active(element, app.request) %}
-{% set label = element.libelle|trans %}
+{% set label = element.libelle|trans(domain: element.translationDomain ?? null) %}
 {# The tooltip of the rail shows the badges after the label #}
 {% set tooltip_text = ([label]|merge((element.badges ?? [])|map(badge => badge.libelle|trans)))|join(' · ') %}
 {# The id of the panel: from the id of the element, from its label when it has none #}

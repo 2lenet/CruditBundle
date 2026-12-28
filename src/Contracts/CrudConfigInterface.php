@@ -117,6 +117,15 @@ interface CrudConfigInterface
 
     public function eipToUpdate(int|string $id): array;
 
+    /**
+     * Fields that may be modified through the editdata route (edit in place).
+     * Any other field sent to editdata is refused (see the lle_crudit.eip_strict parameter), but a field of a sublist,
+     * whose cell signs it.
+     *
+     * @return Field[]
+     */
+    public function getEipFields(): array;
+
     public function getTotalFields(): array;
 
     public function getRootRoute(): ?string;
