@@ -5,6 +5,7 @@ namespace Lle\CruditBundle\Filter;
 use Lle\CruditBundle\Contracts\FilterSetInterface;
 use Lle\CruditBundle\Contracts\FilterTypeInterface;
 use Lle\CruditBundle\Filter\FilterType\AbstractFilterType;
+use Lle\CruditBundle\Filter\FilterType\EntityFilterType;
 use Lle\CruditUiBundle\Filter\PeriodPreset;
 use Psr\Log\LoggerInterface;
 use Symfony\Bundle\SecurityBundle\Security;
@@ -16,7 +17,7 @@ class FilterState implements ResetInterface
 {
     /** Longest value kept, in characters, and longest list of values. */
     private const MAX_LENGTH = 1000;
-    private const MAX_ITEMS = 500;
+    private const MAX_ITEMS = EntityFilterType::MAX_IDS;
 
     private iterable $filtersets;
     private ?array $filterdata;

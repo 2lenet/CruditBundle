@@ -8,9 +8,10 @@ use Lle\CruditBundle\Contracts\FilterTypeInterface;
 class EntityFilterType extends AbstractFilterType
 {
     /**
-     * Maximum number of selected ids: the filter, its widget and the labels are limited to it.
+     * Maximum number of selected ids. FilterState ignores a longer list, so that the ids shown in the filter are always
+     * those that filter the list.
      */
-    public const MAX_IDS = 100;
+    public const MAX_IDS = 500;
 
     protected string $entityClass;
 

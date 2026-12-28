@@ -1238,7 +1238,8 @@ panel (in the page from 768 px, a side panel on a phone), the active ones as chi
   `dataRoute`** (the autocomplete route): a restriction made in the controller of that route (rights, tenant, archived
   entities) no longer applies to the filter. Give it to the type instead with
   `->setChoicesQuery(fn (QueryBuilder $qb, string $alias) => $qb->andWhere($alias . '.archived = false'))`, which restricts
-  the 200 and the chosen ones (a Doctrine SQL filter applies as always).
+  the 200 and the chosen ones (a Doctrine SQL filter applies as always). At most **500** entities can be chosen
+  (`EntityFilterType::MAX_IDS`, 100 in 1.23).
 - **DateTime filter**: the bar sends one `datetime-local` in `<name>_value` (`2026-11-05T10:30`) and no `_time`. The filter
   reads the time in the value; `_time` (links and sessions of the 1.x: a date in `value`, the time in `time`) is read only when
   the value has none. A `DateTimeFilterType` of your own that reads `data['time']` must do the same
