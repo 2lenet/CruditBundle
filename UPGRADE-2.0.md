@@ -42,6 +42,7 @@ Bootstrap classes that Crudit 1.x used to provide: upgrade both, or load Bootstr
    - [The rich text editor: `RichTextType` replaces `CKEditorType`, FOSCKEditorBundle removed, the sanitizer is HtmlSanitizer, the controller `rich-text` to enable](#the-rich-text-editor-lot-32e) *(lot 3.2.e)*
    - [The Markdown editor: `MarkdownType` has a toolbar and a preview from the server, EasyMDE removed, the route and the controller `markdown-editor` to enable](#the-markdown-editor-lot-32e) *(lot 3.2.e)*
    - [Forms: the theme of Crudit is imposed, widths by `span`, columns by `form_columns`, a form with errors is answered by a 422](#forms-lot-32a) *(lot 3.2.a)*; lists with search instead of Tom Select, `disable_tom_select` removed, collections (`sortable`, `entry_label`) and files of Vich, the translated field in tabs and the cron expression checked by the server, the controllers `combobox`, `collection`, `file-drop`, `translatable` and `cron` to enable *(lot 3.2.c)*
+   - [Security: `delete` in POST with a token, the roles of the bricks, the access to `autocomplete`](#security-of-the-routes-crudit699) *(crudit#699)*
 8. [Review your JavaScript](#8-javascript) *(lots 1.1, 3.2)*
 9. [Check the other 2LE bundles you use](#9-other-bundles) *(lot 5.8)*
 10. [Languages, dates and numbers](#10-languages-dates-and-numbers) *(lot 1.4)*
@@ -1897,6 +1898,33 @@ without a dependency, see `docs/forms.md` of that bundle) replaces them, in a ne
   `crudit_markdown_label`. The widget of the bundle replaces a project `markdown_widget`; `form/_markdown.html.twig` of
   CruditUiBundle can be included alone.
 - `doc/markdown.md` is updated: no `npm install easymde` any more.
+
+### Security of the routes *(crudit#699)*
+
+The security audit of 1.23 is in 2.0 too. **From 1.23**, only the points marked *2.0* are new. **From an older version**, read
+[UPGRADE-1.23.md](UPGRADE-1.23.md) as well, except its points 1 (the meta is in the layout), 3 (tags: see
+[above](#the-tags-of-a-record-lot-33e)) and 10 (CKEditor: see [the rich text editor](#the-rich-text-editor-lot-32e)).
+
+- **`delete` only answers POST with the token `crudit`**: a link written by hand gets a 405. Use a form, or give the address to
+  `data-crudit-post`. An override of `delete()` declares `methods: ['POST']` and calls `denyAccessUnlessCsrfValid()`. See
+  [doc/csrf.md](doc/csrf.md).
+- *2.0* **A layout of your own** that does not extend `@LleCrudit/layout/base.html.twig` needs the
+  `<meta name="crudit-csrf-token">` **and** the dialog `modal/_confirm.html.twig`, whose controller `confirm` sends the POST
+  (`csrf.js` and `action.js` of `sb-admin` did it in 1.23).
+- *2.0* **Tests and scripts that delete**: the button has `data-confirm-method="POST"`, and "Confirm" has no address any more.
+- **`setMethod('POST')`** sends another action in POST. *2.0*: such an action is a button, not a link.
+- **`getDatasourceParams()`** has a third parameter, `?array $sortableProperties = null`: add it to your overrides.
+  The sort of the URL only accepts the sortable columns.
+- **The roles of the bricks and of the tabs** are checked before they are built, for every type of brick
+  (`generate_default_role`: grant these roles). *2.0*: a tab does not build a sublist refused either.
+- **The voters** get the element in `show`, `edit`, `delete`, `editdata`, `sort` *(2.0: and `status-preview`)*, and `null` for an
+  unknown id. See [doc/crud.md](doc/crud.md#security-of-the-crud-routes).
+- **The route `autocomplete`** needs `ROLE_<NAME>_INDEX`, `ROLE_<NAME>_SHOW`, or a page that shows the field; its `limit` is 20 by
+  default, at most 100. Remove `*_autocomplete` from `ROLE_USER_ROUTES` of your test of the routes.
+- *2.0* **Removed**, deprecated in 1.23: `AbstractCrudConfig::SORT_FIELD_PATTERN`, `SORT_ORDERS` and `normalizeSortOrder()`
+  (`Lle\CruditBundle\Datasource\SortProperty`), and the Twig function `entity_id_to_tomselect()`. `BrickBuilder` and
+  `FormFactory` require their `AuthorizationCheckerInterface`.
+- *2.0* **Not in 2.0**: `entity_ids_to_tomselect()` and `sanitize_ckeditor` (no Tom Select nor CKEditor any more).
 
 ## 8. JavaScript
 

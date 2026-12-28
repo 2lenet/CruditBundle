@@ -20,6 +20,7 @@ use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\RequestStack;
 use Symfony\Component\Routing\Generator\UrlGeneratorInterface;
 use Symfony\Component\Security\Core\Authorization\AuthorizationCheckerInterface;
+use Symfony\Component\Security\Csrf\CsrfTokenManagerInterface;
 use Symfony\Contracts\Translation\TranslatorInterface;
 
 /**
@@ -68,6 +69,7 @@ class TableViewBuilder
         private PageActionsBuilder $actionsBuilder,
         private CruditActionExtension $actionExtension,
         private FieldRegistry $fieldRegistry,
+        private CsrfTokenManagerInterface $csrfTokenManager,
     ) {
     }
 
@@ -515,7 +517,11 @@ class TableViewBuilder
             return false;
         }
 
-        return ['url' => $this->urlGenerator->generate($config['sort_url']->getRoute(), $config['sort_url']->getParams())];
+        return [
+            'url' => $this->urlGenerator->generate($config['sort_url']->getRoute(), $config['sort_url']->getParams()),
+            // sent by the table in the header X-CSRF-Token, checked by TraitCrudController::sort()
+            'token' => $this->csrfTokenManager->getToken('crudit')->getValue(),
+        ];
     }
 
     /** The text of a value rendered as HTML (label of a group, name of a row). */

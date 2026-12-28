@@ -12,18 +12,21 @@ use Lle\CruditBundle\Contracts\BrickConfigInterface;
 use Lle\CruditBundle\Datasource\DatasourceParams;
 use Lle\CruditBundle\Dto\BrickView;
 use Lle\CruditBundle\Resolver\ResourceResolver;
+use Lle\CruditBundle\Security\RoleGrantedTrait;
 use Symfony\Component\HttpFoundation\RequestStack;
 use Symfony\Component\Security\Core\Authorization\AuthorizationCheckerInterface;
 
 /**
  * The tabs of a record: only the tabs granted (their role, checked here: the bricks of a tab not granted are not built,
  * its form is not bound) and shown (displayIf, displayIfByRequest), each with its counter computed on the record (else the
- * number of elements of its first sublist granted). A form of a tab knows its tab from TabConfig::addTab(); a form of a sublist
+ * number of elements of its first sublist granted). A brick refused by its role is not built. A form of a tab knows its tab from TabConfig::addTab(); a form of a sublist
  * (FormConfig::isUnderSublist()) is rendered by its sublist (`data.add_form`), not as a brick of the tab, and is not
  * built when its sublist is refused.
  */
 class TabFactory extends AbstractBasicBrickFactory
 {
+    use RoleGrantedTrait;
+
     private BrickBuilder $brickBuilder;
 
     public function __construct(
@@ -49,7 +52,7 @@ class TabFactory extends AbstractBasicBrickFactory
             foreach ($brickConfigurator->getTabs() as $tab) {
                 $role = $tab->getRole();
                 if (
-                    (null !== $role && !$this->authorizationChecker->isGranted($role))
+                    !$this->isRoleGranted($role)
                     || !$tab->isDisplayed($resource)
                     || !$tab->isDisplayedByRequest($this->getRequest())
                 ) {
@@ -63,12 +66,13 @@ class TabFactory extends AbstractBasicBrickFactory
                 // the form under a sublist refused is shown nowhere: not built, so not bound to a POST either
                 $refusedForms = [];
                 foreach ($tab->getBricks() as $brickConfig) {
-                    if ($brickConfig instanceof SublistConfig && null !== $brickConfig->getAddForm() && !$this->isGranted($brickConfig)) {
+                    if ($brickConfig instanceof SublistConfig && null !== $brickConfig->getAddForm() && !$this->isRoleGranted($brickConfig->getRole())) {
                         $refusedForms[spl_object_id($brickConfig->getAddForm())] = true;
                     }
                 }
                 foreach ($tab->getBricks() as $brickConfig) {
-                    if (isset($refusedForms[spl_object_id($brickConfig)])) {
+                    // a refused brick is not built: no query for its list (the role of a form: FormFactory, with the record)
+                    if (isset($refusedForms[spl_object_id($brickConfig)]) || !$this->isChildRoleGranted($brickConfig)) {
                         continue;
                     }
                     $brickView = $this->brickBuilder->buildBrick(
@@ -96,11 +100,7 @@ class TabFactory extends AbstractBasicBrickFactory
                     }
                 }
                 if (!$tab->hasCount()) {
-                    foreach ($sublistViews as [$sublist, $sublistView]) {
-                        // a sublist refused is not shown (its template checks its role): not counted
-                        if (!$this->isGranted($sublist)) {
-                            continue;
-                        }
+                    foreach ($sublistViews as [, $sublistView]) {
                         $params = $sublistView->getConfig()['datasource_params'] ?? null;
                         $count = $params instanceof DatasourceParams ? $params->getCount() : null;
                         break;
@@ -119,13 +119,6 @@ class TabFactory extends AbstractBasicBrickFactory
             ->setData([]);
 
         return $view;
-    }
-
-    private function isGranted(SublistConfig $sublist): bool
-    {
-        $role = $sublist->getRole();
-
-        return null === $role || $this->authorizationChecker->isGranted($role);
     }
 
     private function getResource(TabConfig $brickConfigurator): ?object

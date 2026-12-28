@@ -17,6 +17,7 @@ use Lle\CruditBundle\Contracts\CrudConfigInterface;
 use Lle\CruditBundle\Contracts\DatasourceInterface;
 use Lle\CruditBundle\Contracts\FilterSetInterface;
 use Lle\CruditBundle\Datasource\DatasourceParams;
+use Lle\CruditBundle\Datasource\SortProperty;
 use Lle\CruditBundle\Dto\Action\DeleteAction;
 use Lle\CruditBundle\Dto\Action\EditAction;
 use Lle\CruditBundle\Dto\Action\ItemAction;
@@ -34,9 +35,6 @@ use Symfony\Contracts\Service\Attribute\Required;
 
 abstract class AbstractCrudConfig implements CrudConfigInterface
 {
-    public const SORT_FIELD_PATTERN = '/^[a-z_]\w*(\.[a-z_]\w*)*$/i';
-    public const SORT_ORDERS = ['ASC', 'DESC'];
-
     protected DatasourceInterface $datasource;
 
     protected ParameterBagInterface $parameterBag;
@@ -185,8 +183,15 @@ abstract class AbstractCrudConfig implements CrudConfigInterface
         return $this->datasource;
     }
 
-    public function getDatasourceParams(Request $request, ?string $sessionKey = null): DatasourceParams
-    {
+    /**
+     * @param string[]|null $sortableProperties the properties the request may sort on,
+     *                                          by default the sortable fields of the INDEX
+     */
+    public function getDatasourceParams(
+        Request $request,
+        ?string $sessionKey = null,
+        ?array $sortableProperties = null,
+    ): DatasourceParams {
         // this session will be reset when the filters are reset (see Lle\CruditBundle\Filter\FilterState)
         $sessionKey = $sessionKey ?? $this->getDatasourceParamsKey();
         $params = $request->getSession()->get($sessionKey, [
@@ -215,14 +220,23 @@ abstract class AbstractCrudConfig implements CrudConfigInterface
 
         $sortField = $request->query->get(strtolower($name) . '_sort');
         $sortOrder = $request->query->get(strtolower($name) . '_sort_order');
-        // Le tri est concaténé dans le ORDER BY DQL : seul un chemin de propriété et un sens ASC/DESC passent.
-        if ($sortField !== null && preg_match(self::SORT_FIELD_PATTERN, $sortField) === 1) {
-            $params['sorts'] = [[$sortField, $this->normalizeSortOrder($sortOrder)]];
+        // The sort is concatenated into the DQL ORDER BY: only a property path and an ASC/DESC order pass.
+        // The path must also be a sortable column of the list, otherwise a property never displayed
+        // (even of a joined entity) could be sorted on and guessed from the order of the rows.
+        if ($sortField !== null && preg_match(SortProperty::FIELD_PATTERN, $sortField) === 1) {
+            $sortableProperties ??= SortProperty::sortablePropertiesOf(
+                $this->getFields(CrudConfigInterface::INDEX),
+                $this->getSortableField(),
+            );
+            if (in_array($sortField, $sortableProperties, true)) {
+                $params['sorts'] = [[$sortField, SortProperty::normalizeOrder($sortOrder)]];
+            }
         }
 
         $request->getSession()->set($sessionKey, $params);
 
-        return new DatasourceParams(...array_values($params));
+        return (new DatasourceParams(...array_values($params)))
+            ->setSortableField($this->getSortableField());
     }
 
     public function setDatasourceOffset(Request $request, int $offset, ?string $sessionKey = null): void
@@ -234,13 +248,6 @@ abstract class AbstractCrudConfig implements CrudConfigInterface
             $params['offset'] = max($offset, 0);
             $session->set($sessionKey, $params);
         }
-    }
-
-    protected function normalizeSortOrder(?string $sortOrder): ?string
-    {
-        $sortOrder = strtoupper((string)$sortOrder);
-
-        return in_array($sortOrder, self::SORT_ORDERS, true) ? $sortOrder : null;
     }
 
     public function getDatasourceParamsKey(): string

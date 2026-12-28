@@ -210,10 +210,15 @@ class YourCustomFilterType extends EntityFilterType
 - StringFilterType : simple string search. Use `->setSearchInTranslations(true)` to also search in the Gedmo translations of the field (disabled by default): `StringFilterType::new('label')->setSearchInTranslations(true)`. The field must be `#[Gedmo\Translatable]` in an entity with its own translation table (`#[Gedmo\TranslationEntity]` on a personal translation, e.g. `produit_translation`); other fields are only searched in the column. Positive operators match the field OR a translation, negative operators (not equal, does not contain) require the field AND every translation not to match. Translations of all locales are searched. Each translated field adds a subquery on the translation table: an index on `(object_id, field)` of this table is recommended.
 - BooleanFilterType : true/false/both values
 - ChoiceFilterType : a list with search (several choices)
-- EntityFilterType : a list with search of the entities (the first 200, searched in the page)
+- EntityFilterType : a list with search of the entities (the first 200, searched in the page). The filter applies to the first 100 ids chosen (`EntityFilterType::MAX_IDS`)
 - DateFilterType : simple dates
 - DateTimeFilterType : simple datetimes
 - PeriodeFilterType : date ranges
 - NumberFilterType : simple number search
 - NumberRangeFilterType : number ranges (the number filters are `type="number"`: the keyboard of a phone has the minus key, a negative value can be typed)
 - WorkflowFilterType : for Symfony workflows (see Workflow doc)
+
+### Behavior change (1.23.0)
+
+- EntityFilterType is limited to 100 selected ids: with more ids in the URL, only the first 100 filter the list.
+- The labels of the selected entities are only displayed for numeric ids; unknown ids are no longer displayed with an empty label.

@@ -227,6 +227,7 @@ crudit:
             delete: "Dieses Objekt kann nicht gelöscht werden."
             resource_not_found: "Die Ressource wurde nicht gefunden."
             record_locked: "Ihre Änderungen wurden nicht gespeichert: Dieser Datensatz kann nicht mehr bearbeitet werden."
+            csrf: "Die Seite ist abgelaufen, die Aktion wurde nicht ausgeführt. Bitte versuchen Sie es erneut."
 
     error:
         generic:

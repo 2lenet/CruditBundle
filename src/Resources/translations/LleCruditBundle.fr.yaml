@@ -227,6 +227,7 @@ crudit:
             delete: "Impossible de supprimer cet objet."
             resource_not_found: "La ressource n'a pas été trouvée."
             record_locked: "Vos modifications n'ont pas été enregistrées : cette fiche ne peut plus être modifiée."
+            csrf: "La page a expiré, l'action n'a pas été faite. Réessayez."
 
     error:
         generic:

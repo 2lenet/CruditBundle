@@ -44,6 +44,11 @@ And in your assets/styles/app.scss, add this :
 
 All new SCSS files must be imported before the import of Crudit SCSS.
 
+## Upgrade
+
+- From 1.22 to 1.23: see [UPGRADE-1.23.md](UPGRADE-1.23.md).
+- From 1.x to 2.0: see [UPGRADE-2.0.md](UPGRADE-2.0.md).
+
 ## Recipes
 
 - [Configurations](doc/config.md)
@@ -59,6 +64,7 @@ All new SCSS files must be imported before the import of Crudit SCSS.
 - [Add a map to a list or to a show](doc/map_config.md)
 - [How to export data](doc/export.md)
 - [Workflows](doc/workflow.md)
+- [CSRF protection](doc/csrf.md)
 - [ProgressBarField](doc/progressbar_field.md)
 - [Markdown](doc/markdown.md)
 - [Color list](doc/color_list.md)

@@ -17,6 +17,7 @@ use Lle\CruditBundle\Dto\Path;
 use Lle\CruditBundle\Exception\CruditException;
 use Lle\CruditBundle\Form\Type\GroupType;
 use Lle\CruditBundle\Resolver\ResourceResolver;
+use Lle\CruditBundle\Security\RoleGrantedTrait;
 use Lle\CruditBundle\Service\NavigationStack;
 use Lle\CruditBundle\Workflow\RecordStatus;
 use Symfony\Component\Form\Extension\Core\Type\FormType;
@@ -33,6 +34,8 @@ use Symfony\Component\Security\Csrf\CsrfToken;
 
 class FormFactory extends AbstractBasicBrickFactory
 {
+    use RoleGrantedTrait;
+
     public function __construct(
         ResourceResolver $resourceResolver,
         RequestStack $requestStack,
@@ -41,7 +44,7 @@ class FormFactory extends AbstractBasicBrickFactory
         protected UrlGeneratorInterface $urlGenerator,
         protected PropertyAccessorInterface $propertyAccessor,
         protected NavigationStack $navigationStack,
-        protected ?AuthorizationCheckerInterface $authorizationChecker = null,
+        protected AuthorizationCheckerInterface $authorizationChecker,
         protected ?RecordStatus $recordStatus = null,
     ) {
         parent::__construct($resourceResolver, $requestStack);
@@ -65,7 +68,11 @@ class FormFactory extends AbstractBasicBrickFactory
             $this->recordStatus?->add($form, $brickConfigurator->getCrudConfig(), $resource);
         }
         $this->checkName($form, $brickConfigurator);
-        if ($brickConfigurator->isRecord() && $this->getRequest()->attributes->get(RecordStatus::PREVIEW) === true) {
+        // Checked with the resource, like the template of the form brick: a voter may only grant it for this resource; a
+        // refused form is not handled, saved nor previewed (its template does not display it either)
+        if (!$this->isRoleGranted($brickConfigurator->getRole(), $resource)) {
+            $preview = null;
+        } elseif ($brickConfigurator->isRecord() && $this->getRequest()->attributes->get(RecordStatus::PREVIEW) === true) {
             $preview = $this->preview($form, $resource);
         } else {
             $this->bindRequest($form, $brickConfigurator, $resource);
@@ -307,7 +314,7 @@ class FormFactory extends AbstractBasicBrickFactory
         $crudConfig = $brickConfig->getCrudConfig();
         $name = $crudConfig->getName();
         if (
-            null !== $name && null !== $this->authorizationChecker
+            null !== $name
             && !$this->authorizationChecker->isGranted(sprintf('ROLE_%s_%s', $name, CrudConfigInterface::NEW))
         ) {
             return false;

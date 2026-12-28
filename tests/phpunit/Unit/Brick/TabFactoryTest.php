@@ -18,6 +18,7 @@ use Lle\CruditBundle\Contracts\DatasourceInterface;
 use Lle\CruditBundle\Datasource\DatasourceParams;
 use Lle\CruditBundle\Dto\BrickView;
 use Lle\CruditBundle\Resolver\ResourceResolver;
+use phpunit\Unit\Builder\BrickTestHelperTrait;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\RequestStack;
@@ -29,6 +30,8 @@ use Symfony\Component\Security\Core\Authorization\AuthorizationCheckerInterface;
  */
 class TabFactoryTest extends TestCase
 {
+    use BrickTestHelperTrait;
+
     public function testOnlyTheTabsGrantedAndShown(): void
     {
         $built = [];
@@ -104,7 +107,7 @@ class TabFactoryTest extends TestCase
         $tabs = $this->tabs($config, [], (object) [], $built);
 
         self::assertNotContains($form, $built, 'not built: not bound to a POST, as it is shown nowhere');
-        self::assertNull($tabs[0]->getViews()[0]->getData()['add_form']);
+        self::assertSame([], $tabs[0]->getViews(), 'nor its sublist: no query for its list');
     }
 
     public function testTheCounterIgnoresASublistNotGranted(): void
@@ -123,6 +126,46 @@ class TabFactoryTest extends TestCase
 
         self::assertNull($tabs[0]->getCount(), 'a sublist refused is not counted');
         self::assertSame(5, $tabs[1]->getCount(), 'the first sublist granted');
+    }
+
+    public function testRefusedTabsAndBricksAreNotBuilt(): void
+    {
+        $free = self::createBrickConfig(null);
+        $granted = self::createBrickConfig('ROLE_GRANTED');
+        $refused = self::createBrickConfig('ROLE_REFUSED');
+        $inRefusedTab = self::createBrickConfig(null);
+        // checked by FormFactory with the resource
+        $form = FormConfig::new();
+        $form->setRole('ROLE_REFUSED');
+
+        $tabConfig = TabConfig::new()
+            ->adds('tab.free', [$free, $granted, $refused, $form])
+            ->adds('tab.granted', [], 'ROLE_GRANTED')
+            ->adds('tab.refused', [$inRefusedTab], 'ROLE_REFUSED');
+        $crudConfig = self::createCrudConfig($this->createStub(DatasourceInterface::class));
+        foreach (array_merge([$tabConfig], $tabConfig->getChildren()) as $k => $brickConfig) {
+            $brickConfig->setCrudConfig($crudConfig)->setPageKey(CrudConfigInterface::SHOW)->setId('brick' . $k);
+        }
+
+        /** @var \ArrayObject<int, BrickConfigInterface> $built */
+        $built = new \ArrayObject();
+        $factory = self::createBrickFactory($built);
+        $requestStack = new RequestStack();
+        $requestStack->push(new Request());
+        $checker = $this->createStub(AuthorizationCheckerInterface::class);
+        $checker->method('isGranted')->willReturnCallback(fn (mixed $role): bool => 'ROLE_GRANTED' === $role);
+        $tabFactory = new TabFactory(
+            $this->createStub(ResourceResolver::class),
+            $requestStack,
+            self::createBrickBuilder($factory),
+            $checker,
+        );
+
+        /** @var TabView[] $tabs */
+        $tabs = $tabFactory->buildView($tabConfig)->getConfig()['tabs'];
+
+        self::assertSame(['tab.free', 'tab.granted'], array_map(fn (TabView $tab) => $tab->getLabel(), array_values($tabs)));
+        self::assertSame([$free, $granted, $form], $built->getArrayCopy());
     }
 
     /**

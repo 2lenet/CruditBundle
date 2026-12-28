@@ -153,16 +153,15 @@ All constants are optional and accept `fnmatch` globs:
 
 ### Known gaps in Crudit
 
-`TraitCrudController::autocomplete()` has no right check yet: every Crudit controller exposes it, so the first run reports
-one route per CRUD. The routes of the bundle itself are open to any logged in user and check their request on their own:
+The routes of the bundle itself are open to any logged in user and check their request on their own:
 the saved filters and the Markdown preview by their CSRF token, the global search by `ROLE_<CRUD>_SHOW` on each group
 and each result. List them as open to any logged in user:
 
 ```php
-public const ROLE_USER_ROUTES = ['*_autocomplete', 'lle_crudit_*'];
+public const ROLE_USER_ROUTES = ['lle_crudit_*'];
 ```
 
-These are the typed lists, so once a route gets a real check it no longer matches and the test fails
+This is a typed list, so once a route gets a real check it no longer matches and the test fails
 on its own, asking you to remove the entry.
 
 ## Filter Test
