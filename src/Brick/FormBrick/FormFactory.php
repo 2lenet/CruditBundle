@@ -9,6 +9,7 @@ use Lle\CruditBundle\Brick\BrickResponse\FlashBrickResponse;
 use Lle\CruditBundle\Brick\BrickResponse\RedirectBrickResponse;
 use Lle\CruditBundle\Brick\BrickResponseCollector;
 use Lle\CruditBundle\Contracts\BrickConfigInterface;
+use Lle\CruditBundle\Dto\Action\EditAction;
 use Lle\CruditBundle\Dto\BrickView;
 use Lle\CruditBundle\Exception\CruditException;
 use Lle\CruditBundle\Resolver\ResourceResolver;
@@ -18,6 +19,7 @@ use Symfony\Component\Form\Extension\Core\Type\FormType;
 use Symfony\Component\Form\FormFactoryInterface;
 use Symfony\Component\Form\FormInterface;
 use Symfony\Component\Form\FormTypeInterface;
+use Symfony\Component\Form\FormView;
 use Symfony\Component\HttpFoundation\RequestStack;
 use Symfony\Component\PropertyAccess\PropertyAccessorInterface;
 use Symfony\Component\Routing\Generator\UrlGeneratorInterface;
@@ -68,8 +70,18 @@ class FormFactory extends AbstractBasicBrickFactory
         $form = $this->generateForm($brickConfigurator, $resource);
         // checked with the resource, like the template of the form brick: a voter may only grant it for this resource;
         // a refused form is not handled nor saved (its template does not display it either)
+        $locked = null;
         if ($this->isRoleGranted($brickConfigurator->getRole(), $resource)) {
-            $this->bindRequest($form, $brickConfigurator, $resource);
+            // A record that cannot be edited (canEdit(), as the button "Edit" and /edit/{id}): its form, on another
+            // page (a tab, a page of the project), is shown disabled with the reason, and not saved
+            $locked = $this->lockedReason($brickConfigurator, $resource);
+            if ($locked === null) {
+                $this->bindRequest($form, $brickConfigurator, $resource);
+            }
+        }
+        $formView = $form->createView();
+        if ($locked !== null) {
+            $this->disable($formView);
         }
         /** @var FormConfig $brickConfigurator */
         $view = new BrickView($brickConfigurator);
@@ -79,16 +91,41 @@ class FormFactory extends AbstractBasicBrickFactory
             ->setData([
                 'title' => $brickConfigurator->getTitle(),
                 'titleCss' => $brickConfigurator->getTitleCss(),
-                'form' => $form->createView(),
+                'form' => $formView,
                 'resource' => $resource,
                 'options' => $brickConfigurator->getOptions(),
                 'cancel_path' => $brickConfigurator->getCancelPath(),
                 'default_path' => $brickConfigurator->getCrudConfig()->getPath(),
                 'back_url' => $this->navigationStack->peek(),
                 'css_class_columns_form' => $brickConfigurator->getCrudConfig()->getCssClassColumnsForm(),
+                // null: it can be saved; else the reason of the record (domain of the CRUD), '' without one
+                'locked' => $locked,
+                'translation_domain' => $brickConfigurator->getCrudConfig()->getTranslationDomain(),
             ]);
 
         return $view;
+    }
+
+    /**
+     * Why the record of the form cannot be edited (EditAction::lockedReasonOf()), null when it can. Only a form of
+     * modification: the record of the route (an id), not a creation nor a form of a sublist (it creates a child).
+     */
+    private function lockedReason(FormConfig $brickConfig, object $resource): ?string
+    {
+        if (!$this->getRequest()->attributes->get('id') || $brickConfig->isSublist()) {
+            return null;
+        }
+
+        return EditAction::lockedReasonOf($resource);
+    }
+
+    /** Every field disabled, also those of a form built by the project (getForm()), which takes no option */
+    private function disable(FormView $view): void
+    {
+        $view->vars['disabled'] = true;
+        foreach ($view->children as $child) {
+            $this->disable($child);
+        }
     }
 
     private function bindRequest(FormInterface $form, FormConfig $brickConfig, object $resource): void
