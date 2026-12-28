@@ -225,9 +225,11 @@ crudit:
                 bad_request: "You are trying to edit a non-existing value."
             export: "The export could not be generated."
             delete: "Impossible to delete this object."
+            export_limit: "The export has too many rows: refine the filters and try again."
             resource_not_found: "The resource has not been found."
             record_locked: "Your changes have not been saved: this record can no longer be edited."
             csrf: "The page has expired, the action was not done. Please try again."
+            edit_locked: "This record can no longer be edited."
 
     error:
         generic:

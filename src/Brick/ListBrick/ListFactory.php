@@ -92,7 +92,7 @@ class ListFactory extends AbstractBasicBrickFactory
         $dsParams = $brickConfigurator->getDatasourceParams();
         $dsParams->setCount($brickConfigurator->getDatasource()->count($dsParams));
         $this->backToTheLastPage($dsParams, $brickConfigurator);
-        $this->prependRuptureSorts($dsParams, $brickConfigurator->getFields());
+        $this->prependRuptureSorts($dsParams, $this->resourceResolver->filterFields($brickConfigurator->getFields()));
         $resources = $brickConfigurator->getDatasource()->list($dsParams);
 
         foreach ($resources as $resource) {
@@ -126,13 +126,15 @@ class ListFactory extends AbstractBasicBrickFactory
     {
         $crudConfig = $brickConfigurator->getCrudConfig();
 
-        if (count($crudConfig->getTotalFields()) > 0) {
+        $totalFields = $this->resourceResolver->filterTotalFields($crudConfig->getTotalFields());
+
+        if (count($totalFields) > 0) {
             $dsParams = $brickConfigurator->getDatasourceParams();
             $dsParams->setCount($brickConfigurator->getDatasource()->count($dsParams));
             /** @var array $totalByField */
-            $totalByField = $brickConfigurator->getDatasource()->getTotals($dsParams, $crudConfig->getTotalFields());
+            $totalByField = $brickConfigurator->getDatasource()->getTotals($dsParams, $totalFields);
 
-            return $this->buildTotalFieldViews($crudConfig->getTotalFields(), $totalByField);
+            return $this->buildTotalFieldViews($totalFields, $totalByField);
         }
 
         return [];
@@ -145,8 +147,8 @@ class ListFactory extends AbstractBasicBrickFactory
         return $this->computeGroupedTotals(
             $brickConfigurator->getDatasource(),
             $brickConfigurator->getDatasourceParams(),
-            $crudConfig->getTotalFields(),
-            $brickConfigurator->getFields()
+            $this->resourceResolver->filterTotalFields($crudConfig->getTotalFields()),
+            $this->resourceResolver->filterFields($brickConfigurator->getFields())
         );
     }
 

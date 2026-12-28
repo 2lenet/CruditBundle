@@ -42,7 +42,7 @@ Bootstrap classes that Crudit 1.x used to provide: upgrade both, or load Bootstr
    - [The rich text editor: `RichTextType` replaces `CKEditorType`, FOSCKEditorBundle removed, the sanitizer is HtmlSanitizer, the controller `rich-text` to enable](#the-rich-text-editor-lot-32e) *(lot 3.2.e)*
    - [The Markdown editor: `MarkdownType` has a toolbar and a preview from the server, EasyMDE removed, the route and the controller `markdown-editor` to enable](#the-markdown-editor-lot-32e) *(lot 3.2.e)*
    - [Forms: the theme of Crudit is imposed, widths by `span`, columns by `form_columns`, a form with errors is answered by a 422](#forms-lot-32a) *(lot 3.2.a)*; lists with search instead of Tom Select, `disable_tom_select` removed, collections (`sortable`, `entry_label`) and files of Vich, the translated field in tabs and the cron expression checked by the server, the controllers `combobox`, `collection`, `file-drop`, `translatable` and `cron` to enable *(lot 3.2.c)*
-   - [Security: `delete` in POST with a token, the roles of the bricks, the access to `autocomplete`](#security-of-the-routes-crudit699) *(crudit#699)*
+   - [Security: `delete` in POST with a token, default roles to grant, `canEdit()`, the access to `autocomplete`, the size of the exports](#security-of-the-routes-crudit699) *(crudit#699)*
 8. [Review your JavaScript](#8-javascript) *(lots 1.1, 3.2)*
 9. [Check the other 2LE bundles you use](#9-other-bundles) *(lot 5.8)*
 10. [Languages, dates and numbers](#10-languages-dates-and-numbers) *(lot 1.4)*
@@ -688,7 +688,8 @@ to add them.
 | `default_currency_alignment`, `default_integer_alignment`, `default_number_alignment` | Kept. `left` / `right` are rendered as logical `start` / `end` (right-to-left support) |
 | `hide_if_disabled` | **`true` by default** (was `false`), and only for the actions refused by a right: see [Actions](#5-actions) |
 | `delete_hide_if_disabled` | `null` by default: as `hide_if_disabled`. Only for the deletions refused by a right |
-| `add_connect_profile_link`, `exit_impersonation_path`, `generate_default_role`, `ignore_referer_routes` | Unchanged |
+| `add_connect_profile_link`, `exit_impersonation_path`, `ignore_referer_routes` | Unchanged |
+| `generate_default_role` | **Removed** (since 1.24): the roles are always generated, see [Security of the routes](#security-of-the-routes-crudit699). Remove the key |
 | `add_exit_impersonation_button` | **Removed**: the banner of the impersonation is always shown during one (and the way back in the user menu), see [The header](#the-header-lot-22a). Remove the key |
 | `layout` (`logo`, `logo_dark`, `logo_small`, `favicon`, `version`, `release_date`, `footer_links`) | New: logo, favicon and footer, see [Logo and footer](#logo-and-footer-lot-21c) |
 | `search` (`entities`, `screens`, `limit`, `min_length`, `enabled`) | New: the global search, see [Global search](#global-search-lot-22c) |
@@ -1901,8 +1902,9 @@ without a dependency, see `docs/forms.md` of that bundle) replaces them, in a ne
 
 ### Security of the routes *(crudit#699)*
 
-The security audit of 1.23 is in 2.0 too. **From 1.23**, only the points marked *2.0* are new. **From an older version**, read
-[UPGRADE-1.23.md](UPGRADE-1.23.md) as well, except its points 1 (the meta is in the layout), 3 (tags: see
+The security audit of 1.23 and 1.24 is in 2.0 too. **From 1.24**, only the points marked *2.0* are new. **From 1.23**, read
+[UPGRADE-1.24.md](UPGRADE-1.24.md) as well, except its point 5 (the templates of the actions are new) and what it says of the
+cron widget (loaded from CruditUiBundle). **From an older version**, read [UPGRADE-1.23.md](UPGRADE-1.23.md) too, except its points 1 (the meta is in the layout), 3 (tags: see
 [above](#the-tags-of-a-record-lot-33e)) and 10 (CKEditor: see [the rich text editor](#the-rich-text-editor-lot-32e)).
 
 - **`delete` only answers POST with the token `crudit`**: a link written by hand gets a 405. Use a form, or give the address to
@@ -1916,7 +1918,17 @@ The security audit of 1.23 is in 2.0 too. **From 1.23**, only the points marked 
 - **`getDatasourceParams()`** has a third parameter, `?array $sortableProperties = null`: add it to your overrides.
   The sort of the URL only accepts the sortable columns.
 - **The roles of the bricks and of the tabs** are checked before they are built, for every type of brick
-  (`generate_default_role`: grant these roles). *2.0*: a tab does not build a sublist refused either.
+  *2.0*: a tab does not build a sublist refused either.
+- **Default roles**: a brick of a tab, an action and a link of the menu without `setRole()` require a role named after them
+  (`ROLE_BOOK_SUBLIST_INFOS`, `ROLE_BOOK_ACTION_COPY`, `ROLE_MENU_SETTINGS`): **grant them**, or they are hidden. A tab without
+  role is shown when one of its bricks is. *2.0*: `PrintAction` too (`ROLE_<CRUD>_ACTION_PRINT`), and a tab whose only form is
+  refused for the record is hidden. See [actions](doc/crud.md#default-role-of-an-action), [tabs](doc/tabs.md#default-roles) and
+  [menu](doc/menu.md#roles-of-the-menu).
+- **`canEdit()`** locks `/edit/{id}`, the edit in place and the forms of the tabs, not only the button. *2.0*: the button of
+  the edit in place is not shown either, and `setDisabledReason()` still only changes the display.
+- **The role of a field** also hides it from the totals, the ruptures, the export and the history, and hides `createdAt`,
+  `createdBy`, `updatedAt` and `updatedBy` (*2.0*: in the header of the record).
+- **An export** has 20 000 rows at most (`ExportParams::setMaxRows()`). *2.0*: the dialog of the export says it.
 - **The voters** get the element in `show`, `edit`, `delete`, `editdata`, `sort` *(2.0: and `status-preview`)*, and `null` for an
   unknown id. See [doc/crud.md](doc/crud.md#security-of-the-crud-routes).
 - **The route `autocomplete`** needs `ROLE_<NAME>_INDEX`, `ROLE_<NAME>_SHOW`, or a page that shows the field; its `limit` is 20 by

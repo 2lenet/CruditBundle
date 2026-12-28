@@ -26,6 +26,12 @@ abstract class AbstractLayoutElement implements LayoutElementInterface
         return $this->role ?? "ROLE_USER";
     }
 
+    /** Whether a role was set with setRole() (getRole() falls back to ROLE_USER). */
+    public function hasRole(): bool
+    {
+        return $this->role !== null;
+    }
+
     public function setRole(?string $role): self
     {
         $this->role = $role;

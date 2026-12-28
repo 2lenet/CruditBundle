@@ -9,17 +9,34 @@ use Gedmo\Translatable\Entity\Repository\TranslationRepository;
 use Gedmo\Translatable\TranslatableListener;
 use Symfony\Component\Form\FormInterface;
 use Symfony\Component\PropertyAccess\PropertyAccess as PropertyAccess;
+use Symfony\Contracts\Service\ResetInterface;
 
-class GedmoTranslatableFieldManager
+class GedmoTranslatableFieldManager implements ResetInterface
 {
     public const GEDMO_TRANSLATION = 'Gedmo\\Translatable\\Entity\\Translation';
     public const GEDMO_TRANSLATION_WALKER = 'Gedmo\\Translatable\\Query\\TreeWalker\\TranslationWalker';
     public const GEDMO_PERSONAL_TRANSLATIONS_GET = 'getTranslations';
     public const GEDMO_PERSONAL_TRANSLATIONS_SET = 'addTranslation';
 
+    /** Locale of the listener before persistTranslations() changed it, null when it did not. */
+    private ?string $listenerLocale = null;
+
     public function __construct(
         protected EntityManagerInterface $em,
         protected ?TranslatableListener $translatableListener = null) {
+    }
+
+    /**
+     * Gives the locale of the shared Gedmo listener back once the request is over, so that the locale set by
+     * persistTranslations() does not leak into the next request of a long-running worker.
+     */
+    public function reset(): void
+    {
+        if ($this->listenerLocale !== null) {
+            $this->translatableListener?->setTranslatableLocale($this->listenerLocale);
+        }
+
+        $this->listenerLocale = null;
     }
 
     public function getTranslationRepository(object $entity): EntityRepository
@@ -144,6 +161,9 @@ class GedmoTranslatableFieldManager
         // After setting entity field for the default locale, tell Gedmo to process this
         // entity in the default locale during flush. Without this, Gedmo reads entity field
         // and overwrites the current request locale's translation with the default locale value.
-        $this->translatableListener?->setTranslatableLocale($defaultLocale);
+        if ($this->translatableListener) {
+            $this->listenerLocale ??= $this->translatableListener->getListenerLocale();
+            $this->translatableListener->setTranslatableLocale($defaultLocale);
+        }
     }
 }

@@ -242,7 +242,7 @@ $actions[CrudConfigInterface::ACTION_SHOW] = ItemAction::new(
 When a rule of your data forbids an action, keep it shown and say why: the action is disabled (still focusable), its
 reason is in a tooltip and read with it (in a menu, under its label).
 
-- **Edition and deletion**: `canEdit()` / `canDelete()` on the entity return `true`, or the reason (a key of
+- **Edition and deletion** (`canEdit()` also locks the edition itself, see below): `canEdit()` / `canDelete()` on the entity return `true`, or the reason (a key of
   translation of your domain), or `false` (a generic reason).
 - **Any action**: `setDisabledReason()`, a reason (a string is never called), or a closure given the resource of the
   line or of the record that returns the reason or null.
@@ -258,6 +258,34 @@ public function canDelete(): bool|string
 $actions['deactivate'] = ItemAction::new('action.deactivate', Path::new('app_client_deactivate'))
     ->setDisabledReason(fn (?Client $client): ?string => $client?->isActive() === false ? 'client.reason.inactive' : null);
 ```
+
+`canEdit()` is one rule for the whole edition (1.24.0): when it does not return `true`, `/edit/{id}` goes back to the record
+with the reason, the edit in place is not shown and answers a 403, a form in a tab of the record is shown disabled with the
+reason, and nothing is saved. A form of creation or under a sublist is not concerned. Only `true` opens the edition.
+
+`setDisabledReason()` is a rule of display: it disables the button (and makes read the record that is its own form), but does
+not close `/edit/{id}` nor the edit in place. Use `canEdit()`, or a voter on `ROLE_<CRUD>_EDIT`, to lock a record.
+
+## Default role of an action
+
+An action without `setRole()` gets a default role (1.24.0), so it is no longer shown to every user:
+
+| Action | Role |
+|---|---|
+| action | `ROLE_<CRUD>_ACTION_<ACTION>` |
+| batch action (`setIsBatch()`) | `ROLE_<CRUD>_ACTIONBATCH_<ACTION>` |
+| back to the list (`setBack()`) | `ROLE_<CRUD>_INDEX` |
+| to the route of a crud (even another one) | the role of the route, e.g. `ROLE_AUTHOR_SHOW` |
+
+`<ACTION>` is the last part of the label, upper case, letters and digits only:
+`action.book.export_xml` gives `ROLE_BOOK_ACTION_EXPORTXML`.
+Use a translation key as label: the characters that are not letters or digits are removed, so a label such as
+"Générer PDF" gives `GNRERPDF`, and an empty label gives no name.
+An action without path (`PrintAction`, a link with only `setUrl()`) gets one too: `ROLE_<CRUD>_ACTION_PRINT` for "Print".
+An action whose `Path` has a role (`Path::setRole()`, deprecated) gets no default role.
+The actions of a sublist use the crud of the sublist, and a dropdown has no role of its own: its actions do.
+The standard actions keep their roles (`ROLE_<CRUD>_NEW`, `_EXPORT`, `_SHOW`, `_EDIT`, `_DELETE`).
+A role set with `setRole()` always wins.
 
 You can configure editable conditions on ```lle\src\Dto\Field``` by adding
 ```php

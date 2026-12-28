@@ -225,9 +225,11 @@ crudit:
                 bad_request: "Sie versuchen, einen nicht existierenden Wert zu ändern."
             export: "Der Export konnte nicht erstellt werden."
             delete: "Dieses Objekt kann nicht gelöscht werden."
+            export_limit: "Der Export enthält zu viele Zeilen: Filter verfeinern und erneut versuchen."
             resource_not_found: "Die Ressource wurde nicht gefunden."
             record_locked: "Ihre Änderungen wurden nicht gespeichert: Dieser Datensatz kann nicht mehr bearbeitet werden."
             csrf: "Die Seite ist abgelaufen, die Aktion wurde nicht ausgeführt. Bitte versuchen Sie es erneut."
+            edit_locked: "Dieser Datensatz kann nicht mehr bearbeitet werden."
 
     error:
         generic:

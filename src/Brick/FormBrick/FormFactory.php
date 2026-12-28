@@ -12,6 +12,7 @@ use Lle\CruditBundle\Brick\BrickResponseCollector;
 use Lle\CruditBundle\Builder\ListLinkQuery;
 use Lle\CruditBundle\Contracts\BrickConfigInterface;
 use Lle\CruditBundle\Contracts\CrudConfigInterface;
+use Lle\CruditBundle\Dto\Action\EditAction;
 use Lle\CruditBundle\Dto\BrickView;
 use Lle\CruditBundle\Dto\Path;
 use Lle\CruditBundle\Exception\CruditException;
@@ -24,6 +25,7 @@ use Symfony\Component\Form\Extension\Core\Type\FormType;
 use Symfony\Component\Form\FormFactoryInterface;
 use Symfony\Component\Form\FormInterface;
 use Symfony\Component\Form\FormTypeInterface;
+use Symfony\Component\Form\FormView;
 use Symfony\Component\HttpFoundation\RequestStack;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\PropertyAccess\PropertyAccessorInterface;
@@ -62,6 +64,7 @@ class FormFactory extends AbstractBasicBrickFactory
 
         $form = $this->generateForm($brickConfigurator, $resource);
         $preview = null;
+        $locked = null;
         if ($brickConfigurator->isRecord()) {
             // Before the request is read: a field of a section left out is not set to null
             $this->keepSections($form, $brickConfigurator->getCrudConfig()->getShowFormSections());
@@ -70,14 +73,22 @@ class FormFactory extends AbstractBasicBrickFactory
         $this->checkName($form, $brickConfigurator);
         // Checked with the resource, like the template of the form brick: a voter may only grant it for this resource; a
         // refused form is not handled, saved nor previewed (its template does not display it either)
-        if (!$this->isRoleGranted($brickConfigurator->getRole(), $resource)) {
-            $preview = null;
-        } elseif ($brickConfigurator->isRecord() && $this->getRequest()->attributes->get(RecordStatus::PREVIEW) === true) {
-            $preview = $this->preview($form, $resource);
-        } else {
-            $this->bindRequest($form, $brickConfigurator, $resource);
+        if ($this->isRoleGranted($brickConfigurator->getRole(), $resource)) {
+            // A record that cannot be edited (canEdit(), as the button "Edit" and /edit/{id}): its form, on another
+            // page (a tab, a page of the project), is shown disabled with the reason, and not saved
+            $locked = $this->lockedReason($brickConfigurator, $resource);
+            if ($locked !== null) {
+                $this->refuseLocked($form);
+            } elseif ($brickConfigurator->isRecord() && $this->getRequest()->attributes->get(RecordStatus::PREVIEW) === true) {
+                $preview = $this->preview($form, $resource);
+            } else {
+                $this->bindRequest($form, $brickConfigurator, $resource);
+            }
         }
         $formView = $form->createView();
+        if ($locked !== null) {
+            $this->disable($formView);
+        }
         if ($brickConfigurator->isRecord()) {
             $this->recordStatus?->finishView($formView, $form, $resource);
         }
@@ -91,6 +102,9 @@ class FormFactory extends AbstractBasicBrickFactory
                 'titleCss' => $brickConfigurator->getTitleCss(),
                 'form' => $formView,
                 'status_preview' => $preview,
+                // null: it can be saved; else the reason of the record (domain of the CRUD), '' without one
+                'locked' => $locked,
+                'translation_domain' => $brickConfigurator->getCrudConfig()->getTranslationDomain(),
                 'resource' => $resource,
                 'options' => $brickConfigurator->getOptions(),
                 'cancel_path' => $brickConfigurator->getCancelPath() ?? $this->getRecordPath($brickConfigurator) ?? $this->getTabCancelPath($brickConfigurator),
@@ -168,6 +182,40 @@ class FormFactory extends AbstractBasicBrickFactory
         }
 
         return true;
+    }
+
+    /**
+     * Why the record of the form cannot be edited (EditAction::lockedReasonOf()), null when it can. Only a form of
+     * modification: the record of the route (an id), not a creation nor a form of a sublist (it creates a child).
+     */
+    private function lockedReason(FormConfig $brickConfig, object $resource): ?string
+    {
+        if (!$this->getRequest()->attributes->get('id') || $brickConfig->isSublist()) {
+            return null;
+        }
+
+        return EditAction::lockedReasonOf($resource);
+    }
+
+    /**
+     * The form of a locked record sent all the same (locked meanwhile, or by hand): nothing is saved, and the answer is an
+     * error (409), which Turbo needs to show the page.
+     */
+    private function refuseLocked(FormInterface $form): void
+    {
+        $request = $this->getRequest();
+        if ($request->isMethod('POST') && $request->request->has($form->getName())) {
+            $this->brickResponseCollector->add(new StatusBrickResponse(Response::HTTP_CONFLICT));
+        }
+    }
+
+    /** Every field disabled, also those of a form built by the project (getForm()), which takes no option */
+    private function disable(FormView $view): void
+    {
+        $view->vars['disabled'] = true;
+        foreach ($view->children as $child) {
+            $this->disable($child);
+        }
     }
 
     private function bindRequest(FormInterface $form, FormConfig $brickConfig, object $resource): void

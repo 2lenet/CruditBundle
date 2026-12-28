@@ -47,6 +47,7 @@ All new SCSS files must be imported before the import of Crudit SCSS.
 ## Upgrade
 
 - From 1.22 to 1.23: see [UPGRADE-1.23.md](UPGRADE-1.23.md).
+- From 1.23 to 1.24: see [UPGRADE-1.24.md](UPGRADE-1.24.md).
 - From 1.x to 2.0: see [UPGRADE-2.0.md](UPGRADE-2.0.md).
 
 ## Recipes

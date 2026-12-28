@@ -113,10 +113,12 @@ class LinksFactory extends AbstractBasicBrickFactory
             $header['subtitle'] = $subtitle;
         }
 
+        // They are not fields: they follow the role of a field of the same name, if any
+        $denied = $this->resourceResolver->getDeniedFieldNamesOfCrud($crudConfig);
         $meta = [];
         foreach (['createdAt', 'createdBy', 'updatedAt', 'updatedBy'] as $property) {
             $getter = 'get' . ucfirst($property);
-            if (method_exists($resource, $getter)) {
+            if (method_exists($resource, $getter) && !\in_array($property, $denied, true)) {
                 $value = $resource->$getter();
                 // An author is shown by its text: none when it has none (an entity without __toString())
                 if (str_ends_with($property, 'By') && !\is_string($value) && !$value instanceof \Stringable) {

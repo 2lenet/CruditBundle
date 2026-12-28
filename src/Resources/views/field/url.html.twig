@@ -19,8 +19,9 @@
             {%- set host = value -%}
             {%- set path = '' -%}
         {%- endif -%}
-        {%- if value|lower starts with 'https://' or value|lower starts with 'http://' -%}
-            <a class="crudit-value__link" href="{{ value }}" target="_blank" rel="noopener noreferrer"{% if path %} title="{{ host ~ path }}"{% endif %}>
+        {%- set url = value|crudit_safe_url -%}
+        {%- if url -%}
+            <a class="crudit-value__link" href="{{ url }}" target="_blank" rel="noopener noreferrer"{% if path %} title="{{ host ~ path }}"{% endif %}>
                 <span class="crudit-value__host">{{ host }}</span>{% if path %}<span class="crudit-value__path">{{ path }}</span>{% endif %}{{ ui_icon('external-link', 'crudit-value__external') }}<span class="crudit-ui-visually-hidden"> {{ 'crudit.field.new_tab'|trans(domain: 'LleCruditBundle') }}</span>
             </a>
         {%- else -%}

@@ -42,7 +42,8 @@ trait RuptureAwareTrait
                 }
             }
 
-            if ($ruptFieldView2 !== null) {
+            // without its level 1 (hidden by a role) the list is not sorted on the level 2: no group header
+            if ($ruptFieldView1 !== null && $ruptFieldView2 !== null) {
                 $key2 = $this->resolveGroupKey($line->getResource(), $ruptFieldView2->getField());
                 if ($key2 !== $prevKey2) {
                     $display = $key2 === ''

@@ -18,7 +18,8 @@ use Symfony\Component\Security\Core\Authorization\AuthorizationCheckerInterface;
 
 /**
  * The tabs of a record: only the tabs granted (their role, checked here: the bricks of a tab not granted are not built,
- * its form is not bound) and shown (displayIf, displayIfByRequest), each with its counter computed on the record (else the
+ * its form is not bound) and shown (displayIf, displayIfByRequest); a tab without role is shown when one of its bricks
+ * is granted (they have a default role, DefaultRoleGenerator). Each with its counter computed on the record (else the
  * number of elements of its first sublist granted). A brick refused by its role is not built. A form of a tab knows its tab from TabConfig::addTab(); a form of a sublist
  * (FormConfig::isUnderSublist()) is rendered by its sublist (`data.add_form`), not as a brick of the tab, and is not
  * built when its sublist is refused.
@@ -60,7 +61,6 @@ class TabFactory extends AbstractBasicBrickFactory
                 }
                 $id = (string) $tab->getId();
                 $view = (new TabView($tab->getLabel(), $id))->setRole($role);
-                $count = $tab->hasCount() ? $tab->getCount($resource) : null;
                 $sublistViews = [];
                 $formViews = [];
                 // the form under a sublist refused is shown nowhere: not built, so not bound to a POST either
@@ -87,8 +87,16 @@ class TabFactory extends AbstractBasicBrickFactory
                     if ($brickConfig instanceof SublistConfig) {
                         $sublistViews[] = [$brickConfig, $brickView];
                     }
-                    $view->add($brickView);
+                    // a form refused for this record (its role is checked by FormFactory) shows nothing
+                    if (!$brickConfig instanceof FormConfig || $this->isRoleGranted($brickConfig->getRole(), $brickView->getData()['resource'] ?? $resource)) {
+                        $view->add($brickView);
+                    }
                 }
+                // a tab without role is shown when one of its bricks is, like the parent of a menu
+                if (!$role && $tab->getBricks() && !$view->getViews()) {
+                    continue;
+                }
+                $count = $tab->hasCount() ? $tab->getCount($resource) : null;
                 foreach ($sublistViews as [$sublist, $sublistView]) {
                     $form = $sublist->getAddForm();
                     if (null !== $form && isset($formViews[spl_object_id($form)])) {

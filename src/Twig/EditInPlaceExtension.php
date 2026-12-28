@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Lle\CruditBundle\Twig;
 
 use Lle\CruditBundle\Action\ActionView;
+use Lle\CruditBundle\Dto\Action\EditAction;
 use Lle\CruditBundle\Dto\FieldView;
 use Symfony\Component\Security\Core\Authorization\AuthorizationCheckerInterface;
 use Symfony\Component\Security\Csrf\CsrfTokenManagerInterface;
@@ -15,7 +16,7 @@ use Twig\Attribute\AsTwigFunction;
 
 /**
  * `crudit_eip(view, resource, type, raw, extra)`: the data of the edition in place of a value (Field::setEditable()), or
- * null when the value is not editable here (not asked, `setEditableIf()` says no, the role `editRole` is not granted
+ * null when the value is not editable here (not asked, `setEditableIf()` or `canEdit()` of the element says no, the role `editRole` is not granted
  * for this element). The templates of the fields (views/field) put `attr` on the root of the value, and show
  * `field/_eip_trigger.html.twig` after it: the button, the editor itself is built by the controller inline-edit.
  *
@@ -103,6 +104,11 @@ class EditInPlaceExtension
 
         $role = $field->getOptions()['editRole'] ?? null;
         if ($role && !$this->authorizationChecker->isGranted($role, $resource)) {
+            return null;
+        }
+
+        // canEdit() of the element: editdata would refuse it
+        if (EditAction::lockedReasonOf($resource) !== null) {
             return null;
         }
 

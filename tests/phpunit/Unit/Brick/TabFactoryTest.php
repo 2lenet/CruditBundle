@@ -107,7 +107,8 @@ class TabFactoryTest extends TestCase
         $tabs = $this->tabs($config, [], (object) [], $built);
 
         self::assertNotContains($form, $built, 'not built: not bound to a POST, as it is shown nowhere');
-        self::assertSame([], $tabs[0]->getViews(), 'nor its sublist: no query for its list');
+        self::assertSame([], $built, 'nor its sublist: no query for its list');
+        self::assertSame([], $tabs, 'nothing to show: no tab, even with the form granted');
     }
 
     public function testTheCounterIgnoresASublistNotGranted(): void
@@ -124,8 +125,29 @@ class TabFactoryTest extends TestCase
 
         $tabs = $this->tabs($config, ['ROLE_LINES'], (object) [], $built);
 
-        self::assertNull($tabs[0]->getCount(), 'a sublist refused is not counted');
-        self::assertSame(5, $tabs[1]->getCount(), 'the first sublist granted');
+        self::assertSame(['tab.lines'], array_map(fn (TabView $tab) => $tab->getLabel(), $tabs), 'no brick granted: no tab');
+        self::assertSame(5, $tabs[0]->getCount(), 'the first sublist granted');
+    }
+
+    public function testATabWithoutRoleIsShownWhenOneOfItsBricksIs(): void
+    {
+        $built = [];
+        $brick = fn (?string $role): BrickConfigInterface => TemplateConfig::new(['template' => 'a.html.twig'])->setRole($role);
+        $form = FormConfig::new();
+        $form->setRole('ROLE_NOBODY');
+        $config = TabConfig::new()
+            ->adds('tab.all_refused', [$brick('ROLE_NOBODY'), $brick('ROLE_NOBODY')])
+            ->adds('tab.form_refused', [$form])
+            ->adds('tab.one_granted', [$brick('ROLE_NOBODY'), $brick('ROLE_LINES')])
+            ->adds('tab.no_brick', [])
+            ->adds('tab.explicit', [$brick('ROLE_NOBODY')], 'ROLE_TAB');
+
+        $tabs = $this->tabs($config, ['ROLE_LINES', 'ROLE_TAB'], (object) [], $built);
+
+        self::assertSame(
+            ['tab.one_granted', 'tab.no_brick', 'tab.explicit'],
+            array_map(fn (TabView $tab) => $tab->getLabel(), $tabs),
+        );
     }
 
     public function testRefusedTabsAndBricksAreNotBuilt(): void

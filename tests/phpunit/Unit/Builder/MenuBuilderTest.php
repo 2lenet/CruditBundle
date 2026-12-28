@@ -227,7 +227,7 @@ class MenuBuilderTest extends TestCase
     {
         $elements = [
             CategoryElement::new('operations'),
-            LinkElement::new('clients', Path::new('clients')),
+            LinkElement::new('clients', Path::new('clients'), role: 'ROLE_ADMIN'),
             HorizontalSeparatorElement::new(),
         ];
 
@@ -256,7 +256,8 @@ class MenuBuilderTest extends TestCase
 
         $authorizationChecker = $this->createStub(AuthorizationCheckerInterface::class);
         $authorizationChecker->method('isGranted')->willReturnCallback(
-            static fn (mixed $role): bool => \in_array($role, $roles, true),
+            // ROLE_MENU_<ID>: the default role of a link without role (MenuRegistry)
+            static fn (mixed $role): bool => \in_array($role, $roles, true) || str_starts_with((string) $role, 'ROLE_MENU_'),
         );
 
         return (new MenuBuilder(new MenuRegistry([$provider]), $authorizationChecker))->build('menu_side');

@@ -76,7 +76,7 @@ class HistoryFactory extends AbstractBasicBrickFactory
         $item = $mainDatasource->get($mainId);
         $logs = [];
         if ($brickConfigurator instanceof HistoryConfig) {
-            $logs = $this->getLogEntriesDatasource($item, $brickConfigurator, false);
+            $logs = $this->getLogEntriesDatasource($item, $brickConfigurator, false, $this->getDeniedProperties($brickConfigurator));
             $options = $brickConfigurator->getOptions();
             if (array_key_exists('otherEntities', $options)) {
                 foreach ($options['otherEntities'] as $ds) {
@@ -101,7 +101,19 @@ class HistoryFactory extends AbstractBasicBrickFactory
         return $logs;
     }
 
-    private function getLogEntriesDatasource(object $item, HistoryConfig $config, bool $other): array
+    /**
+     * Properties the user may not see: the history must not give back the old values of a field
+     * that the other screens hide with its role.
+     *
+     * @return string[]
+     */
+    private function getDeniedProperties(HistoryConfig $config): array
+    {
+        return $this->resourceResolver->getDeniedFieldNamesOfCrud($config->getCrudConfig());
+    }
+
+    /** @param string[] $deniedProperties */
+    private function getLogEntriesDatasource(object $item, HistoryConfig $config, bool $other, array $deniedProperties = []): array
     {
         /** @var class-string<object> $logClass */
         $logClass = $config->getLogEntryClassName() ?? LogEntry::class;
@@ -121,6 +133,9 @@ class HistoryFactory extends AbstractBasicBrickFactory
                 $objectClass = $log->getObjectClass();
                 $metadata = $this->em->getClassMetadata($objectClass);
                 foreach ($log->getData() as $property => $value) {
+                    if (in_array($property, $deniedProperties, true)) {
+                        continue;
+                    }
                     if (is_array($value) && isset($value['date'], $value['timezone'])) {
                         // since DBAL4 dropped the "array" type, LogEntry::$data is stored as JSON:
                         // the \DateTime Gedmo puts in it are read back as arrays

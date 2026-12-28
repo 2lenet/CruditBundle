@@ -8,8 +8,10 @@ use Lle\CruditBundle\Action\ActionView;
 use Lle\CruditBundle\Brick\FormBrick\FormConfig;
 use Lle\CruditBundle\Contracts\CrudConfigInterface;
 use Lle\CruditBundle\Datasource\DatasourceParams;
+use Lle\CruditBundle\Dto\Action\EditAction;
 use Lle\CruditBundle\Dto\Field\Field;
 use Lle\CruditBundle\Dto\FieldView;
+use Lle\CruditBundle\Exception\ExportLimitException;
 use Lle\CruditBundle\Exception\ExporterException;
 use Lle\CruditBundle\Exporter\DownloadCookie;
 use Lle\CruditBundle\Exporter\Exporter;
@@ -96,6 +98,16 @@ trait TraitCrudController
 
         $this->denyAccessUnlessGranted('ROLE_' . $this->config->getName() . '_EDIT', $resource);
 
+        $locked = $this->editLockedMessage($resource, $this->container->get('translator'));
+        if ($locked !== null) {
+            $this->addFlash('danger', $locked);
+            $show = $this->isGranted('ROLE_' . $this->config->getName() . '_SHOW', $resource);
+
+            return $show
+                ? $this->redirectToRoute($this->config->getRootRoute() . '_show', ['id' => $id])
+                : $this->redirectToRoute($this->config->getRootRoute() . '_index');
+        }
+
         $views = $this->getBrickBuilder()->build($this->config, CrudConfigInterface::EDIT);
         $response = $this->render('@LleCrudit/crud/index.html.twig', ['views' => $views]);
 
@@ -143,10 +155,7 @@ trait TraitCrudController
         $dataSource = $this->config->getDatasource();
         $dataSource->delete($dataSource->getIdentifier($resource));
 
-        $stack = $request->hasSession()
-            ? (json_decode($request->getSession()->get(NavigationStack::SESSION_KEY, '[]'), true) ?? [])
-            : [];
-        $backUrl = !empty($stack) ? end($stack) : null;
+        $backUrl = NavigationStack::peekFrom($request);
 
         if ($backUrl && str_contains($backUrl, 'show')) {
             if ($route = $request->attributes->get('_route')) {
@@ -310,6 +319,15 @@ trait TraitCrudController
                 ], Response::HTTP_BAD_REQUEST);
             }
 
+            // canEdit() of the resource, as the button "Edit" (EditAction)
+            $locked = $this->editLockedMessage($item, $translator);
+            if ($locked !== null) {
+                return new JsonResponse([
+                    "status" => "ko",
+                    "message" => $locked,
+                ], Response::HTTP_FORBIDDEN);
+            }
+
             // The same rights as the editor that was shown: a field that is not editable in place, locked by
             // setEditableIf() or by editRole, is not written by a hand-made request either
             $name = (string) array_key_first($data);
@@ -403,6 +421,11 @@ trait TraitCrudController
                 'status' => 'ko',
                 'message' => $translator->trans('crudit.flash.error.eip.bad_request', [], 'LleCruditBundle'),
             ], Response::HTTP_BAD_REQUEST);
+        }
+
+        $locked = $this->editLockedMessage($item, $translator);
+        if ($locked !== null) {
+            return new JsonResponse(['status' => 'ko', 'message' => $locked], Response::HTTP_FORBIDDEN);
         }
 
         $field = $this->eipAllowedField($name, $item, $fieldResolver, $request, $eip);
@@ -506,6 +529,13 @@ trait TraitCrudController
         $datasource = $this->config->getDatasource();
         $dsParams = $this->config->getDatasourceParams($request);
 
+        $params = $this->config->getExportParams($format);
+
+        // refused before loading anything
+        if ($params->getMaxRows() > 0 && $datasource->count($dsParams) > $params->getMaxRows()) {
+            return $this->exportFailed($request, $translator, 'crudit.flash.error.export_limit');
+        }
+
         // we request all of the filtered resources, so no limit
         $dsParams->setLimit(0);
         // Get all ressources i.e ask export on page 2 you also need the results from page 1
@@ -524,15 +554,16 @@ trait TraitCrudController
         };
 
         $totals = [];
-        if (count($this->config->getTotalFields()) > 0) {
+        $totalFields = $resolver->filterTotalFields($this->config->getTotalFields());
+        if (count($totalFields) > 0) {
             $dsParams = $this->config->getDatasourceParams($request);
             $dsParams->setCount($this->config->getDatasource()->count($dsParams));
             /** @var array $totalByField */
-            $totalByField = $this->config->getDatasource()->getTotals($dsParams, $this->config->getTotalFields());
+            $totalByField = $this->config->getDatasource()->getTotals($dsParams, $totalFields);
 
             $i = 0;
             $fieldViews = [];
-            foreach ($this->config->getTotalFields() as $field) {
+            foreach ($totalFields as $field) {
                 $i++;
 
                 $fieldView = new FieldView($field['field'], $totalByField[$i]);
@@ -545,8 +576,6 @@ trait TraitCrudController
             }
         }
 
-        $params = $this->config->getExportParams($format);
-
         try {
             $path = $exporter->export(
                 $generator(),
@@ -554,6 +583,8 @@ trait TraitCrudController
                 $params,
                 $totals,
             );
+        } catch (ExportLimitException) {
+            return $this->exportFailed($request, $translator, 'crudit.flash.error.export_limit');
         } catch (ExporterException) {
             return $this->exportFailed($request, $translator);
         }
@@ -601,15 +632,15 @@ trait TraitCrudController
      * A redirection with a flash would load the whole list in the frame, and that render would use the flash up. From a
      * link: the flash message on the list.
      */
-    private function exportFailed(Request $request, TranslatorInterface $translator): Response
+    private function exportFailed(Request $request, TranslatorInterface $translator, string $message = 'crudit.flash.error.export'): Response
     {
         if (DownloadCookie::token($request) === null) {
-            $this->addFlash('danger', 'crudit.flash.error.export');
+            $this->addFlash('danger', $message);
 
             return $this->redirectToRoute($this->config->getRootRoute() . "_index");
         }
 
-        $message = htmlspecialchars($translator->trans('crudit.flash.error.export', [], 'LleCruditBundle'), ENT_QUOTES);
+        $message = htmlspecialchars($translator->trans($message, [], 'LleCruditBundle'), ENT_QUOTES);
         $response = new Response(
             '<!DOCTYPE html><html lang="' . htmlspecialchars($request->getLocale(), ENT_QUOTES) . '"><head><meta charset="utf-8">'
             . '<title>' . $message . '</title></head><body><p data-crudit-export-error>' . $message . '</p></body></html>',
@@ -897,6 +928,23 @@ trait TraitCrudController
         return implode(' ', array_slice($words, 0, AutocompleteLimits::MAX_WORDS));
     }
 
+    /**
+     * Why the record cannot be edited (EditAction::lockedReasonOf(), the rule of the button "Edit"), translated as the
+     * button translates it: the reason of the record in the domain of the CRUD, the message of Crudit without one.
+     * Null: it can be edited.
+     */
+    private function editLockedMessage(object $resource, TranslatorInterface $translator): ?string
+    {
+        $reason = EditAction::lockedReasonOf($resource);
+        if ($reason === null) {
+            return null;
+        }
+
+        return $reason === ''
+            ? $translator->trans('crudit.flash.error.edit_locked', [], 'LleCruditBundle')
+            : $translator->trans($reason, [], $this->config->getTranslationDomain());
+    }
+
     private function getResource(Request $request, $allowCreate = true): ?object
     {
         $dataSource = $this->config->getDatasource();
@@ -913,10 +961,7 @@ trait TraitCrudController
 
     protected function redirectToReferrer(Request $request, string $default = "/"): RedirectResponse
     {
-        $stack = $request->hasSession()
-            ? (json_decode($request->getSession()->get(NavigationStack::SESSION_KEY, '[]'), true) ?? [])
-            : [];
-        $url = !empty($stack) ? end($stack) : $default;
+        $url = NavigationStack::peekFrom($request) ?? $default;
 
         return $this->redirect($url);
     }

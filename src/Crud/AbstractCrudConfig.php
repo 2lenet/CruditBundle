@@ -28,6 +28,7 @@ use Lle\CruditBundle\Dto\Path;
 use Lle\CruditBundle\Dto\ShowAlert;
 use Lle\CruditBundle\Exporter\Exporter;
 use Lle\CruditBundle\Exporter\ExportParams;
+use Lle\CruditBundle\Security\DefaultRoleGenerator;
 use Symfony\Component\DependencyInjection\ParameterBag\ParameterBagInterface;
 use Symfony\Component\Form\FormInterface;
 use Symfony\Component\HttpFoundation\Request;
@@ -361,18 +362,11 @@ abstract class AbstractCrudConfig implements CrudConfigInterface
             // its roles as its id: the key is only an index.
             foreach ($tabs as $key => $bricks) {
                 $tab = $bricks instanceof Tab ? $bricks : Tab::new((string) $key, is_array($bricks) ? $bricks : [$bricks]);
-                $label = $tab->getLabel();
-
-                if ($this->mustGenerateDefaultRole()) {
-                    foreach ($tab->getBricks() as $brick) {
-                        if (!$brick->getRole()) {
-                            $brick->setRole($this->getRoleBrick($brick, $label));
-                        }
-                    }
-                    $tab->setRole($tab->getRole() ?? $this->getRoleTab($label));
-                }
-
                 $tabConf->addTab($tab);
+            }
+
+            if ($this->getName()) {
+                DefaultRoleGenerator::applyToTabConfig($this->getName(), $tabConf);
             }
 
             return $tabConf;
@@ -383,25 +377,12 @@ abstract class AbstractCrudConfig implements CrudConfigInterface
 
     public function getRoleTab(string $label): string
     {
-         return sprintf(
-             'ROLE_%s_%s_%s',
-             $this->getName(),
-             'TAB',
-             strtoupper(str_replace('tab.', '', $label))
-         );
+        return DefaultRoleGenerator::tab((string)$this->getName(), $label);
     }
 
     public function getRoleBrick(BrickConfigInterface $brick, string $label): string
     {
-        $brickClass = get_class($brick);
-        $brickClassPart = explode('\\', $brickClass);
-
-        return sprintf(
-            'ROLE_%s_%s_%s',
-            $this->getName(),
-            strtoupper(str_replace('Config', '', end($brickClassPart))),
-            strtoupper(str_replace('tab.', '', $label))
-        );
+        return DefaultRoleGenerator::brick((string)$this->getName(), $brick, $label);
     }
 
     public function getTabs(): array
@@ -550,11 +531,6 @@ abstract class AbstractCrudConfig implements CrudConfigInterface
     public function setParameterBag(ParameterBagInterface $parameterBag): void
     {
         $this->parameterBag = $parameterBag;
-    }
-
-    public function mustGenerateDefaultRole(): bool
-    {
-        return (bool)$this->parameterBag->get('lle_crudit.generate_default_role');
     }
 
     /**

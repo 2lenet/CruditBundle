@@ -5,7 +5,6 @@ namespace Lle\CruditBundle\Exporter;
 use Lle\CruditBundle\Dto\Field\Field;
 use Lle\CruditBundle\Dto\FieldView;
 use Lle\CruditBundle\Dto\ResourceView;
-use Lle\CruditBundle\Exception\ExporterException;
 use Lle\CruditBundle\Exporter\Pdf\PdfWriter;
 use Lle\CruditBundle\Field\BooleanField;
 use Lle\CruditBundle\Field\CurrencyField;
@@ -20,6 +19,9 @@ class PdfExporter extends AbstractExporter
     private const ALIGN_RIGHT = 'right';
     private const ALIGN_CENTER = 'center';
     private const DEFAULT_DECIMALS = 2;
+    // The core Helvetica font has no narrow no-break space (thousands separator of fr_FR): use a no-break space
+    private const NARROW_NO_BREAK_SPACE = "\u{202F}";
+    private const NO_BREAK_SPACE = "\u{00A0}";
     private const NUMERIC_TYPES = [
         'bigint', 'smallint', 'float', 'integer', 'decimal', NumberField::class, IntegerField::class,
     ];
@@ -66,10 +68,7 @@ class PdfExporter extends AbstractExporter
             $rows[] = $row;
         }
 
-        $path = tempnam(sys_get_temp_dir(), Exporter::PDF);
-        if ($path === false) {
-            throw new ExporterException('Unknown PDF exporter error');
-        }
+        $path = $this->createTempPath(Exporter::PDF);
 
         try {
             file_put_contents($path, $this->createWriter($pdfParams)->write(
@@ -183,7 +182,11 @@ class PdfExporter extends AbstractExporter
 
         $formatter = \NumberFormatter::create($options['locale'], \NumberFormatter::CURRENCY);
 
-        return (string)$formatter->formatCurrency((float)$amount, (string)$currency);
+        return str_replace(
+            self::NARROW_NO_BREAK_SPACE,
+            self::NO_BREAK_SPACE,
+            (string)$formatter->formatCurrency((float)$amount, (string)$currency)
+        );
     }
 
     /**

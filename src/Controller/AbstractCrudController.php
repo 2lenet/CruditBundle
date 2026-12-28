@@ -12,6 +12,7 @@ use Lle\CruditBundle\Workflow\PreviewChanges;
 use Psr\Log\LoggerInterface;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\Serializer\SerializerInterface;
+use Symfony\Contracts\Translation\TranslatorInterface;
 
 abstract class AbstractCrudController extends AbstractController
 {
@@ -25,6 +26,7 @@ abstract class AbstractCrudController extends AbstractController
         $subscribeds['doctrine'] = '?' . ManagerRegistry::class;
         $subscribeds[PreviewChanges::class] = '?' . PreviewChanges::class;
         $subscribeds['logger'] = '?' . LoggerInterface::class;
+        $subscribeds['translator'] = '?' . TranslatorInterface::class;
 
         return $subscribeds;
     }

@@ -74,13 +74,13 @@ class DeleteTest extends TestCase
 
     public function testWrongCsrfTokenRedirectsToThePreviousPage(): void
     {
-        $this->session->set(NavigationStack::SESSION_KEY, json_encode(['/order', '/order/show/1']));
+        $this->session->set(NavigationStack::SESSION_KEY, json_encode(['https://app.example.com/order', 'https://app.example.com/order/show/1']));
         $this->datasource->expects(self::never())->method('delete');
 
         $response = $this->delete('wrong');
 
         self::assertInstanceOf(RedirectResponse::class, $response);
-        self::assertSame('/order/show/1', $response->getTargetUrl());
+        self::assertSame('https://app.example.com/order/show/1', $response->getTargetUrl());
         self::assertSame(['crudit.flash.error.csrf'], $this->session->getFlashBag()->get('danger'));
     }
 
@@ -126,7 +126,12 @@ class DeleteTest extends TestCase
         $container->set('security.csrf.token_manager', $csrfTokenManager);
         $container->set('router', $router);
 
-        $request = new Request([], $csrfToken === null ? [] : ['_token' => $csrfToken], ['id' => '1']);
+        $request = new Request(
+            [],
+            $csrfToken === null ? [] : ['_token' => $csrfToken],
+            ['id' => '1'],
+            server: ['HTTP_HOST' => 'app.example.com', 'HTTPS' => 'on'],
+        );
         $request->setMethod('POST');
         $request->setSession($this->session);
         if ($header !== null) {

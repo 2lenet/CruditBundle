@@ -12,6 +12,8 @@ services:
         arguments:
             - "@doctrine.orm.entity_manager"
             - "@?stof_doctrine_extensions.listener.translatable"
+        tags:
+            - { name: kernel.reset, method: reset }
     Lle\CruditBundle\Form\Type\GedmoTranslatableType:
         arguments:
             - '%kernel.default_locale%'
