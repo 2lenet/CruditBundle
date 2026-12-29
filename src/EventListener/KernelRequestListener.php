@@ -8,6 +8,8 @@ use Symfony\Component\HttpKernel\Event\RequestEvent;
 
 class KernelRequestListener
 {
+    private const TRACKED_POST_ROUTES = '/_(delete|workflowtransition)$/';
+
     public function __construct(
         protected ParameterBagInterface $parameterBag,
         protected NavigationStack $navigationStack,
@@ -53,7 +55,11 @@ class KernelRequestListener
         // If the current URL is already the last stack entry, the user navigated back — pop it.
         // Otherwise, push the referer (the page we just came from) onto the stack.
         if (!$this->navigationStack->removeIfLast($requestUri)) {
-            if ($request->getMethod() !== 'POST' && $referer && $referer !== $requestUri) {
+            // The POST of a form is ignored, but delete and workflow go back to the page they were clicked on
+            $isTracked = $request->getMethod() !== 'POST'
+                || preg_match(self::TRACKED_POST_ROUTES, (string)$request->attributes->get('_route'));
+
+            if ($isTracked && $referer && $referer !== $requestUri) {
                 $this->navigationStack->push($referer);
             }
         }

@@ -4,6 +4,7 @@ namespace phpunit\Unit\EventListener;
 
 use Lle\CruditBundle\EventListener\KernelRequestListener;
 use Lle\CruditBundle\Service\NavigationStack;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\DependencyInjection\ParameterBag\ParameterBag;
 use Symfony\Component\HttpFoundation\Request;
@@ -53,6 +54,29 @@ class KernelRequestListenerTest extends TestCase
         $this->handle($request);
 
         self::assertFalse($session->isStarted());
+    }
+
+    /**
+     * Delete and workflow are links sent in POST: they go back to the page they were clicked on.
+     */
+    #[DataProvider('postRouteProvider')]
+    public function testRefererOfPostIsPushedOnlyForDeleteAndWorkflow(string $route, array $expected): void
+    {
+        $session = $this->startedSession();
+        $request = $this->request('https://app.example.com/order/show/1', $session);
+        $request->setMethod('POST');
+        $request->attributes->set('_route', $route);
+
+        $this->handle($request);
+
+        self::assertSame($expected, $this->stack($session));
+    }
+
+    public static function postRouteProvider(): iterable
+    {
+        yield 'delete' => ['app_crudit_orderline_delete', ['https://app.example.com/order/show/1']];
+        yield 'workflow' => ['app_crudit_order_workflowtransition', ['https://app.example.com/order/show/1']];
+        yield 'form' => ['app_crudit_order_edit', []];
     }
 
     private function startedSession(): Session
