@@ -11,7 +11,7 @@ class FieldView
 {
     private Field $field;
     private mixed $value;
-    private ?string $stringValue;
+    private ?string $stringValue = null;
     private mixed $options;
     private ?object $resource = null;
     private ?CrudConfigInterface $config = null;

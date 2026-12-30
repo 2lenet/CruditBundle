@@ -10,6 +10,7 @@ use Lle\CruditBundle\Exporter\Pdf\PdfWriter;
 use Lle\CruditBundle\Exporter\PdfExporter;
 use Lle\CruditBundle\Field\CurrencyField;
 use Lle\CruditBundle\Field\IntegerField;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Symfony\Contracts\Translation\TranslatorInterface;
 
@@ -89,6 +90,47 @@ class PdfExporterExportTest extends TestCase
 
         // WinAnsi encoding of the core Helvetica font: 0xA0 = no-break space, 0x80 = euro sign
         self::assertStringContainsString("(2\xA0960,00\xA0\x80)", $pdf);
+    }
+
+    #[DataProvider('currencyTypes')]
+    public function testCurrencyOfARowAndOfATotal(string $type): void
+    {
+        $translator = $this->createStub(TranslatorInterface::class);
+        $translator->method('trans')->willReturnCallback(static fn(string $id): string => $id);
+        $amount = Field::new('amount', $type);
+        // a row: the options resolved and the HTML of the template, as FieldResolver gives them
+        $row = $this->fieldView($amount, '1234.50', '<div class="text-end me-3">1 234,50 €</div>');
+        $row->setOptions(['locale' => 'fr_FR', 'currency' => 'EUR', 'property' => null]);
+        // a total: the raw value and the options of the field only, as TraitCrudController::export() builds it
+        $total = (new FieldView($amount, '2960.10'))->setOptions($amount->getOptions());
+        $exporter = new class ($translator) extends PdfExporter {
+            protected function createWriter(array $pdfParams): PdfWriter
+            {
+                return new PdfWriter($pdfParams, false);
+            }
+        };
+
+        $locale = \Locale::getDefault();
+        \Locale::setDefault('fr_FR');
+        try {
+            $path = $exporter->export(
+                [new ResourceView(1, new \stdClass(), [$row])],
+                ExportParams::new(),
+                [['field' => $total, 'total' => '2960.10']]
+            );
+        } finally {
+            \Locale::setDefault($locale);
+        }
+        $pdf = (string)file_get_contents($path);
+        unlink($path);
+
+        self::assertStringContainsString("(1\xA0234,50\xA0\x80)", $pdf);
+        self::assertStringContainsString("(2\xA0960,10\xA0\x80)", $pdf);
+    }
+
+    public static function currencyTypes(): array
+    {
+        return ['text' => ['currency'], 'class' => [CurrencyField::class]];
     }
 
     private function fieldView(Field $field, mixed $raw, string $string): FieldView
