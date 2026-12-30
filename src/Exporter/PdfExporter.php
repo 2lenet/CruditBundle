@@ -78,7 +78,8 @@ class PdfExporter extends AbstractExporter
                 $alignments
             ));
         } catch (\Throwable $e) {
-            unlink($path);
+            // not left in the temporary folder
+            @unlink($path);
 
             throw $e;
         }

@@ -114,7 +114,7 @@ class ExcelExporter extends AbstractExporter
                 ) {
                     if ($field->getValue()) {
                         // Showing format
-                        $format = $this->convertFormat($field->getOptions()['format']);
+                        $format = $this->convertFormat($this->getDateFormat($field));
                         $sheet->getStyle($cell)->getNumberFormat()->setFormatCode($format);
 
                         // Value format
@@ -153,7 +153,8 @@ class ExcelExporter extends AbstractExporter
         try {
             (new Xls($spreadsheet))->save($path);
         } catch (\Throwable $e) {
-            unlink($path);
+            // not left in the temporary folder
+            @unlink($path);
 
             throw $e;
         }

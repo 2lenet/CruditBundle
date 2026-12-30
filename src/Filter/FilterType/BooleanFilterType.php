@@ -12,11 +12,13 @@ class BooleanFilterType extends AbstractFilterType
         return new self($fieldname);
     }
 
+    /**
+     * One condition: All / Yes / No say it all ("not equal to Yes" is No). The bar shows no condition button.
+     */
     public function getOperators(): array
     {
         return [
             FilterTypeInterface::OPERATOR_EQUAL => ['icon' => 'fas fa-equals'],
-            FilterTypeInterface::OPERATOR_NOT_EQUAL => ['icon' => 'fas fa-not-equal'],
         ];
     }
 
@@ -36,16 +38,7 @@ class BooleanFilterType extends AbstractFilterType
         if (isset($this->data['value']) && $this->data['value']) {
             $value = $this->data['value'];
 
-            if ($op === FilterTypeInterface::OPERATOR_NOT_EQUAL && $value === 'all') {
-                $additionnalQuery = '(' . $alias . $column . ' IS NULL)';
-
-                foreach ($this->additionnalFields as $additionnalField) {
-                    [$additionnalColumn, $additionnalAlias] = $this->getQueryParams($queryBuilder, $additionnalField);
-                    $additionnalQuery .= ' OR (' . $additionnalAlias . $additionnalColumn . ' IS NULL)';
-                }
-
-                $queryBuilder->andWhere($additionnalQuery);
-            } elseif ($value !== 'all') {
+            if ($value !== 'all') {
                 $queryBuilder->andWhere($query);
                 $queryBuilder->setParameter($paramname, $value === 'true' ? true : false);
             }

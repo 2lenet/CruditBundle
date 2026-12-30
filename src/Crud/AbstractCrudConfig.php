@@ -10,7 +10,7 @@ use Lle\CruditBundle\Brick\HistoryBrick\HistoryConfig;
 use Lle\CruditBundle\Brick\LinksBrick\LinksConfig;
 use Lle\CruditBundle\Brick\ListBrick\ListConfig;
 use Lle\CruditBundle\Brick\ShowBrick\ShowConfig;
-use Lle\CruditBundle\Brick\SublistBrick\SublistConfig;
+use Lle\CruditBundle\Brick\TabBrick\Tab;
 use Lle\CruditBundle\Brick\TabBrick\TabConfig;
 use Lle\CruditBundle\Contracts\BrickConfigInterface;
 use Lle\CruditBundle\Contracts\CrudConfigInterface;
@@ -25,6 +25,7 @@ use Lle\CruditBundle\Dto\Action\ListAction;
 use Lle\CruditBundle\Dto\Field\Field;
 use Lle\CruditBundle\Dto\Icon;
 use Lle\CruditBundle\Dto\Path;
+use Lle\CruditBundle\Dto\ShowAlert;
 use Lle\CruditBundle\Exporter\Exporter;
 use Lle\CruditBundle\Exporter\ExportParams;
 use Lle\CruditBundle\Security\DefaultRoleGenerator;
@@ -35,11 +36,6 @@ use Symfony\Contracts\Service\Attribute\Required;
 
 abstract class AbstractCrudConfig implements CrudConfigInterface
 {
-    /** @deprecated since 1.23, use SortProperty::FIELD_PATTERN instead, removed in 2.0 */
-    public const SORT_FIELD_PATTERN = SortProperty::FIELD_PATTERN;
-    /** @deprecated since 1.23, use SortProperty::ORDERS instead, removed in 2.0 */
-    public const SORT_ORDERS = SortProperty::ORDERS;
-
     protected DatasourceInterface $datasource;
 
     protected ParameterBagInterface $parameterBag;
@@ -90,27 +86,25 @@ abstract class AbstractCrudConfig implements CrudConfigInterface
         $actions = [];
 
         $actions[CrudConfigInterface::ACTION_LIST] = ListAction::new(
-            CrudConfigInterface::LABEL_ACTION_LIST,
+            'action.back',
             $this->getPath(),
-            Icon::new('arrow-circle-left')
+            Icon::new('back')
         )
-            ->setCssClass('btn btn-sm btn-secondary mt-2 ms-1 mt-md-0 crudit-action')
-            ->setTemplate('@LleCrudit/brick/links/actions/_list.html.twig');
+            ->setBack();
 
         $actions[CrudConfigInterface::ACTION_ADD] = ListAction::new(
             'action.add',
             $this->getPath(CrudConfigInterface::NEW),
-            Icon::new('plus')
+            Icon::new('add')
         )
-            ->setCssClass('btn btn-sm btn-primary mt-2 ms-1 mt-md-0 crudit-action')
+            ->setPrimary()
             ->setRole(sprintf('ROLE_%s_%s', $this->getName(), CrudConfigInterface::NEW));
 
         $actions[CrudConfigInterface::ACTION_EXPORT] = ListAction::new(
             'action.export',
             $this->getPath(CrudConfigInterface::EXPORT),
-            Icon::new('file-export')
+            Icon::new('download')
         )
-            ->setCssClass('btn btn-sm btn-primary mt-2 ms-1 mt-md-0 crudit-export-action')
             ->setModal('@LleCrudit/modal/_export.html.twig')
             ->setConfig(
                 [
@@ -131,23 +125,22 @@ abstract class AbstractCrudConfig implements CrudConfigInterface
             $this->getPath(CrudConfigInterface::SHOW),
             Icon::new('search')
         )
-            ->setCssClass('btn btn-primary btn-sm crudit-action')
             ->setRole(sprintf('ROLE_%s_%s', $this->getName(), CrudConfigInterface::SHOW));
 
+        // A record that is its own form (lot 3.3.g) is edited on the record: the edit page stays valid
         $actions[CrudConfigInterface::ACTION_EDIT] = EditAction::new(
             'action.edit',
-            $this->getPath(CrudConfigInterface::EDIT),
+            $this->getPath($this->getShowMode() === CrudConfigInterface::SHOW_MODE_FORM ? CrudConfigInterface::SHOW : CrudConfigInterface::EDIT),
             Icon::new('edit')
         )
-            ->setCssClass('btn btn-secondary btn-sm crudit-action')
             ->setRole(sprintf('ROLE_%s_%s', $this->getName(), CrudConfigInterface::EDIT));
 
         $actions[CrudConfigInterface::ACTION_DELETE] = DeleteAction::new(
             'action.delete',
             $this->getPath(CrudConfigInterface::DELETE),
-            Icon::new('trash-alt')
+            Icon::new('delete')
         )
-            ->setCssClass('btn btn-danger btn-sm crudit-action')
+            ->setVariant('danger')
             ->setConfirmModal(true)
             ->setRole(sprintf('ROLE_%s_%s', $this->getName(), CrudConfigInterface::DELETE));
 
@@ -159,12 +152,11 @@ abstract class AbstractCrudConfig implements CrudConfigInterface
         $actions = [];
 
         $actions[CrudConfigInterface::ACTION_LIST] = ItemAction::new(
-            CrudConfigInterface::LABEL_ACTION_LIST,
+            'action.back',
             $this->getPath(),
-            Icon::new('arrow-circle-left')
+            Icon::new('back')
         )
-            ->setCssClass('btn btn-secondary btn-sm ms-1 crudit-action')
-            ->setTemplate('@LleCrudit/brick/links/actions/_list.html.twig')
+            ->setBack()
             ->setRole(sprintf('ROLE_%s_%s', $this->getName(), CrudConfigInterface::INDEX));
 
         $actions[CrudConfigInterface::ACTION_EDIT] = EditAction::new(
@@ -172,15 +164,15 @@ abstract class AbstractCrudConfig implements CrudConfigInterface
             $this->getPath(CrudConfigInterface::EDIT),
             Icon::new('edit')
         )
-            ->setCssClass('btn btn-secondary btn-sm ms-1 crudit-action')
+            ->setPrimary()
             ->setRole(sprintf('ROLE_%s_%s', $this->getName(), CrudConfigInterface::EDIT));
 
         $actions[CrudConfigInterface::ACTION_DELETE] = DeleteAction::new(
             'action.delete',
             $this->getPath(CrudConfigInterface::DELETE),
-            Icon::new('trash-alt')
+            Icon::new('delete')
         )
-            ->setCssClass('btn btn-danger btn-sm ms-1 crudit-action')
+            ->setVariant('danger')
             ->setConfirmModal(true)
             ->setRole(sprintf('ROLE_%s_%s', $this->getName(), CrudConfigInterface::DELETE));
 
@@ -221,6 +213,12 @@ abstract class AbstractCrudConfig implements CrudConfigInterface
             $params['offset'] = max((int)$offset, 0);
         }
 
+        // An offset that is not the first row of a page (a link of an older version, a changed limit: 30 rows at the
+        // limit of 50) would show rows 31 to 80 as the page 1: back to the first row of its page
+        if ($params['limit'] > 0) {
+            $params['offset'] = intdiv($params['offset'], $params['limit']) * $params['limit'];
+        }
+
         $sortField = $request->query->get(strtolower($name) . '_sort');
         $sortOrder = $request->query->get(strtolower($name) . '_sort_order');
         // The sort is concatenated into the DQL ORDER BY: only a property path and an ASC/DESC order pass.
@@ -232,9 +230,7 @@ abstract class AbstractCrudConfig implements CrudConfigInterface
                 $this->getSortableField(),
             );
             if (in_array($sortField, $sortableProperties, true)) {
-                // Still called until 2.0, so that the overrides of the projects keep working.
-                // @phpstan-ignore method.deprecated
-                $params['sorts'] = [[$sortField, $this->normalizeSortOrder($sortOrder)]];
+                $params['sorts'] = [[$sortField, SortProperty::normalizeOrder($sortOrder)]];
             }
         }
 
@@ -244,12 +240,15 @@ abstract class AbstractCrudConfig implements CrudConfigInterface
             ->setSortableField($this->getSortableField());
     }
 
-    /**
-     * @deprecated since 1.23, use SortProperty::normalizeOrder() instead, removed in 2.0
-     */
-    protected function normalizeSortOrder(?string $sortOrder): ?string
+    public function setDatasourceOffset(Request $request, int $offset, ?string $sessionKey = null): void
     {
-        return SortProperty::normalizeOrder($sortOrder);
+        $session = $request->getSession();
+        $sessionKey = $sessionKey ?? $this->getDatasourceParamsKey();
+        $params = $session->get($sessionKey);
+        if (is_array($params)) {
+            $params['offset'] = max($offset, 0);
+            $session->set($sessionKey, $params);
+        }
     }
 
     public function getDatasourceParamsKey(): string
@@ -305,7 +304,7 @@ abstract class AbstractCrudConfig implements CrudConfigInterface
             $showBricks[] = $tabs;
         }
 
-        return [
+        $bricks = [
             CrudConfigInterface::INDEX => $indexBricks,
             CrudConfigInterface::SHOW => $showBricks,
             CrudConfigInterface::EDIT => [
@@ -319,6 +318,38 @@ abstract class AbstractCrudConfig implements CrudConfigInterface
                     ->setForm($this->getFormType(CrudConfigInterface::NEW)),
             ],
         ];
+        if ($this->getShowMode() === CrudConfigInterface::SHOW_MODE_FORM) {
+            $bricks[CrudConfigInterface::SHOW_FORM] = $this->getShowFormBricks();
+        }
+
+        return $bricks;
+    }
+
+    /**
+     * The record that is its own form (lot 3.3.g): its header without "Edit" (Save is the primary action, in the bar
+     * of the form), its alert and key information (a ShowConfig without fields), the form to edit it (the one of the
+     * edit page, its sections of getShowFormSections()), then its tabs.
+     *
+     * @return BrickConfigInterface[]
+     */
+    protected function getShowFormBricks(): array
+    {
+        $actions = $this->getShowActions();
+        unset($actions[CrudConfigInterface::ACTION_EDIT]);
+
+        $bricks = [
+            LinksConfig::new(['title' => $this->getTitle('show')])->setActions($actions),
+            ShowConfig::new(),
+            FormConfig::new()
+                ->setForm($this->getFormType(CrudConfigInterface::EDIT))
+                ->setRecord(true),
+        ];
+        $tabs = $this->getTabConfig();
+        if ($tabs) {
+            $bricks[] = $tabs;
+        }
+
+        return $bricks;
     }
 
     public function getTabConfig(): ?TabConfig
@@ -327,13 +358,11 @@ abstract class AbstractCrudConfig implements CrudConfigInterface
         if ($tabs) {
             $tabConf = TabConfig::new();
 
-            // additional tabs
-            foreach ($tabs as $label => $bricks) {
-                if (!is_array($bricks)) {
-                    $bricks = [$bricks];
-                }
-
-                $tabConf->adds($label, $bricks);
+            // additional tabs: a brick, a list of bricks, or a Tab (its id, its counter…). For a Tab, its label gives
+            // its roles as its id: the key is only an index.
+            foreach ($tabs as $key => $bricks) {
+                $tab = $bricks instanceof Tab ? $bricks : Tab::new((string) $key, is_array($bricks) ? $bricks : [$bricks]);
+                $tabConf->addTab($tab);
             }
 
             if ($this->getName()) {
@@ -425,8 +454,10 @@ abstract class AbstractCrudConfig implements CrudConfigInterface
 
     /**
      * By default: the fields set editable in place in getFields() (for BASIC_FIELDS_KEYS and ADDITIONAL_FIELDS_KEYS)
-     * and in the list, show and sublist bricks of this crud that display its own resources (tabs included).
-     * Override it to allow fields rendered elsewhere: sublist of another crud, custom template, custom JS...
+     * and in the list and show bricks of this crud that display its own resources (tabs included).
+     * Not those of a sublist: its cells sign their element and their field (EditInPlaceExtension::scope()), declared
+     * here they would be editable in every element of the crud.
+     * Override it to allow fields rendered elsewhere: custom template, custom JS...
      *
      * @return Field[]
      */
@@ -442,7 +473,7 @@ abstract class AbstractCrudConfig implements CrudConfigInterface
             foreach ($brickConfigs as $brickConfig) {
                 foreach (array_merge([$brickConfig], $brickConfig->getChildren()) as $brick) {
                     if (
-                        ($brick instanceof ListConfig || $brick instanceof ShowConfig || $brick instanceof SublistConfig)
+                        ($brick instanceof ListConfig || $brick instanceof ShowConfig)
                         && $brick->setCrudConfig($this)->getDatasource()->getClassName() === $className
                     ) {
                         $fields[] = $brick->getFields();
@@ -502,32 +533,56 @@ abstract class AbstractCrudConfig implements CrudConfigInterface
         $this->parameterBag = $parameterBag;
     }
 
-    public function getCssClassColumnsForm(): string
+    /**
+     * Most fields on a line of the forms of this CRUD (1 to 4), `lle_crudit.form_columns` by default (4).
+     */
+    public function getFormColumns(): int
     {
-        /** @var string $cssClassColumnsForm */
-        $cssClassColumnsForm = $this->parameterBag->get('lle_crudit.css_class_columns_form');
-
-        return $cssClassColumnsForm;
+        return (int)$this->parameterBag->get('lle_crudit.form_columns');
     }
 
-    public function getNumberCardsPerRow(): int
+    public function getShowColumns(): int
     {
-        return (int)$this->parameterBag->get('lle_crudit.number_cards_per_row');
+        return (int)$this->parameterBag->get('lle_crudit.show_columns');
     }
 
-    public function getCssClassColumnsCard(): string
+    public function getShowSectionColumns(): array
     {
-        /** @var string $cssClassColumnsByCard */
-        $cssClassColumnsByCard = $this->parameterBag->get('lle_crudit.css_class_columns_card');
-
-        return $cssClassColumnsByCard;
+        return [];
     }
 
-    public function getCssClassColumnsShow(): string
+    public function getShowWideSections(): array
     {
-        /** @var string $cssClassColumnsShow */
-        $cssClassColumnsShow = $this->parameterBag->get('lle_crudit.css_class_columns_show');
+        return [];
+    }
 
-        return $cssClassColumnsShow;
+    public function getShowHighlights(): array
+    {
+        return [];
+    }
+
+    public function getShowSubtitle(object $resource): ?string
+    {
+        return null;
+    }
+
+    public function getShowAlert(object $resource): ?ShowAlert
+    {
+        return null;
+    }
+
+    public function isShowStatusInHeader(): bool
+    {
+        return true;
+    }
+
+    public function getShowMode(): string
+    {
+        return CrudConfigInterface::SHOW_MODE_READ;
+    }
+
+    public function getShowFormSections(): ?array
+    {
+        return null;
     }
 }

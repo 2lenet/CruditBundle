@@ -1,39 +1,89 @@
 crudit:
+    tags:
+        none: "Aucune étiquette."
+        added: "Étiquette « %label% » ajoutée."
+        removed: "Étiquette « %label% » retirée."
+        restored: "Échec de l'enregistrement : l'étiquette « %label% » a été rétablie."
+        error: "L'étiquette « %label% » n'a pas pu être enregistrée. Son état a été rétabli."
+
+    sublist:
+        add: "Ajouter"
+        list_link: "Ouvrir dans la liste"
+        empty: "Aucun élément."
+
     title:
         filter: "Filtrer les éléments"
 
-    multisearch:
-        placeholder: "Rechercher ..."
+    search:
+        button: "Rechercher"
+        hint: "un élément, un écran…"
+        title: "Recherche globale"
+        label: "Rechercher un élément ou un écran"
+        placeholder: "Élément, écran…"
+        help: "La recherche porte sur les principaux éléments de l'application et sur ses écrans."
+        screen: "Écran"
+        screens: "Écrans"
+
+    layout:
+        main_menu: "Menu principal"
+        skip_to_content: "Aller au contenu"
+        skip_to_menu: "Aller au menu"
+        back_to_top: "Revenir en haut de la page"
+        messages: "Messages"
+        sidebar: "Menu latéral"
+        open_menu: "Ouvrir le menu"
+        close_menu: "Fermer le menu"
+        filter_menu: "Filtrer le menu"
+        filter_none: "Aucun élément trouvé"
+        filter_one: "1 élément trouvé"
+        filter_many: "%count% éléments trouvés"
+        collapse_menu: "Réduire le menu"
+        expand_menu: "Déplier le menu"
+        contains_current_page: "(contient la page courante)"
+        new_tab: "(nouvel onglet)"
+        home: "%app%, accueil"
+        user_menu: "Menu de l'utilisateur"
+        profile: "Mon profil"
+        back_to_account: "Revenir à mon compte"
+        back_to_account_of: "Revenir à mon compte (%name%)"
+        impersonation: "Connexion en tant qu'un autre utilisateur"
+        impersonation_text: "Vous naviguez avec le compte de %name%."
+        impersonation_detail: "Les actions sont enregistrées sous ce compte."
+        breadcrumb_home: "Accueil"
+        breadcrumb_new: "Création"
 
     footer:
-        copyrights: "Tous droits réservés."
         release: "Version"
+        updated_on: "mise à jour le"
+        links: "Informations légales et aide"
 
-    pagination:
-        first: "Première"
-        previous: "Précédente"
-        next: "Suivante"
-        last: "Dernière"
-        firstPage: "Première page"
-        previousPage: "Page précédente"
-        nextPage: "Page suivante"
-        lastPage: "Dernière page"
-        goToPage: "Aller à la page nb"
-        items: "Éléments"
-        to: "à"
-        of: "sur"
-        noItem: "Aucun élément trouvé"
-        limit: "Nombre d'éléments"
+    table:
+        sorted_asc: "trié par %column% (croissant)"
+        sorted_desc: "trié par %column% (décroissant)"
+        page: "page %page% sur %pages%"
 
     action:
         save: "Sauvegarder"
+        save_and_new: "Enregistrer et créer un nouvel élément"
         cancel: "Annuler"
-        back: "Retour"
         logout: "Déconnexion"
-        batch: "Choisir une action de masse"
         validate: "Valider"
-        profile: "Profil"
-        exit_impersonation: "Quitter l'impersonation"
+        edit: "Modifier"
+        delete: "Supprimer"
+        show: "Voir"
+        add: "Ajouter"
+        export: "Exporter"
+        filter: "Filtrer"
+        search: "Rechercher"
+        reset: "Réinitialiser"
+        close: "Fermer"
+        more: "Plus d'actions"
+        more_for: "Plus d'actions pour %entity%"
+        named: "%action% %entity%"
+        print: "Imprimer"
+        reason:
+            forbidden: "Vous n'avez pas les droits pour cette action"
+            unavailable: "Cette action n'est pas disponible"
 
     message:
         success: "Succès"
@@ -43,24 +93,86 @@ crudit:
         cancel: "Annuler"
         validate: "Valider"
         confirm:
+            question: "%action% ?"
+            question_entity: "%action% « %entity% » ?"
             message: "Souhaitez-vous vraiment confirmer cette action ? Cette action est irréversible."
             action: "Confirmer"
         export:
             message: "Choisissez un format d'export"
             action: "Exporter"
             notConfigured: "L'export n'est pas configuré"
-        transition:
-            message: "Voulez-vous vraiment modifier le statut de cet élément ?"
-            action: "Valider"
 
+    # Dialog of the export of a list (lot 3.1.g)
+    export:
+        title: "Exporter la liste"
+        description: "Le fichier contient tous les résultats de la liste, avec les filtres et le tri actuels, pas seulement la page affichée."
+        format:
+            xls:
+                label: "Excel"
+                description: "Un classeur pour retravailler les données"
+            csv:
+                label: "CSV"
+                description: "Un fichier texte, lisible dans un tableur ou par un programme"
+            pdf:
+                label: "PDF"
+                description: "Un document prêt à imprimer"
+
+    # Header of a record (lot 3.3.a): when it was created and modified, joined by " · "
+    show:
+        created: "Créé le %date%"
+        created_by: "Créé le %date% par %author%"
+        updated: "modifié le %date%"
+        updated_by: "modifié le %date% par %author%"
+        tabs: "Informations liées"
+        read_only:
+            forbidden: "Vous ne pouvez pas modifier cette fiche : vous n'avez pas les droits."
+            unavailable: "Cette fiche ne peut plus être modifiée."
+
+    eip:
+        edit: "Modifier %label% (%entity%)"
+        save: "Enregistrer"
+        cancel: "Annuler"
+        saving: "Enregistrement en cours"
+        required: "Cette valeur est obligatoire."
+        invalid: "Cette valeur n'est pas valide."
+        failed: "La valeur n'a pas pu être enregistrée."
+        expired: "La session a expiré, rechargez la page puis recommencez."
+        saved: "%label% enregistré."
+        saved_entity: "%entity% : %label% enregistré."
+
+    workflow:
+        change: ", changer le statut"
+        change_entity: ", changer le statut de %entity%"
+        menu: "Nouveau statut"
+        menu_entity: "Nouveau statut pour %entity%"
+        question: "Passer à « %state% » ?"
+        question_entity: "%entity% : passer à « %state% » ?"
+        confirm: "Confirmer"
+        success: "Statut passé de « %from% » à « %to% »."
+        success_entity: "%entity% : statut passé de « %from% » à « %to% »."
+        unavailable: "Ce changement de statut n'est plus possible : le statut n'a pas changé."
+        forbidden: "Vous n'avez pas le droit de faire ce changement de statut."
+        expired: "La page a expiré : rechargez-la, puis recommencez."
+        no_status: "Cette fiche n'a pas de statut à prévisualiser."
+        error: "Le statut n'a pas pu être changé."
+        not_possible: "« %to% » n'est pas possible avec ces valeurs."
+        restored: "Statut rétabli à « %from% » : « %to% » n'est plus possible."
+
+    form:
+        required_legend: "Les champs marqués d'un astérisque (*) sont obligatoires."
+        collection_line: "Ligne %position%"
+        error_entry: "%label% : %message%"
+        help_on: "Aide sur le champ %label%"
     field:
         createdAt: "Créé le"
         createdBy: "Créé par"
         updatedAt: "Édité le"
         updatedBy: "Édité par"
-        modification: "{0}n'a pas de modification|{1} 1 modification|]1,Inf[ %count% modifications"
+        new_tab: "(nouvel onglet)"
+        count: "{1} %count% élément|]1,Inf[ %count% éléments"
 
     filter:
+        region: "Filtres : %title%"
         action: "Filtrer"
         reset: "Réinitialiser"
         operator:
@@ -94,6 +206,11 @@ crudit:
     by: "par"
 
     history:
+        label: "Historique des modifications"
+        author: "Auteur"
+        anonymous: "Inconnu"
+        caption: "Champs modifiés par %author% le %date%"
+        caption_entity: "%entity% : champs modifiés par %author% le %date%"
         no_history: "Aucun historique de modification."
         action:
             create: "Création"
@@ -106,10 +223,11 @@ crudit:
                 generic: "La valeur n'a pas pu être modifiée."
                 access_denied: "Vous n'avez pas le droit de modifier cette valeur."
                 bad_request: "Vous essayez de modifer une valeur inexistante."
+            export: "L'export n'a pas pu être généré."
             delete: "Impossible de supprimer cet objet."
             export_limit: "L'export contient trop de lignes : affinez les filtres et réessayez."
             resource_not_found: "La ressource n'a pas été trouvée."
-            workflow_transition: "Cette transition n'est pas possible."
+            record_locked: "Vos modifications n'ont pas été enregistrées : cette fiche ne peut plus être modifiée."
             csrf: "La page a expiré, l'action n'a pas été faite. Réessayez."
             edit_locked: "Cette fiche ne peut plus être modifiée."
 
@@ -127,10 +245,6 @@ crudit:
             text: "Vous n'avez pas les droits pour accéder à cette page. Vous pouvez continuer votre navigation en utilisant le lien ci-dessous."
             link: "Retour au tableau de bord"
 
-    text:
-        current_page: "Uniquement sur la page courante"
-        all_page: "Sur toutes les pages"
-
     sortable:
         handle: "Glisser pour réordonner"
 
@@ -142,3 +256,16 @@ crudit:
 
     telephone:
         calling_code: "Indicatif"
+
+    saved_filters:
+        saved: "Les filtres « %name% » sont enregistrés."
+        applied: "Les filtres « %name% » sont appliqués."
+        deleted: "Les filtres « %name% » sont supprimés."
+        error:
+            unavailable: "Les filtres enregistrés ne sont pas disponibles."
+            no_filter: "Aucun filtre à enregistrer : choisissez au moins un critère."
+            name: "Donnez un nom aux filtres (%limit% caractères au plus)."
+            too_many: "%limit% jeux de filtres au plus pour cet écran : supprimez-en un avant d’en enregistrer un autre."
+            too_big: "Ces filtres sont trop volumineux pour être enregistrés."
+            not_found: "Ces filtres n’existent plus."
+            nothing_left: "Aucun critère de ces filtres n’est encore utilisable : ils ne sont pas appliqués."

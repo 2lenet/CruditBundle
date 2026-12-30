@@ -25,12 +25,20 @@ class EntityFilterTypeTest extends TestCase
 
     public function testSelectedIdsAreCapped(): void
     {
-        $value = implode(',', array_merge(['1', ' 2', '1', ''], array_map('strval', range(3, 150))));
+        $value = implode(',', array_merge(['1', ' 2', '1', ''], array_map('strval', range(3, EntityFilterType::MAX_IDS + 50))));
 
         self::assertSame(
             array_map('strval', range(1, EntityFilterType::MAX_IDS)),
             $this->applyFilter($value)->getParameter('_category')?->getValue(),
         );
+    }
+
+    /** The list with search shows every id chosen: all of them filter the list */
+    public function testMoreThanAHundredIdsAreAllApplied(): void
+    {
+        $ids = array_map('strval', range(1, 150));
+
+        self::assertSame($ids, $this->applyFilter(implode(',', $ids))->getParameter('_category')?->getValue());
     }
 
     public function testNonNumericIdsAreKept(): void

@@ -8,6 +8,12 @@ class EditAction extends ItemAction
 {
     public const CALLBACK = "canEdit";
 
+    /**
+     * The one rule of canEdit(): the button "Edit", /edit/{id}, the edit in place and the forms of the record read it.
+     * Only `true` opens the edition.
+     *
+     * @return string|null null: it can be edited (or no canEdit()); else its reason, '' without one
+     */
     public static function lockedReasonOf(object $resource): ?string
     {
         if (!method_exists($resource, static::CALLBACK)) {
@@ -21,18 +27,11 @@ class EditAction extends ItemAction
         return is_string($canEdit) ? $canEdit : '';
     }
 
-    public function getTitle(): string
+    /**
+     * The reason of setDisabledReason(), else the one of canEdit() of the resource.
+     */
+    public function getDisabledReason(): ?string
     {
-        $resource = $this->getResource();
-        $reason = $resource !== null ? static::lockedReasonOf($resource) : null;
-
-        return $reason !== null && $reason !== '' ? $reason : parent::getLabel();
-    }
-
-    public function isDisabled(): bool
-    {
-        $resource = $this->getResource();
-
-        return $resource !== null && static::lockedReasonOf($resource) !== null;
+        return parent::getDisabledReason() ?? $this->getCallbackReason(static::CALLBACK);
     }
 }

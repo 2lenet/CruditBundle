@@ -7,6 +7,10 @@ use Lle\CruditBundle\Controller\AbstractCrudController;
 use Lle\CruditBundle\Controller\TraitCrudController;
 use Lle\CruditBundle\Datasource\AbstractDoctrineDatasource;
 use Lle\CruditBundle\Dto\Field\Field;
+use Lle\CruditBundle\Dto\FieldView;
+use Lle\CruditBundle\Resolver\FieldResolver;
+use Lle\CruditBundle\Twig\CruditExtension;
+use Lle\CruditBundle\Twig\EditInPlaceExtension;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
@@ -15,6 +19,7 @@ use Symfony\Component\DependencyInjection\Container;
 use Symfony\Component\DependencyInjection\ParameterBag\ParameterBag;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
+use Symfony\Component\Routing\RouterInterface;
 use Symfony\Component\Security\Core\Authorization\AuthorizationCheckerInterface;
 use Symfony\Component\Security\Csrf\CsrfToken;
 use Symfony\Component\Security\Csrf\CsrfTokenManagerInterface;
@@ -24,6 +29,8 @@ use Symfony\Contracts\Translation\TranslatorInterface;
 
 class EditdataTest extends TestCase
 {
+    private const PATH = '/order/editdata/1';
+
     private object $item;
 
     private AbstractDoctrineDatasource&MockObject $datasource;
@@ -38,7 +45,7 @@ class EditdataTest extends TestCase
      */
     private ?object $refusedSubject = null;
 
-    /** CSRF token sent in the X-CSRF-Token header, "valid" is the only valid one */
+    /** CSRF token sent by the editor, "valid" is the only valid one */
     private string $csrfToken = 'valid';
 
     /**
@@ -61,10 +68,10 @@ class EditdataTest extends TestCase
     public function testDeclaredFieldIsSaved(): void
     {
         $this->datasource->expects(self::once())->method('fillFromData')
-            ->with($this->item, ['id' => '1', 'label' => 'new label'], []);
+            ->with($this->item, ['label' => 'new label'], []);
         $this->logger->expects(self::never())->method('warning');
 
-        $response = $this->editdata([Field::new('label')->setEditInPlace(true)], ['id' => '1', 'label' => 'new label']);
+        $response = $this->editdata([Field::new('label')->setEditInPlace(true)], ['label' => 'new label']);
 
         self::assertSame(Response::HTTP_OK, $response->getStatusCode());
     }
@@ -76,7 +83,7 @@ class EditdataTest extends TestCase
 
         $response = $this->editdata(
             [Field::new('label')->setEditInPlace(true), Field::new('roles')],
-            ['label' => 'new label', 'roles' => ['ROLE_ADMIN']]
+            ['roles' => ['ROLE_ADMIN']]
         );
 
         self::assertSame(Response::HTTP_FORBIDDEN, $response->getStatusCode());
@@ -147,9 +154,39 @@ class EditdataTest extends TestCase
         $this->datasource->expects(self::once())->method('fillFromData');
         $this->logger->expects(self::once())->method('warning');
 
-        $response = $this->editdata([], ['roles' => ['ROLE_ADMIN']], [], false);
+        $response = $this->editdata([], ['roles' => ['ROLE_ADMIN']], strict: false);
 
         self::assertSame(Response::HTTP_OK, $response->getStatusCode());
+    }
+
+    public function testRefusedFieldIsSavedWhenNotStrict(): void
+    {
+        $this->datasource->expects(self::once())->method('fillFromData');
+        $this->logger->expects(self::once())->method('warning');
+
+        $response = $this->editdata([Field::new('label')->setEditInPlace(true)->setRole('ROLE_ADMIN')], ['label' => 'new label'], strict: false);
+
+        self::assertSame(Response::HTTP_OK, $response->getStatusCode());
+    }
+
+    public function testUndeclaredFieldIsSavedWithTheScopeSignedByItsCell(): void
+    {
+        $this->datasource->expects(self::once())->method('fillFromData');
+        $this->logger->expects(self::never())->method('warning');
+
+        $response = $this->editdata([], ['quantity' => '3'], scope: $this->eip()->scope(self::PATH, 'quantity', null));
+
+        self::assertSame(Response::HTTP_OK, $response->getStatusCode());
+    }
+
+    public function testTheScopeOfAnotherFieldIsRefused(): void
+    {
+        $this->datasource->expects(self::never())->method('fillFromData');
+        $this->logger->expects(self::once())->method('warning');
+
+        $response = $this->editdata([], ['roles' => ['ROLE_ADMIN']], scope: $this->eip()->scope(self::PATH, 'quantity', null));
+
+        self::assertSame(Response::HTTP_FORBIDDEN, $response->getStatusCode());
     }
 
     public function testWrongCsrfTokenIsRefused(): void
@@ -161,6 +198,15 @@ class EditdataTest extends TestCase
         $response = $this->editdata([Field::new('label')->setEditInPlace(true)], ['label' => 'new']);
 
         self::assertSame(Response::HTTP_FORBIDDEN, $response->getStatusCode());
+    }
+
+    public function testTwoFieldsAtOnceAreRefused(): void
+    {
+        $this->datasource->expects(self::never())->method('fillFromData');
+
+        $response = $this->editdata([Field::new('label')->setEditInPlace(true)], ['label' => 'new label', 'roles' => ['ROLE_ADMIN']]);
+
+        self::assertSame(Response::HTTP_BAD_REQUEST, $response->getStatusCode());
     }
 
     public function testInvalidDataIsRefused(): void
@@ -278,6 +324,7 @@ class EditdataTest extends TestCase
         bool $strict = true,
         string $id = '1',
         bool $editRole = true,
+        string $scope = '',
     ): Response
     {
         $config = $this->createMock(CrudConfigInterface::class);
@@ -310,7 +357,7 @@ class EditdataTest extends TestCase
         $container->set('logger', $this->logger);
         $csrfTokenManager = $this->createMock(CsrfTokenManagerInterface::class);
         $csrfTokenManager->method('isTokenValid')->willReturnCallback(
-            fn(CsrfToken $token): bool => $token->getId() === 'crudit' && $token->getValue() === 'valid'
+            fn(CsrfToken $token): bool => $token->getId() === EditInPlaceExtension::TOKEN_ID && $token->getValue() === 'valid'
         );
         $container->set('security.csrf.token_manager', $csrfTokenManager);
 
@@ -329,17 +376,38 @@ class EditdataTest extends TestCase
 
         $request = new Request(
             [],
-            ['data' => json_encode($data)],
+            ['data' => json_encode($data), '_token' => $this->csrfToken, '_scope' => $scope],
             ['id' => $id, '_route' => 'app_crudit_order_editdata'],
-            [],
-            [],
-            ['HTTP_X_CSRF_TOKEN' => $this->csrfToken]
+            server: ['REQUEST_METHOD' => 'POST', 'REQUEST_URI' => self::PATH],
         );
         $request->setMethod('POST');
 
         $translator = $this->createMock(TranslatorInterface::class);
         $translator->method('trans')->willReturnCallback(fn(string $id, array $parameters = [], ?string $domain = null) => $id . '@' . $domain);
+        $fieldResolver = $this->createMock(FieldResolver::class);
+        $fieldResolver->method('resolveView')->willReturnCallback(
+            static fn (Field $field): FieldView => (new FieldView($field, null))->setStringValue('')
+        );
 
-        return $controller->editdata($id, $request, $translator, $validator);
+        return $controller->editdata(
+            $id,
+            $request,
+            $translator,
+            $validator,
+            $fieldResolver,
+            $this->eip(),
+        );
+    }
+
+    private function eip(): EditInPlaceExtension
+    {
+        return new EditInPlaceExtension(
+            $this->createMock(AuthorizationCheckerInterface::class),
+            $this->createMock(RouterInterface::class),
+            $this->createMock(CruditExtension::class),
+            $this->createMock(TranslatorInterface::class),
+            $this->createMock(CsrfTokenManagerInterface::class),
+            'secret',
+        );
     }
 }

@@ -38,18 +38,38 @@ services:
         autowire: true
         tags:
             - { name: form.type, alias: crudit_cron_expression }
-    Lle\CruditBundle\Form\Type\CKEditorType:
+    Lle\CruditBundle\Form\Type\RichTextType:
         autowire: true
-        arguments:
-            $sanitizer: '@Lle\CruditBundle\Service\CKEditorSanitizer'
         tags:
-            - { name: form.type, alias: crudit_ckeditor }
+            - { name: form.type, alias: crudit_rich_text }
     Lle\CruditBundle\Form\Type\TelephoneType:
         tags:
             - { name: form.type, alias: crudit_telephone }
     Lle\CruditBundle\Form\Extension\TooltipExtension:
         tags:
             - { name: form.type_extension }
-    Lle\CruditBundle\Form\Extension\TomSelectExtension:
+    Lle\CruditBundle\Form\Extension\SpanExtension:
+        tags:
+            - { name: form.type_extension }
+    Lle\CruditBundle\Form\Extension\SegmentedExtension:
+        tags:
+            - { name: form.type_extension }
+    Lle\CruditBundle\Form\Extension\SwitchExtension:
+        tags:
+            - { name: form.type_extension }
+    Lle\CruditBundle\Form\Extension\CounterExtension:
+        tags:
+            - { name: form.type_extension }
+    Lle\CruditBundle\Form\Extension\LatinDigitsExtension:
+        tags:
+            - { name: form.type_extension }
+    Lle\CruditBundle\Form\Extension\ComboboxExtension:
+        tags:
+            - { name: form.type_extension }
+    Lle\CruditBundle\Form\Extension\CollectionExtension:
+        tags:
+            - { name: form.type_extension }
+    Lle\CruditBundle\Form\Extension\VichFileExtension:
+        autowire: true
         tags:
             - { name: form.type_extension }

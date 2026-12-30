@@ -1,20 +1,9 @@
-import './public_path';
 import './action';
-import './editinplace';
-import './batch_actions';
-import './input_date';
-import './input_format';
-import './markdown_textarea';
-import './filters';
 import './flash';
 import './form';
-import './multisearch';
 import './scroll-to-top';
 import './sidebar';
-import './tag';
-import './form_collection';
 import './sortable';
-import './telephone';
 import * as bootstrap from 'bootstrap';
 
 window.addEventListener('load', function () {

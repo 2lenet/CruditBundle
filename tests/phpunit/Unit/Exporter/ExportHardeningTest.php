@@ -50,7 +50,7 @@ class ExportHardeningTest extends TestCase
             $this->resource('x', 'normal'),
         ];
 
-        $path = (new CsvExporter($this->translator()))->export($resources, ExportParams::new());
+        $path = (new CsvExporter($this->translator()))->export($resources, ExportParams::new()->setBom(false));
         $lines = file($path, FILE_IGNORE_NEW_LINES);
         unlink($path);
 
@@ -74,7 +74,7 @@ class ExportHardeningTest extends TestCase
     public function testCsvNeutralizesAHeaderStartingWithATab(): void
     {
         // the values are trimmed, the headers are not
-        $path = (new CsvExporter($this->translator()))->export([$this->resource("\t-12", 'v')], ExportParams::new());
+        $path = (new CsvExporter($this->translator()))->export([$this->resource("\t-12", 'v')], ExportParams::new()->setBom(false));
         $lines = file($path, FILE_IGNORE_NEW_LINES);
         unlink($path);
 
@@ -86,7 +86,7 @@ class ExportHardeningTest extends TestCase
     {
         $path = (new CsvExporter($this->translator()))->export(
             [$this->resource('c', 'a\\"b')],
-            ExportParams::new()->setIncludeHeaders(false)
+            ExportParams::new()->setIncludeHeaders(false)->setBom(false)
         );
         $content = file_get_contents($path);
         unlink($path);

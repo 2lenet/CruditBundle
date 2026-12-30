@@ -9,7 +9,6 @@ use Lle\CruditBundle\Contracts\CrudConfigInterface;
 use Lle\CruditBundle\Contracts\DatasourceInterface;
 use Lle\CruditBundle\Resolver\ResourceResolver;
 use Lle\CruditBundle\Service\NavigationStack;
-use phpunit\Unit\DeprecationCaptureTrait;
 use Lle\CruditBundle\Dto\BrickView;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\MockObject\MockObject;
@@ -29,8 +28,6 @@ use Symfony\Component\Validator\Validation;
  */
 class FormFactoryTest extends TestCase
 {
-    use DeprecationCaptureTrait;
-
     private object $resource;
 
     /** canEdit() read on a record of record() */
@@ -51,12 +48,9 @@ class FormFactoryTest extends TestCase
     {
         $this->datasource->expects(self::once())->method('save')->with($this->resource)->willReturn(true);
 
-        $deprecations = self::captureDeprecations(
-            fn() => $this->buildView('ROLE_ORDER_EDIT', $this->checker(fn($subject) => $subject === $this->resource)),
-        );
+        $this->buildView('ROLE_ORDER_EDIT', $this->checker(fn($subject) => $subject === $this->resource));
 
         self::assertSame([['ROLE_ORDER_EDIT', $this->resource]], $this->grantedChecks);
-        self::assertSame([], $deprecations);
     }
 
     public function testRefusedFormIsNotSaved(): void
@@ -73,16 +67,6 @@ class FormFactoryTest extends TestCase
         $this->buildView(null, $this->checker(fn() => false));
 
         self::assertSame([], $this->grantedChecks);
-    }
-
-    public function testWithoutAuthorizationCheckerTheFormIsSaved(): void
-    {
-        $this->datasource->expects(self::once())->method('save')->willReturn(true);
-
-        $deprecations = self::captureDeprecations(fn() => $this->buildView('ROLE_ORDER_EDIT', null));
-
-        self::assertCount(1, $deprecations);
-        self::assertStringContainsString('FormFactory" without an authorization checker is deprecated', $deprecations[0]);
     }
 
     public static function lockedProvider(): iterable
@@ -201,7 +185,7 @@ class FormFactoryTest extends TestCase
      */
     private function buildView(
         ?string $role,
-        ?AuthorizationCheckerInterface $authorizationChecker,
+        AuthorizationCheckerInterface $authorizationChecker,
         array $fields = [],
         ?string $id = '1',
         bool $sublist = false,
@@ -213,6 +197,7 @@ class FormFactoryTest extends TestCase
 
         $crudConfig = $this->createMock(CrudConfigInterface::class);
         $crudConfig->method('getDatasource')->willReturn($this->datasource);
+        $crudConfig->method('getFormColumns')->willReturn(1);
         $crudConfig->method('getTranslationDomain')->willReturn('orders');
         $formConfig = FormConfig::new();
         $formConfig->setRole($role);

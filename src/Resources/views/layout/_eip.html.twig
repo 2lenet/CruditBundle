@@ -1,0 +1,27 @@
+{#
+ # Editor of the edition in place (Field::setEditable()), once in the layout (block eip_template): the form that the
+ # controller inline-edit copies into a panel when a value is opened (the control, a <input>, a <textarea> or the list
+ # with search of the cell, is put in the slot). Its texts and icons are here, once, not in every cell of a table.
+ #}
+<template id="crudit-eip-template">
+    <form class="crudit-eip__panel" novalidate
+        data-required="{{ 'crudit.eip.required'|trans(domain: 'LleCruditBundle') }}"
+        data-invalid="{{ 'crudit.eip.invalid'|trans(domain: 'LleCruditBundle') }}"
+        data-failed="{{ 'crudit.eip.failed'|trans(domain: 'LleCruditBundle') }}">
+        <label class="crudit-ui-visually-hidden" data-eip="label"></label>
+        <div class="crudit-eip__control" data-eip="control"></div>
+        <button type="submit" class="crudit-ui-icon-btn crudit-ui-icon-btn--small crudit-eip__save" data-eip="save">
+            {{- ui_icon('check', 'crudit-eip__icon') -}}
+            {{- ui_icon('loading', 'crudit-eip__spinner') -}}
+            <span class="crudit-ui-visually-hidden"><span class="crudit-eip__save-text">{{ 'crudit.eip.save'|trans(domain: 'LleCruditBundle') }}</span><span class="crudit-eip__saving-text">{{ 'crudit.eip.saving'|trans(domain: 'LleCruditBundle') }}</span></span>
+        </button>
+        <button type="button" class="crudit-ui-icon-btn crudit-ui-icon-btn--small" data-eip="cancel">
+            {{- ui_icon('close', 'crudit-eip__icon') -}}
+            <span class="crudit-ui-visually-hidden">{{ 'crudit.eip.cancel'|trans(domain: 'LleCruditBundle') }}</span>
+        </button>
+        <p class="crudit-eip__error" role="alert" hidden data-eip="error">
+            {{- ui_icon('error', 'crudit-eip__icon') -}}
+            <span data-eip="error-text"></span>
+        </p>
+    </form>
+</template>

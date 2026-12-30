@@ -1,0 +1,34 @@
+// Tags of a record (brick/tag, lot 3.3.e): from .tag-list of _show.scss of the crudit-v2 mockup. A tag is the Tag of
+// CruditUiBundle (toggle button), or its Badge when the tags cannot be changed.
+.crudit-tags {
+    &__title {
+        margin: 0 0 var(--space-3);
+        font-size: var(--font-size-md);
+        font-weight: var(--font-weight-semibold);
+    }
+
+    &__group + &__group {
+        margin-block-start: var(--space-3);
+    }
+
+    &__label {
+        margin: 0 0 var(--space-2);
+        color: var(--c-text-muted);
+        font-size: var(--font-size-xs);
+        font-weight: var(--font-weight-semibold);
+    }
+
+    &__list {
+        display: flex;
+        flex-wrap: wrap;
+        gap: var(--space-2);
+        padding: 0;
+        margin: 0;
+        list-style: none;
+    }
+
+    &__none {
+        margin: 0;
+        color: var(--c-text-muted);
+    }
+}

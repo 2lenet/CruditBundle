@@ -13,7 +13,6 @@ use Lle\CruditBundle\Contracts\DatasourceInterface;
 use Lle\CruditBundle\Dto\Action\ItemAction;
 use Lle\CruditBundle\Dto\Action\ListAction;
 use Lle\CruditBundle\Dto\Path;
-use phpunit\Unit\DeprecationCaptureTrait;
 use PHPUnit\Framework\TestCase;
 
 /**
@@ -22,8 +21,6 @@ use PHPUnit\Framework\TestCase;
 class BrickBuilderTest extends TestCase
 {
     use BrickTestHelperTrait;
-    use DeprecationCaptureTrait;
-
     public function testBricksAreBuiltOnlyWhenTheirRoleIsGranted(): void
     {
         $free = self::createBrickConfig(null);
@@ -131,36 +128,6 @@ class BrickBuilderTest extends TestCase
         self::assertSame('ROLE_CUSTOM', $custom->getRole());
         self::assertSame('ROLE_BOOK_ACTIONBATCH_PRINT', $batch->getRole());
         self::assertSame('ROLE_BOOK_ACTION_IMPORT', $link->getRole());
-    }
-
-    public function testWithoutAuthorizationCheckerEveryBrickIsBuilt(): void
-    {
-        $refused = self::createBrickConfig('ROLE_REFUSED');
-        /** @var \ArrayObject<int, BrickConfigInterface> $built */
-        $built = new \ArrayObject();
-        $crudConfig = self::createCrudConfig(
-            $this->createStub(DatasourceInterface::class),
-            [CrudConfigInterface::SHOW => [$refused]],
-        );
-
-        $deprecations = self::captureDeprecations(function () use ($built, $crudConfig): void {
-            $builder = self::createBrickBuilder(self::createBrickFactory($built), false);
-            $builder->build($crudConfig, CrudConfigInterface::SHOW);
-            self::assertTrue($builder->isRoleGranted('ROLE_REFUSED'));
-        });
-
-        self::assertSame([$refused], $built->getArrayCopy());
-        self::assertCount(1, $deprecations);
-        self::assertStringContainsString('BrickBuilder" without an authorization checker is deprecated', $deprecations[0]);
-    }
-
-    public function testWithAuthorizationCheckerNothingIsDeprecated(): void
-    {
-        $deprecations = self::captureDeprecations(
-            fn() => self::createBrickBuilder(self::createBrickFactory(new \ArrayObject())),
-        );
-
-        self::assertSame([], $deprecations);
     }
 
     /**

@@ -2,6 +2,7 @@
 
 namespace phpunit\Unit\Dto\Action;
 
+use Lle\CruditBundle\Action\ActionState;
 use Lle\CruditBundle\Dto\Action\EditAction;
 use Lle\CruditBundle\Dto\Path;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -14,17 +15,17 @@ class EditActionTest extends TestCase
 {
     public static function canEditProvider(): iterable
     {
-        // [canEdit(), lockedReasonOf(), getTitle(), isDisabled()]
-        yield 'true' => [true, null, 'action.edit', false];
-        yield 'false' => [false, '', 'action.edit', true];
-        yield 'a reason' => ['order.locked_invoiced', 'order.locked_invoiced', 'order.locked_invoiced', true];
-        yield 'an empty string' => ['', '', 'action.edit', true];
-        yield '1' => [1, '', 'action.edit', true];
-        yield 'null' => [null, '', 'action.edit', true];
+        // [canEdit(), lockedReasonOf(), getDisabledReason() (the tooltip of the button)]
+        yield 'true' => [true, null, null];
+        yield 'false' => [false, '', ActionState::REASON_UNAVAILABLE];
+        yield 'a reason' => ['order.locked_invoiced', 'order.locked_invoiced', 'order.locked_invoiced'];
+        yield 'an empty string' => ['', '', ActionState::REASON_UNAVAILABLE];
+        yield '1' => [1, '', ActionState::REASON_UNAVAILABLE];
+        yield 'null' => [null, '', ActionState::REASON_UNAVAILABLE];
     }
 
     #[DataProvider('canEditProvider')]
-    public function testCanEdit(mixed $canEdit, ?string $reason, string $title, bool $disabled): void
+    public function testCanEdit(mixed $canEdit, ?string $reason, ?string $disabledReason): void
     {
         $resource = new class ($canEdit) {
             public function __construct(private mixed $canEdit)
@@ -39,8 +40,7 @@ class EditActionTest extends TestCase
 
         self::assertSame($reason, EditAction::lockedReasonOf($resource));
         $action = EditAction::new('action.edit', Path::new('app_crudit_order_edit'))->setResource($resource);
-        self::assertSame($title, $action->getTitle());
-        self::assertSame($disabled, $action->isDisabled());
+        self::assertSame($disabledReason, $action->getDisabledReason());
     }
 
     public function testWithoutCanEditTheRecordCanBeEdited(): void
@@ -49,7 +49,6 @@ class EditActionTest extends TestCase
 
         self::assertNull(EditAction::lockedReasonOf($resource));
         $action = EditAction::new('action.edit', Path::new('app_crudit_order_edit'))->setResource($resource);
-        self::assertSame('action.edit', $action->getTitle());
         self::assertFalse($action->isDisabled());
     }
 
@@ -57,7 +56,6 @@ class EditActionTest extends TestCase
     {
         $action = EditAction::new('action.edit', Path::new('app_crudit_order_edit'));
 
-        self::assertSame('action.edit', $action->getTitle());
         self::assertFalse($action->isDisabled());
     }
 }

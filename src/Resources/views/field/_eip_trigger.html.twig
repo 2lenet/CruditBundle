@@ -1,0 +1,10 @@
+{#-
+ # Button of the edition in place (crudit_eip(), controller inline-edit), after the value: its name says what it edits
+ # and for which element ("Edit Amount (INT-2026-0412)"). The editor is built when it is opened (template of the
+ # layout); a choice or an entity asks its list with search to the server at that moment (GET editdata).
+ #}
+{%- set controller = '2lenet--crudit-bundle--inline-edit' -%}
+<button type="button" class="crudit-eip__trigger" aria-expanded="false" data-{{ controller }}-target="trigger" data-action="{{ controller }}#toggle">
+    {{- ui_icon('edit', 'crudit-eip__icon') -}}
+    <span class="crudit-ui-visually-hidden">{{ 'crudit.eip.edit'|trans({'%label%': eip.label, '%entity%': eip.entity}, 'LleCruditBundle') }}</span>
+</button>

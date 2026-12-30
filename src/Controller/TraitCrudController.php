@@ -4,17 +4,26 @@ declare(strict_types=1);
 
 namespace Lle\CruditBundle\Controller;
 
+use Lle\CruditBundle\Action\ActionView;
+use Lle\CruditBundle\Brick\FormBrick\FormConfig;
 use Lle\CruditBundle\Contracts\CrudConfigInterface;
 use Lle\CruditBundle\Datasource\DatasourceParams;
 use Lle\CruditBundle\Dto\Action\EditAction;
 use Lle\CruditBundle\Dto\Field\Field;
 use Lle\CruditBundle\Dto\FieldView;
 use Lle\CruditBundle\Exception\ExportLimitException;
+use Lle\CruditBundle\Exception\ExporterException;
+use Lle\CruditBundle\Exporter\DownloadCookie;
 use Lle\CruditBundle\Exporter\Exporter;
 use Lle\CruditBundle\Filter\FilterState;
+use Lle\CruditBundle\Resolver\FieldResolver;
 use Lle\CruditBundle\Resolver\ResourceResolver;
 use Lle\CruditBundle\Routing\AutocompleteAccessRouter;
 use Lle\CruditBundle\Service\NavigationStack;
+use Lle\CruditBundle\Twig\EditInPlaceExtension;
+use Lle\CruditBundle\Workflow\PreviewChanges;
+use Lle\CruditBundle\Workflow\RecordStatus;
+use Lle\CruditBundle\Workflow\WorkflowStates;
 use Symfony\Component\HttpFoundation\BinaryFileResponse;
 use Symfony\Component\HttpFoundation\HeaderUtils;
 use Symfony\Component\HttpFoundation\JsonResponse;
@@ -25,9 +34,7 @@ use Symfony\Component\HttpFoundation\ResponseHeaderBag;
 use Symfony\Component\Routing\Attribute\Route;
 use Symfony\Component\Security\Core\Exception\AccessDeniedException;
 use Symfony\Component\Validator\Validator\ValidatorInterface;
-use Symfony\Component\Workflow\Exception\InvalidArgumentException as WorkflowInvalidArgumentException;
-use Symfony\Component\Workflow\Registry;
-use Symfony\Component\Workflow\Transition;
+use Symfony\Component\Workflow\Exception\LogicException as WorkflowLogicException;
 use Symfony\Contracts\Translation\TranslatorInterface;
 
 trait TraitCrudController
@@ -58,10 +65,24 @@ trait TraitCrudController
 
         $this->denyAccessUnlessGranted('ROLE_' . $this->config->getName() . '_SHOW', $resource);
 
-        $views = $this->getBrickBuilder()->build($this->config, CrudConfigInterface::SHOW);
+        // The record that is its own form (lot 3.3.g), when the user may edit it; else read, with the reason (ShowFactory)
+        $editable = $this->getShowMode()->resolve($this->config, $resource)->editable;
+        $page = $editable ? CrudConfigInterface::SHOW_FORM : CrudConfigInterface::SHOW;
+        // The form of the record sent to a record that is read now (locked meanwhile: a colleague changed its status):
+        // nothing is saved, it is said, and the answer is an error (409), the record read with its reason
+        $locked = !$editable && $request->isMethod('POST') && $request->request->has('_crudit_record');
+        if ($locked) {
+            $this->addFlash('danger', 'crudit.flash.error.record_locked');
+        }
+        $views = $this->getBrickBuilder()->build($this->config, $page);
         $response = $this->render('@LleCrudit/crud/index.html.twig', ['views' => $views]);
+        $response = $this->getBrickResponseCollector()->handle($request, $response);
+        // A brick that answers a redirect keeps it: a 409 would break it
+        if ($locked && !$response->isRedirection()) {
+            $response->setStatusCode(Response::HTTP_CONFLICT);
+        }
 
-        return $this->getBrickResponseCollector()->handle($request, $response);
+        return $response;
     }
 
     #[Route('/edit/{id}')]
@@ -146,14 +167,32 @@ trait TraitCrudController
                     if (str_contains($backUrl, '/' . $entityName . '/')) {
                         return $this->redirectToRoute($this->config->getRootRoute() . '_index');
                     } else {
-                        // If we're in a sublist, add the sublist anchor to the url so that it remains in the correct sublist after deletion
-                        return $this->redirect($backUrl . '#' . $matches[1] . 's');
+                        // From a sublist: back to the record, in the tab it was in (?tab=<id> of the page sent from)
+                        return $this->redirect(self::withTabOf($request, $backUrl));
                     }
                 }
             }
         }
 
         return $this->redirectToRoute($this->config->getRootRoute() . "_index");
+    }
+
+    /**
+     * The address of the record with the tab of the page the request comes from (its Referer, the address kept up to
+     * date by the tabs: ?tab=<id>), when it is the same record.
+     */
+    private static function withTabOf(Request $request, string $backUrl): string
+    {
+        $referer = (string) $request->headers->get('referer');
+        parse_str((string) parse_url($referer, \PHP_URL_QUERY), $query);
+        $tab = $query['tab'] ?? null;
+        if (!\is_string($tab) || '' === $tab || parse_url($referer, \PHP_URL_PATH) !== parse_url($backUrl, \PHP_URL_PATH)) {
+            return $backUrl;
+        }
+        parse_str((string) parse_url($backUrl, \PHP_URL_QUERY), $backQuery);
+        $path = (string) strtok($backUrl, '?#');
+
+        return $path . '?' . http_build_query([...$backQuery, 'tab' => $tab]);
     }
 
     #[Route('/sort', methods: ['POST'])]
@@ -236,25 +275,44 @@ trait TraitCrudController
         );
     }
 
-    #[Route('/editdata/{id}', methods: ['POST'])]
-    public function editdata(string $id, Request $request, TranslatorInterface $translator, ValidatorInterface $validator): Response
-    {
+    /**
+     * Edition in place of a value (Field::setEditable(), controller inline-edit): POST `data`, a JSON object
+     * {field: value}. Answers {status, message, html, fieldsToUpdate}: `html` is the field rendered again for the saved
+     * element (the formatted value, in the locale of the request: the page shows what the server holds), `message` the
+     * text of the toast, `fieldsToUpdate` the HTML of other cells (CrudConfig::fieldsToUpdate()). An error: status ko,
+     * the message of the validator (or the generic one), HTTP 4xx; the value is not saved.
+     */
+    #[Route('/editdata/{id}', methods: ['GET', 'POST'])]
+    public function editdata(
+        string $id,
+        Request $request,
+        TranslatorInterface $translator,
+        ValidatorInterface $validator,
+        FieldResolver $fieldResolver,
+        EditInPlaceExtension $eip,
+    ): Response {
         try {
-            $this->denyAccessUnlessCsrfValid($request);
-
             $dataSource = $this->config->getDatasource();
 
-            $data = json_decode($request->request->get("data", "{}"), true);
-
-            $item = $this->getResource($request, false);
-
-            if ($item) {
-                $this->denyAccessUnlessGranted('ROLE_' . $this->config->getName() . '_EDIT', $item);
-            } else {
-                $this->denyAccessUnlessGranted('ROLE_' . $this->config->getName() . '_EDIT');
+            // GET: the control of an editor that is built by the server (a choice, an entity), see eipControl()
+            if ($request->isMethod('GET')) {
+                return $this->eipControl($request, $fieldResolver, $translator, $eip);
             }
 
-            if (!$item || !is_array($data)) {
+            // The token of the editors (EditInPlaceExtension gives it to the cell), checked before the element is loaded
+            $token = (string) $request->request->get('_token');
+            if (!$this->isCsrfTokenValid(EditInPlaceExtension::TOKEN_ID, $token)) {
+                return new JsonResponse([
+                    "status" => "ko",
+                    "message" => $translator->trans("crudit.eip.expired", [], "LleCruditBundle"),
+                ], Response::HTTP_FORBIDDEN);
+            }
+
+            // One field at a time: {"<field>": <value>}
+            $data = json_decode((string) $request->request->get("data", "{}"), true);
+            $item = $this->eipResource($request);
+
+            if (!$item || !is_array($data) || count($data) !== 1) {
                 return new JsonResponse([
                     "status" => "ko",
                     "message" => $translator->trans("crudit.flash.error.eip.bad_request", [], "LleCruditBundle"),
@@ -270,7 +328,10 @@ trait TraitCrudController
                 ], Response::HTTP_FORBIDDEN);
             }
 
-            $this->denyAccessUnlessEipGranted($request, $item, $data);
+            // The same rights as the editor that was shown: a field that is not editable in place, locked by
+            // setEditableIf() or by editRole, is not written by a hand-made request either
+            $name = (string) array_key_first($data);
+            $field = $this->eipAllowedField($name, $item, $fieldResolver, $request, $eip);
 
             $dataSource->fillFromData($item, $data, $request->query->all());
             $errors = $validator->validate($item);
@@ -294,8 +355,18 @@ trait TraitCrudController
                 ], Response::HTTP_BAD_REQUEST);
             }
 
+            // The field as the page shows it now: the one of the list or of the record, else a field of the same name
+            $label = $translator->trans($field->getLabel(), [], $this->config->getTranslationDomain());
+            $entity = ActionView::labelOf($item, $id);
+
             return new JsonResponse([
                 "status" => "ok",
+                "message" => $translator->trans(
+                    $entity !== '' ? 'crudit.eip.saved_entity' : 'crudit.eip.saved',
+                    ['%label%' => $label, '%entity%' => $entity],
+                    'LleCruditBundle',
+                ),
+                "html" => $fieldResolver->resolveView($field, $item, $dataSource, $this->config)->getValue(),
                 "fieldsToUpdate" => $this->config->fieldsToUpdate($id),
                 'eipToUpdate' => $this->config->eipToUpdate($id),
             ]);
@@ -321,24 +392,148 @@ trait TraitCrudController
         }
     }
 
+    /**
+     * The element edited in place, never a new one, once its ROLE_<CRUD>_EDIT is granted with the element (a voter may
+     * decide). For an unknown id, the role alone: the answer does not tell a user without the role that it is unknown.
+     *
+     * @throws AccessDeniedException
+     */
+    private function eipResource(Request $request): ?object
+    {
+        $item = $this->getResource($request, false);
+        $this->denyAccessUnlessGranted('ROLE_' . $this->config->getName() . '_EDIT', $item);
+
+        return $item;
+    }
+
+    /**
+     * GET editdata/{id}?control=choice|entity&field=<name>: the list with search of the editor of a field, rendered for
+     * this element (field/_eip_choice.html.twig, _eip_entity.html.twig): its choices, the current one selected. Asked
+     * when the editor is opened, so that a table does not carry it in each cell. The rights of the edition apply.
+     */
+    private function eipControl(Request $request, FieldResolver $fieldResolver, TranslatorInterface $translator, EditInPlaceExtension $eip): Response
+    {
+        $type = (string) $request->query->get('control');
+        $item = $this->eipResource($request);
+        $name = (string) $request->query->get('field');
+        if (!in_array($type, ['choice', 'entity'], true) || !$item || $name === '') {
+            return new JsonResponse([
+                'status' => 'ko',
+                'message' => $translator->trans('crudit.flash.error.eip.bad_request', [], 'LleCruditBundle'),
+            ], Response::HTTP_BAD_REQUEST);
+        }
+
+        $locked = $this->editLockedMessage($item, $translator);
+        if ($locked !== null) {
+            return new JsonResponse(['status' => 'ko', 'message' => $locked], Response::HTTP_FORBIDDEN);
+        }
+
+        $field = $this->eipAllowedField($name, $item, $fieldResolver, $request, $eip);
+        $view = $fieldResolver->resolveView($field, $item, $this->config->getDatasource(), $this->config);
+
+        return new JsonResponse([
+            'status' => 'ok',
+            'html' => $this->renderView('@LleCrudit/field/_eip_' . $type . '.html.twig', [
+                'view' => $view,
+                'resource' => $view->getResource(),
+                'value' => $view->getRawValue(),
+                'options' => $view->getOptions(),
+            ]),
+        ]);
+    }
+
+    /**
+     * The field that this request edits, if the user may edit it in this element: the first field declared by
+     * CrudConfigInterface::getEipFields() that has this name (or this id) and that its role, `editRole` and
+     * `setEditableIf()` allow. A field that this CRUD does not declare is accepted only with the scope that the cell
+     * signed (EditInPlaceExtension::scope(), bound to the address of this element and to the field, for some hours): the
+     * fields of a sublist are declared on the parent CRUD, and the request goes to the CRUD of the element. Then
+     * `editRole` is the one of the signature; `setEditableIf()` was checked at the rendering only. Else, nothing is made
+     * up from the name of the request, and the refusal is logged with its reason. With `lle_crudit.eip_strict: false`
+     * (a project that migrates), the refusal is only logged: the field is accepted.
+     *
+     * @throws AccessDeniedException
+     */
+    private function eipAllowedField(
+        string $name,
+        object $item,
+        FieldResolver $fieldResolver,
+        Request $request,
+        EditInPlaceExtension $eip,
+    ): Field {
+        $fields = array_filter(
+            $this->config->getEipFields(),
+            static fn (Field $field): bool => $field->getEditInPlace() && in_array($name, [$field->getName(), $field->getId()], true),
+        );
+        foreach ($fields as $field) {
+            $editRole = $field->getOptions()['editRole'] ?? null;
+            $view = $fieldResolver->resolveView($field, $item, $this->config->getDatasource(), $this->config);
+            if (
+                $view->isEditable($item)
+                && ($field->getRole() === null || $this->isGranted($field->getRole()))
+                && (!$editRole || $this->isGranted($editRole, $item))
+            ) {
+                return $field;
+            }
+        }
+        if ($fields !== []) {
+            $this->refuseEip($name, $request, 'role, editRole or editableIf not satisfied');
+
+            return reset($fields);
+        }
+
+        $scope = $eip->verifyScope((string) ($request->request->get('_scope') ?? $request->query->get('scope')), $request->getPathInfo(), $name);
+        if ($scope === null) {
+            $this->refuseEip($name, $request, sprintf('not declared in %s::getEipFields(), no valid scope', get_class($this->config)));
+        } elseif ($scope['role'] && !$this->isGranted($scope['role'], $item)) {
+            $this->refuseEip($name, $request, 'editRole not satisfied');
+        }
+
+        return Field::new($name)->setEditInPlace(true);
+    }
+
+    /**
+     * @throws AccessDeniedException unless `lle_crudit.eip_strict` is false
+     */
+    private function refuseEip(string $name, Request $request, string $reason): void
+    {
+        $strict = (bool) $this->getParameter('lle_crudit.eip_strict');
+        $this->getLogger()?->warning('Edit in place of "{field}" {outcome} on route "{route}": {reason}.', [
+            'field' => $name,
+            'outcome' => $strict ? 'refused' : 'allowed because lle_crudit.eip_strict is false',
+            'route' => $request->attributes->get('_route'),
+            'reason' => $reason,
+        ]);
+
+        if ($strict) {
+            throw $this->createAccessDeniedException(sprintf('Field "%s" is not editable in place.', $name));
+        }
+    }
+
     #[Route('/export')]
     public function export(
         Request $request,
         FilterState $filterState,
         Exporter $exporter,
         ResourceResolver $resolver,
+        TranslatorInterface $translator,
     ): Response {
         $this->denyAccessUnlessGranted('ROLE_' . $this->config->getName() . '_EXPORT');
+
+        // only the formats the action offers (an old link, a format of a project that this list does not choose)
+        $format = (string) $request->query->get("format", "csv");
+        if (!in_array($format, $this->exportFormats($exporter), true)) {
+            return $this->exportFailed($request, $translator);
+        }
 
         $datasource = $this->config->getDatasource();
         $dsParams = $this->config->getDatasourceParams($request);
 
-        $format = $request->query->get("format", "csv");
         $params = $this->config->getExportParams($format);
 
         // refused before loading anything
         if ($params->getMaxRows() > 0 && $datasource->count($dsParams) > $params->getMaxRows()) {
-            return $this->exportLimitResponse($request);
+            return $this->exportFailed($request, $translator, 'crudit.flash.error.export_limit');
         }
 
         // we request all of the filtered resources, so no limit
@@ -389,7 +584,9 @@ trait TraitCrudController
                 $totals,
             );
         } catch (ExportLimitException) {
-            return $this->exportLimitResponse($request);
+            return $this->exportFailed($request, $translator, 'crudit.flash.error.export_limit');
+        } catch (ExporterException) {
+            return $this->exportFailed($request, $translator);
         }
 
         $response = new BinaryFileResponse($path);
@@ -405,66 +602,232 @@ trait TraitCrudController
         $contentType = $exporter->getContentType($format);
         $response->headers->set('Content-Type', $contentType);
 
+        // The dialog of the export waits for this cookie: the file is made, the download begins
+        DownloadCookie::attach($request, $response);
+
         return $response;
     }
 
-    private function exportLimitResponse(Request $request): Response
+    /**
+     * The formats that the page offers: those of every action of the list that points to the route of the export,
+     * whatever its key (the skeleton adds the actions of a project with a numeric key; a list may have two buttons with
+     * different formats), in a dropdown too, and that the user may use (the role of the button: a format of a button
+     * reserved to ROLE_ADMIN is not asked by the URL by a user who only has the role EXPORT). An action with only an
+     * URL (setUrl()) has no route: it is not looked at. No such action at all: the formats of the bundle. Some, but none that this user may use: no format.
+     *
+     * @return list<string>
+     */
+    private function exportFormats(Exporter $exporter): array
     {
-        $this->addFlash('danger', 'crudit.flash.error.export_limit');
-
-        return $this->redirectToReferrer($request, $this->generateUrl($this->config->getRootRoute() . '_index'));
+        return $exporter->resolveActionsFormats(
+            $this->config->getListActions(),
+            $this->config->getPath(CrudConfigInterface::EXPORT)->getRoute(),
+            fn (string $role): bool => $this->isGranted($role),
+        );
     }
 
-    #[Route('/workflow/{id}', methods: ['POST'])]
-    public function workflowTransition(Request $request, Registry $wfRegistry, $id): Response
+    /**
+     * An export that could not be made. From the dialog (the request has a `download_token`) the answer goes into a hidden
+     * frame: a small page, status 422, whose element `data-crudit-export-error` holds the message that the dialog shows.
+     * A redirection with a flash would load the whole list in the frame, and that render would use the flash up. From a
+     * link: the flash message on the list.
+     */
+    private function exportFailed(Request $request, TranslatorInterface $translator, string $message = 'crudit.flash.error.export'): Response
     {
-        if (!$this->isCsrfValid($request)) {
-            return $this->redirectInvalidCsrf($request);
-        }
-
-        $transition = $request->query->getString("transition");
-        $workflowName = $request->query->getString("name");
-        if ($transition === '' || $workflowName === '') {
-            throw $this->createNotFoundException();
-        }
-        $role = "ROLE_" . strtoupper($workflowName) . "_WF_" . str_replace("-", "_", strtoupper($transition));
-        // checked before loading the resource, so that the response does not tell whether the id exists
-        $this->denyAccessUnlessGranted($role);
-
-        $dataSource = $this->config->getDatasource();
-        $item = $dataSource->get($id);
-        if (!$item) {
-            $this->addFlash('danger', 'crudit.flash.error.resource_not_found');
+        if (DownloadCookie::token($request) === null) {
+            $this->addFlash('danger', $message);
 
             return $this->redirectToRoute($this->config->getRootRoute() . "_index");
         }
-        // checked again with the resource, so that a voter can refuse the transition for this object
-        $this->denyAccessUnlessGranted($role, $item);
+
+        $message = htmlspecialchars($translator->trans($message, [], 'LleCruditBundle'), ENT_QUOTES);
+        $response = new Response(
+            '<!DOCTYPE html><html lang="' . htmlspecialchars($request->getLocale(), ENT_QUOTES) . '"><head><meta charset="utf-8">'
+            . '<title>' . $message . '</title></head><body><p data-crudit-export-error>' . $message . '</p></body></html>',
+            Response::HTTP_UNPROCESSABLE_ENTITY,
+            ['Content-Type' => 'text/html; charset=UTF-8'],
+        );
+        $response->headers->addCacheControlDirective('no-store');
+
+        return $response;
+    }
+
+    /**
+     * Applies a transition of a workflow (field/workflow.html.twig, controller workflow): POST with its CSRF token
+     * (crudit_workflow_<workflow>_<id>), the workflow `name` and the `transition`. Checked: the role
+     * ROLE_<WORKFLOW>_WF_<TRANSITION> with the element as subject (a voter of the project decides the perimeter) and
+     * the guards (can()). The roles of a screen (Field::setRole(), ROLE_<CRUD>_SHOW…) are rules of display: the
+     * status may be changed wherever it is displayed.
+     * Asked in JSON, it answers the message and the HTML of the status (field/workflow.html.twig rendered for the
+     * element, wherever it was displayed: list, record, sublist, template of the project); `field` only names the
+     * copies to replace in the page. Else a flash and back to the page.
+     * On the record of a CRUD in mode form (lot 3.3.g), `record_mode` is the mode shown (form or read): if the transition
+     * changes it (the record locked, or open again), the answer says `reload` and the message is a flash, shown by the
+     * page loaded again.
+     */
+    #[Route('/workflow/{id}', methods: ['POST'])]
+    public function workflowTransition(
+        Request $request,
+        WorkflowStates $workflowStates,
+        TranslatorInterface $translator,
+        string $id,
+    ): Response {
+        $json = $request->getPreferredFormat() === 'json';
+        $fail = function (string $message, int $status) use ($json, $request, $translator): Response {
+            $message = $translator->trans($message, [], 'LleCruditBundle');
+            if ($json) {
+                return new JsonResponse(['status' => 'ko', 'message' => $message], $status);
+            }
+            $this->addFlash('danger', $message);
+
+            return $this->redirectToReferrer($request);
+        };
+
+        // The CSRF token is checked before the element is loaded, so an unknown id gets the same 403 as a known one (no
+        // 404 that would tell which ids exist). Its name holds the workflow and the id: the token of intervention 12 is
+        // not valid for invoice 12.
+        $name = (string) $request->request->get('name');
+        if (!$this->isCsrfTokenValid('crudit_workflow_' . $name . '_' . $id, (string) $request->request->get('_token'))) {
+            return $fail('crudit.workflow.expired', Response::HTTP_FORBIDDEN);
+        }
+
+        $dataSource = $this->config->getDatasource();
+        $item = $dataSource->get($id);
+        if ($item === null) {
+            return $fail('crudit.flash.error.resource_not_found', Response::HTTP_NOT_FOUND);
+        }
+
+        $transition = (string) $request->request->get('transition');
+        if ($transition === '') {
+            return $fail('crudit.workflow.unavailable', Response::HTTP_CONFLICT);
+        }
 
         try {
-            $workflow = $wfRegistry->get($item, $workflowName);
-        } catch (WorkflowInvalidArgumentException) {
-            throw $this->createNotFoundException();
+            $workflow = $workflowStates->workflow($item, $name);
+        } catch (\InvalidArgumentException) {
+            return $fail('crudit.workflow.error', Response::HTTP_BAD_REQUEST);
         }
 
-        // can() is also false for an unknown transition: check it first to answer 404 to a forged link
-        // rather than the "impossible transition" flash
-        $exists = array_any(
-            $workflow->getDefinition()->getTransitions(),
-            fn(Transition $t) => $t->getName() === $transition
-        );
-        if (!$exists) {
-            throw $this->createNotFoundException();
+        if (!$workflowStates->isGranted($workflow->getName(), $transition, $item)) {
+            return $fail('crudit.workflow.forbidden', Response::HTTP_FORBIDDEN);
         }
 
-        if ($workflow->can($item, $transition)) {
+        // Without state, can() would put the element in the initial place (Workflow::getMarking())
+        if ($workflowStates->places($workflow, $item) === [] || !$workflow->can($item, $transition)) {
+            return $fail('crudit.workflow.unavailable', Response::HTTP_CONFLICT);
+        }
+
+        $label = fn (object $subject): string => implode(', ', array_map(
+            fn (string $place): string => $translator->trans('wf.state.' . $place),
+            $workflowStates->places($workflow, $subject),
+        ));
+        $from = $label($item);
+        try {
             $workflow->apply($item, $transition);
-            $dataSource->save($item);
-        } else {
-            $this->addFlash('danger', 'crudit.flash.error.workflow_transition');
+        } catch (WorkflowLogicException) {
+            // A listener of the workflow (transition, entered…) refused it, or another user changed the status between
+            // can() and apply() (NotEnabledTransitionException)
+            return $fail('crudit.workflow.unavailable', Response::HTTP_CONFLICT);
+        }
+        if (!$dataSource->save($item)) {
+            return $fail('crudit.workflow.error', Response::HTTP_BAD_REQUEST);
         }
 
-        return $this->redirectToReferrer($request);
+        $entity = ActionView::labelOf($item, $id);
+        $parameters = ['%entity%' => $entity, '%from%' => $from, '%to%' => $label($item)];
+        $message = $translator->trans(
+            $entity !== '' ? 'crudit.workflow.success_entity' : 'crudit.workflow.success',
+            $parameters,
+            'LleCruditBundle',
+        );
+
+        if (!$json) {
+            $this->addFlash('success', $message);
+
+            return $this->redirectToReferrer($request);
+        }
+
+        $reload = false;
+        $recordMode = (string) $request->request->get('record_mode');
+        if (\in_array($recordMode, [CrudConfigInterface::SHOW_MODE_FORM, CrudConfigInterface::SHOW_MODE_READ], true)) {
+            $editable = $this->getShowMode()->resolve($this->config, $item, true)->editable;
+            $reload = $editable !== ($recordMode === CrudConfigInterface::SHOW_MODE_FORM);
+        }
+        // The record changes mode: the message is a flash of the page loaded again
+        if ($reload) {
+            $this->addFlash('success', $message);
+        }
+
+        return new JsonResponse([
+            'status' => 'ok',
+            'reload' => $reload,
+            'message' => $message,
+            'html' => $this->renderView('@LleCrudit/field/workflow.html.twig', [
+                'resource' => $item,
+                'value' => null,
+                'options' => ['name' => $workflow->getName()],
+                'view' => ['config' => $this->config, 'field' => ['name' => (string) $request->request->get('field')]],
+            ]),
+        ]);
+    }
+
+    #[Route('/status-preview/{id}', methods: ['POST'])]
+    public function statusPreview(Request $request, TranslatorInterface $translator): JsonResponse
+    {
+        $fail = fn (string $message, int $status): JsonResponse => new JsonResponse([
+            'status' => 'ko',
+            'message' => $translator->trans($message, [], 'LleCruditBundle'),
+        ], $status);
+
+        $resource = $this->getResource($request, false);
+        // The role first (without resource for an unknown id): the answer does not tell which ids exist
+        if (!$this->isGranted('ROLE_' . $this->config->getName() . '_EDIT', $resource)) {
+            return $fail('crudit.workflow.forbidden', Response::HTTP_FORBIDDEN);
+        }
+        if ($resource === null) {
+            return $fail('crudit.flash.error.resource_not_found', Response::HTTP_NOT_FOUND);
+        }
+        $decision = $this->getShowMode()->resolve($this->config, $resource, true);
+        if (!$decision->editable) {
+            // Why, as the record read says it at its top
+            return new JsonResponse([
+                'status' => 'ok',
+                'locked' => true,
+                'message' => $decision->reason !== null
+                    ? $translator->trans($decision->reason, [], $decision->reasonDomain ?? $this->config->getTranslationDomain())
+                    : $translator->trans('crudit.show.read_only.unavailable', [], 'LleCruditBundle'),
+            ]);
+        }
+
+        // The form fills the element (and the elements it changes) with the values typed, never validated: undone
+        // after it (PreviewChanges), a flush later in the request (a listener, a handler of the project) must not save them
+        $build = function () use ($request): mixed {
+            foreach ($this->config->getBrickConfigs()[CrudConfigInterface::SHOW_FORM] ?? [] as $position => $brickConfig) {
+                if ($brickConfig instanceof FormConfig && $brickConfig->isRecord()) {
+                    // As BrickBuilder::build() prepares it for the record: the same id
+                    $this->getBrickBuilder()->prepare($this->config, CrudConfigInterface::SHOW_FORM, $position, $brickConfig);
+                    $request->attributes->set(RecordStatus::PREVIEW, true);
+
+                    return $this->getBrickBuilder()->buildBrick($this->config, CrudConfigInterface::SHOW_FORM, $brickConfig)
+                        ->getData()['status_preview'] ?? null;
+                }
+            }
+
+            return null;
+        };
+        $preview = $this->container->has(PreviewChanges::class)
+            ? $this->container->get(PreviewChanges::class)->run($resource, $build)
+            : $build();
+        if (!\is_array($preview)) {
+            // No form of the record, or no status in it
+            return $fail('crudit.workflow.no_status', Response::HTTP_NOT_FOUND);
+        }
+        if ($preview['expired'] ?? false) {
+            // The token of the form is not valid
+            return $fail('crudit.workflow.expired', Response::HTTP_BAD_REQUEST);
+        }
+
+        return new JsonResponse(['status' => 'ok', 'locked' => false] + $preview);
     }
 
     protected function getSortMaxIds(): int
@@ -594,59 +957,6 @@ trait TraitCrudController
         }
 
         return $resource;
-    }
-
-    /**
-     * Replays server side the checks done by the field templates before displaying an edit in place:
-     * the field must be declared in CrudConfigInterface::getEipFields(),
-     * and its role, editRole and editableIf must be satisfied for the current user and resource.
-     */
-    private function denyAccessUnlessEipGranted(Request $request, object $item, array $data): void
-    {
-        $eipFields = $this->config->getEipFields();
-        $strict = (bool)$this->getParameter('lle_crudit.eip_strict');
-
-        foreach (array_keys($data) as $key) {
-            if ($key === 'id') {
-                continue;
-            }
-
-            $fields = array_filter(
-                $eipFields,
-                fn(Field $field) => $field->getEditInPlace()
-                    && in_array($key, [$field->getId(), $field->getName()], true)
-            );
-
-            if (array_filter($fields, fn(Field $field) => $this->isEipGranted($field, $item))) {
-                continue;
-            }
-
-            $this->getLogger()?->warning(
-                'Edit in place of "{field}" {outcome} on route "{route}": {reason}.',
-                [
-                    'field' => $key,
-                    'outcome' => $strict ? 'refused' : 'allowed because lle_crudit.eip_strict is false',
-                    'route' => $request->attributes->get('_route'),
-                    'reason' => $fields
-                        ? 'role, editRole or editableIf not satisfied'
-                        : sprintf('not declared in %s::getEipFields()', get_class($this->config)),
-                ]
-            );
-
-            if ($strict) {
-                throw new AccessDeniedException(sprintf('Field "%s" is not editable in place.', $key));
-            }
-        }
-    }
-
-    private function isEipGranted(Field $field, object $item): bool
-    {
-        $editRole = $field->getOptions()['editRole'] ?? null;
-        $editableIf = $field->getEditableIf();
-
-        return ($field->getRole() === null || $this->isGranted($field->getRole()))
-            && (!$editRole || $this->isGranted($editRole, $item))
-            && (!$editableIf || $editableIf($item));
     }
 
     protected function redirectToReferrer(Request $request, string $default = "/"): RedirectResponse

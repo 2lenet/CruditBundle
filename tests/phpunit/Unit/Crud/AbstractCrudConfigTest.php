@@ -56,6 +56,17 @@ class AbstractCrudConfigTest extends TestCase
         self::assertSame(['status'], $this->getNames($config->getEipFields()));
     }
 
+    public function testTheFieldsOfASublistAreNotDeclaredEvenOfTheSameEntity(): void
+    {
+        $children = new EipCrudConfig($this->createDatasource('App\\Entity\\Order'), []);
+        $config = new EipCrudConfig($this->createDatasource('App\\Entity\\Order'), [], [
+            'tab.children' => SublistConfig::new('parent', $children)
+                ->setFields([Field::new('price')->setEditInPlace(true)]),
+        ]);
+
+        self::assertSame([], $config->getEipFields(), 'their cells sign them');
+    }
+
     #[DataProvider('sortProvider')]
     public function testSortOfTheRequest(array $query, array $expectedSorts): void
     {
@@ -120,19 +131,6 @@ class AbstractCrudConfigTest extends TestCase
 
         $config->getDatasourceParams($this->createRequest(['counting_sort' => 'reference']));
         self::assertSame(1, $config->getFieldsCalls);
-    }
-
-    public function testAnOverrideOfTheDeprecatedNormalizeSortOrderIsStillCalled(): void
-    {
-        $config = new LegacyOrderCrudConfig($this->createDatasource('App\\Entity\\Order'), [
-            CrudConfigInterface::INDEX => [Field::new('reference')],
-        ]);
-
-        $params = $config->getDatasourceParams(
-            $this->createRequest(['legacyorder_sort' => 'reference', 'legacyorder_sort_order' => 'asc'])
-        );
-
-        self::assertSame([['reference', 'DESC']], $params->getSorts());
     }
 
     private function createRequest(array $query): Request
@@ -210,13 +208,5 @@ class CountingCrudConfig extends EipCrudConfig
     public function getDefaultSort(): array
     {
         return [['reference', 'ASC']];
-    }
-}
-
-class LegacyOrderCrudConfig extends EipCrudConfig
-{
-    protected function normalizeSortOrder(?string $sortOrder): ?string
-    {
-        return 'DESC';
     }
 }

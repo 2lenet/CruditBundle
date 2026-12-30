@@ -22,12 +22,8 @@ trait BrickTestHelperTrait
     /**
      * ROLE_GRANTED is granted, any other role is refused.
      */
-    public static function createBrickBuilder(BrickInterface $factory, bool $withAuthorizationChecker = true): BrickBuilder
+    public static function createBrickBuilder(BrickInterface $factory): BrickBuilder
     {
-        if (!$withAuthorizationChecker) {
-            return new BrickBuilder(new BrickProvider([$factory]));
-        }
-
         $authorizationChecker = new class implements AuthorizationCheckerInterface {
             public function isGranted(mixed $attribute, mixed $subject = null, mixed ...$args): bool
             {

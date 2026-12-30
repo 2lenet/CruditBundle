@@ -6,13 +6,15 @@ use Doctrine\ORM\EntityManagerInterface;
 use Doctrine\ORM\EntityRepository;
 use Doctrine\ORM\Mapping\ClassMetadata;
 use Gedmo\Loggable\Entity\LogEntry;
+use Lle\CruditBundle\Action\PageActionsBuilder;
 use Lle\CruditBundle\Brick\HistoryBrick\HistoryConfig;
 use Lle\CruditBundle\Brick\HistoryBrick\HistoryFactory;
+use Lle\CruditBundle\Brick\LinksBrick\LinksConfig;
+use Lle\CruditBundle\Brick\LinksBrick\LinksFactory;
 use Lle\CruditBundle\Brick\ListBrick\ListConfig;
 use Lle\CruditBundle\Brick\ListBrick\ListFactory;
 use Lle\CruditBundle\Brick\RuptureAwareTrait;
-use Lle\CruditBundle\Brick\ShowBrick\ShowConfig;
-use Lle\CruditBundle\Brick\ShowBrick\ShowFactory;
+use Lle\CruditBundle\Brick\ShowBrick\ShowStatus;
 use Lle\CruditBundle\Contracts\CrudConfigInterface;
 use Lle\CruditBundle\Contracts\DatasourceInterface;
 use Lle\CruditBundle\Contracts\GroupedTotalsInterface;
@@ -24,6 +26,8 @@ use Lle\CruditBundle\Provider\ConfigProvider;
 use Lle\CruditBundle\Registry\FieldRegistry;
 use Lle\CruditBundle\Resolver\FieldResolver;
 use Lle\CruditBundle\Resolver\ResourceResolver;
+use Lle\CruditBundle\Service\NavigationStack;
+use Lle\CruditUiBundle\Format\Formatter;
 use PHPUnit\Framework\TestCase;
 use Symfony\Bundle\SecurityBundle\Security;
 use Symfony\Component\Form\FormFactoryInterface;
@@ -117,9 +121,15 @@ class FieldRoleDataTest extends TestCase
         self::assertSame(['amount'], $factory->totalNames);
     }
 
-    public function testShowHidesCreatedByWhenItsFieldIsHidden(): void
+    /** Who and when are in the header of the record (LinksFactory) */
+    public function testTheHeaderHidesCreatedByWhenItsFieldIsHidden(): void
     {
         $item = new class {
+            public function getCreatedAt(): \DateTime
+            {
+                return new \DateTime('2026-12-01');
+            }
+
             public function getCreatedBy(): string
             {
                 return 'alice';
@@ -130,18 +140,25 @@ class FieldRoleDataTest extends TestCase
                 return 'bob';
             }
         };
-        $datasource = $this->createStub(DatasourceInterface::class);
-        $datasource->method('get')->willReturn($item);
         $crudConfig = $this->createStub(CrudConfigInterface::class);
         $crudConfig->method('getFields')->willReturnCallback(
             fn (string $key) => $key === CrudConfigInterface::INDEX
                 ? [Field::new('createdBy')->setRole('ROLE_SECRET'), Field::new('updatedBy')->setRole('ROLE_GRANTED')]
                 : []
         );
-        $showConfig = ShowConfig::new()->setCrudConfig($crudConfig)->setDataSource($datasource)->setId('show');
         $requestStack = new RequestStack();
         $requestStack->push(new Request([], [], ['id' => 1]));
-        $data = (new ShowFactory($this->createResolver(), $requestStack))->buildView($showConfig)->getData();
+        $config = LinksConfig::new();
+        $config->setCrudConfig($crudConfig)->setPageKey(CrudConfigInterface::SHOW);
+        $factory = new LinksFactory(
+            $this->createResolver(),
+            $requestStack,
+            $this->createStub(NavigationStack::class),
+            $this->createStub(PageActionsBuilder::class),
+            $this->createStub(ShowStatus::class),
+        );
+        $header = (fn (): array => $this->getRecordHeader($config, $item))->call($factory);
+        $data = $header['meta'] ?? [];
 
         self::assertArrayNotHasKey('createdBy', $data);
         self::assertSame('bob', $data['updatedBy']);
@@ -188,10 +205,11 @@ class FieldRoleDataTest extends TestCase
             $requestStack,
             $em,
             $this->createStub(ConfigProvider::class),
+            $this->createStub(Formatter::class),
         );
         $history = $factory->buildView($config)->getData()['history'];
 
-        self::assertSame(['name'], array_keys($history[0]['data']));
+        self::assertSame(['name'], array_keys($history[0]['changes']));
     }
 
     public function testGroupedTotalsAreEmptyWhenTheRuptureFieldIsHidden(): void

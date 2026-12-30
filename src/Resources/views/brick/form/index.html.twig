@@ -1,122 +1,124 @@
+{#
+ # Form of a CRUD (FormBrick), lot 3.2.a. The theme of Crudit is imposed (crudit_form_themes(): the global themes of the
+ # project except a layout like bootstrap_5_layout, so Vich and the blocks of the project keep working): labels above, help and errors attached, required fields explained above the form.
+ # The fields are on a grid of at most `view.data.columns` per line (FormConfig::setColumns(), else
+ # CrudConfigInterface::getFormColumns(), lle_crudit.form_columns: 4); a field takes 1 column, 2 or the whole line
+ # (option span). A GroupType opens a section (fieldset with a title) up to the next one, with its own number of
+ # columns (option columns). The title of a section is a <h3> under the title of the form, else a <h2> (a project that
+ # empties the block form_title but gives a title keeps <h3>). A sub-form (a compound field of the form type) is laid
+ # out field by field on the grid, its own errors (a constraint on the object) on a line above its fields; its option
+ # span is refused (crudit_form_check_flattened()). The titles, descriptions and tooltips are translated in the
+ # translation_domain of the field, as the labels.
+ # Option horizontalForm (FormConfig::new(['horizontalForm' => true]), the form to add a line under a sublist): the
+ # fields side by side on one line, the buttons at its end.
+ # As in the 1.x, autocomplete="off" on the form and autocomplete="new-password" on each input typed in (not on a
+ # checkbox, a list or a compound field: crudit_form_field_attr()), unless the field sets its own (attr.autocomplete).
+ # Lot 3.2.d: the errors of the form in one summary at its top, with a link to each field (crudit_form_errors(), the
+ # component Form:ErrorSummary of CruditUiBundle; no toast of error then, FormConfig::setFlashMessageError() is its
+ # title); the bar of the actions sticks to the bottom of the screen (Form:Actions: Cancel, Save and create a new item,
+ # Save; FormConfig::setSticky(), setSaveAndNew(), setSaveAndNewLabel()); the attributes of the form (ui_form_attr())
+ # warn when leaving with unsaved changes and make the browser check the HTML attributes of the fields before sending
+ # (FormConfig::setClientValidation()). A form added under a sublist (horizontalForm) has none of it: its errors stay
+ # under its fields, its buttons end the line.
+ # Lot 3.3.g: the form of a record that is its own form (view.data.record, FormConfig::setRecord()): "Discard changes"
+ # in place of Cancel (the record loaded again), Discard and Save disabled without changes, Ctrl+S saves.
+ # Blocks kept for the projects: form_title, form_buttons.
+ #}
 {% if view.role is not defined or not view.role or is_granted(view.role, view.data.resource) %}
     {% set form = view.data.form %}
-    {% set currentGroup = 'FIRST' %}
-    {% set displayClass = "" %}
-    {%  set formClass="" %}
-    {% if view.data.options.horizontalForm is defined %}
-        {% set displayClass ="d-inline-block" %}
-        {%  set formClass="crudit-horizontal" %}
-    {% endif %}
-    <div class="card mb-4 {{ formClass }}">
-    <div class="card-body">
-    {% if view.data.title is defined and view.data.title %}
-        {% block form_title %}
-            <h2 class="{% if view.data.titleCss is defined and view.data.titleCss %}{{ view.data.titleCss }}{% endif %}">
-                {{ view.data.title|trans }}
-            </h2>
-            <hr/>
-        {% endblock %}
-    {% endif %}
-    {% set id = form.vars.name %}
-
-    {% set form_attributes =  {'class': 'form-horizontal needs-validation', 'novalidate': 'novalidate', 'autocomplete': 'off'} %}
-    {% if view.id is defined and view.id %}
-        {% set id = view.id ~ '-' ~ form.vars.name %}
-        {% set form_attributes = form_attributes|merge({'id': id}) %}
-    {% endif %}
-
+    {% form_theme form with crudit_form_themes() only %}
+    {% set columns = view.data.columns|default(4) %}
+    {# canEdit() of the record: every field disabled, the reason above, nothing to save (FormFactory) #}
     {% set locked = view.data.locked ?? null %}
-    {% if locked is not null %}
-        {# The record cannot be edited (canEdit()): the form is shown disabled, with the reason #}
-        <div class="alert alert-warning" role="alert">
-            {{ locked is same as('') ? 'crudit.flash.error.edit_locked'|trans({}, 'LleCruditBundle') : locked|trans({}, view.data.translation_domain ?? 'messages') }}
-        </div>
-    {% endif %}
-    {{ form_start(form, {'attr': form_attributes}) }}
-    {{ form_errors(form) }}
-    <div class="row">
-    {% for field in form.getIterator() %}
-        {% if field.vars.isGroup is defined and field.vars.isGroup %}
-            {% do field.setRendered %} {# To avoid rendering at the end of the form, fields that have already been rendered in groups #}
-            {% if currentGroup != 'FIRST' %}
-                </div>
-                </fieldset>
-                </div>
-            {% else %}
-                <div class="row">
-            {% endif %}
-            {% set currentGroup = field.vars.id %}
-            <div class="p-1 {{ field.vars.fieldset_class }}">
-            <fieldset id="{{ field.vars.id }}" class="border p-2 crudit-group">
-            <legend class="w-auto crudit-group">{{ field.vars.translation_domain is same as(false) ? field.vars.label : field.vars.label|trans({}, field.vars.translation_domain) }}</legend>
-            <div class="row">
+    {# under a sublist (lot 3.3.c), the title of the form is the <h4> of its section: section_level 5 #}
+    {% set section_level = view.data.section_level ?? (view.data.title is defined and view.data.title ? 3 : 2) %}
+
+    <div class="crudit-form{% if view.data.options.horizontalForm ?? false %} crudit-form--horizontal{% endif %}">
+        {% if view.data.title is defined and view.data.title %}
+            {% block form_title %}
+                <h2 class="crudit-form__title{% if view.data.titleCss is defined and view.data.titleCss %} {{ view.data.titleCss }}{% endif %}">
+                    {{ view.data.title|trans }}
+                </h2>
+            {% endblock %}
+        {% endif %}
+
+        {% set horizontal = view.data.options.horizontalForm ?? false %}
+        {% if locked is not null %}
+            <twig:LleCruditUi:Alert tone="info" class="crudit-form__locked">{{ locked is same as('') ? 'crudit.flash.error.edit_locked'|trans({}, 'LleCruditBundle') : locked|trans({}, view.data.translation_domain ?? 'messages') }}</twig:LleCruditUi:Alert>
+        {% endif %}
+        {# The bar of the actions is outside the <form>: linked to it by its id #}
+        {% set form_id = view.id is defined and view.id ? view.id ~ '-' ~ form.vars.name : form.vars.id %}
+        {% set form_attributes = {class: 'crudit-form__form', autocomplete: 'off', id: form_id}|merge(ui_form_attr({
+            validate: not horizontal and locked is null and (view.data.client_validation ?? true),
+            guard: not horizontal and locked is null,
+            dirty: view.data.submitted ?? false,
+            submitted: view.data.submitted ?? false,
+            summaryLevel: section_level,
+        })) %}
+
+        {# In a tab of the record: sent to its tab (?tab=<id>, FormFactory), shown again with its errors #}
+        {{ form_start(form, {attr: form_attributes}|merge((view.data.action ?? null) ? {action: view.data.action} : {})) }}
+        {#- The form of the record (lot 3.3.g), out of the form of Symfony: a record locked meanwhile says it refused it
+            (TraitCrudController::show()) -#}
+        {% if view.data.record ?? false %}<input type="hidden" name="_crudit_record" value="1">{% endif %}
+        {% if horizontal %}
+            {{ form_errors(form) }}
         {% else %}
-            {% if field.vars.name != '_token' %}
-                {% if field.vars.compound is defined and field.vars.compound and 'collection' not in field.vars.block_prefixes and 'crudit_telephone' not in field.vars.block_prefixes and (field.vars.attr.class is not defined or not field.vars.attr.class) %}
+            {# Under the title, before the legend and the sections; takes the focus on a page sent back with its errors #}
+            <twig:LleCruditUi:Form:ErrorSummary
+                id="{{ form_id }}-errors"
+                :errors="crudit_form_errors(form)"
+                :title="(view.data.error_title ?? null) ? (view.data.error_title starts with 'crudit.' ? view.data.error_title|trans({}, 'LleCruditBundle') : view.data.error_title|trans) : null"
+                :level="section_level"
+            />
+        {% endif %}
+        {% if locked is null and crudit_form_has_required(form) %}
+            <p class="crudit-form__legend">{{ 'crudit.form.required_legend'|trans({}, 'LleCruditBundle') }}</p>
+        {% endif %}
+
+        {# open: none, grid (fields before the first section) or section #}
+        {% set open = 'none' %}
+        {% for field in form %}
+            {% if field.vars.isGroup ?? false %}
+                {% do field.setRendered %}
+                {% if open == 'grid' %}</div>{% elseif open == 'section' %}</div></fieldset>{% endif %}
+                <fieldset id="{{ field.vars.id }}" class="crudit-form-section{% if field.vars.attr.class is defined and field.vars.attr.class %} {{ field.vars.attr.class }}{% endif %}">
+                    <legend class="crudit-form-section__legend">
+                        <h{{ section_level }} class="crudit-form-section__title">{{ field.vars.translation_domain is same as(false) ? field.vars.label : field.vars.label|trans(field.vars.label_translation_parameters|default({}), field.vars.translation_domain) }}</h{{ section_level }}>
+                    </legend>
+                    {% if field.vars.description %}
+                        <p class="crudit-form-section__description">{{ field.vars.translation_domain is same as(false) ? field.vars.description : field.vars.description|trans({}, field.vars.translation_domain) }}</p>
+                    {% endif %}
+                    <div class="crudit-form-grid crudit-form-grid--{{ field.vars.columns ?? columns }}">
+                {% set open = 'section' %}
+            {% else %}
+                {% if open == 'none' %}
+                    <div class="crudit-form-grid crudit-form-grid--{{ columns }}">
+                    {% set open = 'grid' %}
+                {% endif %}
+                {% if crudit_form_flattened(field) %}
+                    {% do crudit_form_check_flattened(field) %}
+                    {% if field.vars.errors|length > 0 %}
+                        <div class="crudit-form-field crudit-form-field--span-full">{{ form_errors(field) }}</div>
+                    {% endif %}
                     {% for subfield in field %}
-                        {% if subfield.vars.name != '_token' %}
-                            <div class="{{ displayClass }} position-relative {% if subfield.vars.attr.class is defined and subfield.vars.attr.class %} {{ subfield.vars.attr.class }} {% elseif view.data.css_class_columns_form is defined and view.data.css_class_columns_form %} {{ view.data.css_class_columns_form }} {% endif %}">
-                                <div class="form-floating mb-4">
-                                    {% set attr = {'placeholder': '', 'autocomplete': 'new-password'}|merge(subfield.vars.attr) %}
-                                    {{ form_widget(subfield, {attr}) }}
-                                    {{ form_label(subfield) }}
-                                    <div class="px-2">
-                                        {% if subfield.vars.help is defined %}
-                                            {{ form_help(subfield) }}
-                                        {% endif %}
-                                        {% if subfield.vars.errors is defined %}
-                                            {{ form_errors(subfield) }}
-                                        {% endif %}
-                                    </div>
-                                </div>
-                            </div>
-                        {% endif %}
+                        {% do crudit_form_field_deprecations(subfield) %}
+                        {{ form_row(subfield, {attr: crudit_form_field_attr(subfield)}) }}
                     {% endfor %}
                     {% do field.setRendered %}
                 {% else %}
-                    <div class="{{ displayClass }} position-relative {% if field.vars.attr.class is defined and field.vars.attr.class %} {{ field.vars.attr.class }} {% elseif view.data.css_class_columns_form is defined and view.data.css_class_columns_form %} {{ view.data.css_class_columns_form }} {% endif %}">
-                        <div
-                            class="form-floating mb-4 {% if (field.vars.block_prefixes[1] == 'crudit_file') %}row{% endif %}"
-                            {% if
-                                (field.vars.tooltip is defined and field.vars.tooltip)
-                                or (field.vars.tooltip_html is defined and field.vars.tooltip_html)
-                                or (field.vars.tooltip_template is defined and field.vars.tooltip_template) %}
-                                style="max-width: calc(100% - 40px)"
-                            {% endif %}
-                        >
-                            {% set attr = {'placeholder': '', 'autocomplete': 'new-password'}|merge(field.vars.attr) %}
-                            {{ form_widget(field, {attr}) }}
-                            {% if 'crudit_telephone' in field.vars.block_prefixes %}
-                                {# A floating <label> pointing to the number, instead of the <legend> of a compound field #}
-                                {{ form_label(field, null, {compound: false, id: field.number.vars.id}) }}
-                            {% elseif field.vars.block_prefixes[1] != 'crudit_gedmo_translatable' %}
-                                {{ form_label(field) }}
-                            {% endif %}
-                            <div class="px-2">
-                                {% if field.vars.help is defined %}
-                                    {{ form_help(field) }}
-                                {% endif %}
-                                {% if field.vars.errors is defined %}
-                                    {{ form_errors(field) }}
-                                {% endif %}
-                            </div>
-                        </div>
-                        {% include '@LleCrudit/brick/form/_tooltip.html.twig' %}
-                    </div>
+                    {% do crudit_form_field_deprecations(field) %}
+                    {{ form_row(field, {attr: crudit_form_field_attr(field)}) }}
                 {% endif %}
             {% endif %}
-        {% endif %}
-    {% endfor %}
-            </div>
-    {% if currentGroup != 'FIRST' %}
-        </div>
-        </fieldset>
-        </div>
-        </div>
-    {% endif %}
+        {% endfor %}
+        {% if open == 'grid' %}</div>{% elseif open == 'section' %}</div></fieldset>{% endif %}
 
-    {% block form_buttons %}
-        <div class="d-flex">
+        {# A line added under a sublist: its buttons end the line, in the form; else the bar is under the form (outside it, linked by its id) #}
+        {% if horizontal and locked is null %}{{ block('form_buttons') }}{% endif %}
+        {{ form_end(form) }}
+
+        {% if not horizontal and locked is null %}{% block form_buttons %}
             {% if view.data.cancel_path %}
                 {% set cancelHref = path(view.data.cancel_path.route, view.data.cancel_path.params) %}
             {% elseif view.data.back_url is defined and view.data.back_url %}
@@ -124,15 +126,22 @@
             {% else %}
                 {% set cancelHref = path(view.data.default_path.route) %}
             {% endif %}
-            <a class="btn btn-danger" href="{{ cancelHref }}">
-                {{ 'crudit.action.cancel'|trans({}, 'LleCruditBundle') }}
-            </a>
-            <button class="ms-auto btn btn-primary" type="submit"{% if locked is not null %} disabled{% endif %}>
-                {{ 'crudit.action.save'|trans({}, 'LleCruditBundle') }}
-            </button>
-        </div>
-    {% endblock %}
-    {{ form_end(form) }}
-    </div>
+            {% set save_and_new = view.data.save_and_new ?? null %}
+            <twig:LleCruditUi:Form:Actions
+                :form="form_id"
+                :cancelHref="cancelHref"
+                :sticky="not horizontal and (view.data.sticky ?? true)"
+                :cancelLabel="'crudit.action.cancel'|trans({}, 'LleCruditBundle')"
+                :saveLabel="'crudit.action.save'|trans({}, 'LleCruditBundle')"
+                :saveAndNewLabel="save_and_new ? save_and_new|trans({}, 'LleCruditBundle') : null"
+                :status="not horizontal"
+                :dirty="(view.data.submitted ?? false) ? true : null"
+                :guard="not horizontal"
+                :subject="view.data.subject ?? null"
+                :reset="view.data.record ?? false"
+                :disableWhenClean="view.data.record ?? false"
+                :shortcut="view.data.record ?? false"
+            />
+        {% endblock %}{% endif %}
     </div>
 {% endif %}

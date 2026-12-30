@@ -1,73 +1,66 @@
 ## CSRF protection
 
-The routes of Crudit that change data are protected against CSRF: they need a POST request and the CSRF token `crudit`.
+The routes of Crudit that change data only answer to a POST with a CSRF token.
 
-### Behavior change (1.23.0)
+| Route | Token | Sent in |
+|---|---|---|
+| `delete/{id}` | `crudit` | the field `_token` of the form |
+| `sort` | `crudit` | the header `X-CSRF-Token` |
+| `editdata/{id}` | `crudit_eip` | the field `_token` |
+| `workflow/{id}` | `crudit_workflow_<workflow>_<id>` | the field `_token` |
+| your [tag](brick/tags.md) route | `crudit_tag` | the field `_token` |
 
-- A GET on `delete` or `workflow` answers 405: a link written by hand to these routes does not work anymore
-  (see [your own links](#your-own-links)).
-- `framework.csrf_protection` must be enabled, also in the `test` environment (`when@test`).
-  It is enabled by default with `symfony/security-csrf`, which Crudit requires.
-  If it is disabled, `csrf_token()` in the layout throws a `LogicException`: every page of Crudit fails.
-- The JavaScript of the [tags](brick/tags.md) calls your tag route in POST: a route declared with `methods: ['GET']` answers 405.
-- Only `AbstractAction` has `getMethod()` and `setMethod()`, not `ActionInterface`:
-  An action of your own that implements `ActionInterface` without `AbstractAction` is sent in GET.
+A GET on `delete`, `sort` or `workflow` answers 405. Without the token, or with an expired one, nothing is changed:
+`delete` goes back to the previous page (else the list) with a message, the other routes answer 403.
 
-| Route              | Method | Token sent in               |
-|--------------------|--------|-----------------------------|
-| `delete/{id}`      | POST   | `_token` field of the form  |
-| `workflow/{id}`    | POST   | `_token` field of the form  |
-| `editdata/{id}`    | POST   | `X-CSRF-Token` header       |
-| `sort`             | POST   | `X-CSRF-Token` header       |
+`framework.csrf_protection` must be enabled, also in the `test` environment (it is by default with
+`symfony/security-csrf`, which Crudit requires): without it, `csrf_token()` does not exist and every page fails. The tokens
+are kept in the session: do not add them to `stateless_token_ids`.
 
-Without the token, or with a wrong one (expired session...), `delete` and `workflow` redirect to the previous page (the list by default) with an error message,
-the other routes answer 403. A GET on `delete` or `workflow` answers 405.
+### The layout
 
-`framework.csrf_protection` must be enabled. The token `crudit` is a session token: do not add it to `stateless_token_ids`.
-
-The layout writes the token in `<meta name="crudit-csrf-token">`. The JavaScript of Crudit reads it there.
-
-If you write your own layout instead of extending `@LleCrudit/layout/sb_admin/layout.html.twig`, add this tag in its `<head>`:
+`@LleCrudit/layout/base.html.twig` writes the token `crudit` in its `<head>`, and the Stimulus controller `confirm` (in
+the dialog of the layout, block `modal_confirmation`) reads it there. A layout of your own that does not extend it needs
+both:
 
 ```twig
 <meta name="crudit-csrf-token" content="{{ csrf_token('crudit') }}">
+{# in the <body> #}
+{% include '@LleCrudit/modal/_confirm.html.twig' with {id: 'crudit-confirm'} only %}
 ```
-
-Without it, the requests of Crudit answer 403 and the browser console shows a warning.
 
 ### Your own links
 
-A link to `delete` or to a workflow transition does not work anymore. Use a form:
+A link to `delete` does not work. Use a form:
 
 ```twig
 <form method="post" action="{{ path('app_crudit_order_delete', {id: order.id}) }}">
     <input type="hidden" name="_token" value="{{ csrf_token('crudit') }}">
-    <button type="submit" class="btn btn-danger">Delete</button>
+    <twig:LleCruditUi:Button type="submit" variant="danger">Delete</twig:LleCruditUi:Button>
 </form>
 ```
 
-Or keep a link and put the URL in `data-crudit-post`: Crudit sends it as a POST form with the token.
+Or give the address to `data-crudit-post`: Crudit sends the form with the token, without confirmation.
 
 ```twig
-<a href="#" data-crudit-post="{{ path('app_crudit_order_delete', {id: order.id}) }}">Delete</a>
+<twig:LleCruditUi:Button variant="danger" data-crudit-post="{{ path('app_crudit_order_delete', {id: order.id}) }}">Delete</twig:LleCruditUi:Button>
 ```
 
 ### Your own actions
 
-`DeleteAction` is sent in POST. To send another action in POST (with the token), call `setMethod('POST')`:
+`DeleteAction` is sent in POST. For another action, call `setMethod('POST')`, with or without `setConfirmModal(true)`:
 
 ```php
 ItemAction::new('action.archive', $this->getPath('archive'))->setMethod('POST');
 ```
 
-Your route must then accept POST and check the token (see below).
-
-A POST action is sent as a form in the current tab: its `target` (`_blank`...) has no effect.
-`setMethod('POST')` has no effect on a batch action either: batch actions are sent in GET.
+Its route accepts POST and checks the token (below). The action is a button, sent in the current tab: its `target` has no
+effect. `setMethod()` has no effect on a batch action.
 
 ### Override of a route
 
-When you override `delete` (or another protected route) in your controller, add `methods: ['POST']` and check the token with `denyAccessUnlessCsrfValid()` before changing anything:
+When you override `delete` (or write a route of your own), declare `methods: ['POST']` and check the token before
+changing anything:
 
 ```php
 #[Route('/delete/{id}', methods: ['POST'])]
@@ -79,6 +72,4 @@ public function delete(Request $request): Response
 }
 ```
 
-If your method calls the delete of the trait (`traitDelete`...), the token is also checked there, but check it first anyway: your code runs before.
-
-`denyAccessUnlessCsrfValid()` reads the `_token` field, or else the `X-CSRF-Token` header. Use it on your own routes too, for example the route of the [tags](brick/tags.md).
+`denyAccessUnlessCsrfValid()` reads the field `_token`, or else the header `X-CSRF-Token`, and checks the token `crudit`.

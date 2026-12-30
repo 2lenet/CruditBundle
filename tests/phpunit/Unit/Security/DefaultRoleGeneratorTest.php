@@ -16,6 +16,7 @@ use Lle\CruditBundle\Dto\Action\DropdownAction;
 use Lle\CruditBundle\Dto\Action\EditAction;
 use Lle\CruditBundle\Dto\Action\ItemAction;
 use Lle\CruditBundle\Dto\Action\ListAction;
+use Lle\CruditBundle\Dto\Action\PrintAction;
 use Lle\CruditBundle\Dto\Path;
 use Lle\CruditBundle\Security\DefaultRoleGenerator;
 use phpunit\Unit\Builder\BrickTestHelperTrait;
@@ -97,11 +98,19 @@ class DefaultRoleGeneratorTest extends TestCase
         );
     }
 
+    public function testAnActionWithoutPath(): void
+    {
+        $action = PrintAction::new('action.print_label');
+        DefaultRoleGenerator::applyToActions('BOOK', [$action]);
+
+        $this->assertSame('ROLE_BOOK_ACTION_PRINTLABEL', $action->getRole());
+    }
+
     public function testBackToTheListRequiresTheRoleOfTheList(): void
     {
         $this->assertSame(
             'ROLE_BOOK_INDEX',
-            DefaultRoleGenerator::action('BOOK', ItemAction::new('action.list', Path::new('app_crudit_book_index'))),
+            DefaultRoleGenerator::action('BOOK', ItemAction::new('action.back', Path::new('app_crudit_book_index'))->setBack()),
         );
     }
 

@@ -22,13 +22,14 @@ class ProgressBarField extends AbstractField
     {
         parent::configureOptions($optionsResolver);
         $optionsResolver->setDefaults([
-            "barCssClass" => null,
             "progressLabel" => null,
-            "progressLabelCssClass" => null,
             "min" => 0,
             "max" => 100,
             "isBottomLabelActivate" => false,
             "bottomLabel" => null,
+            // above max: 'danger' (an alert, as in 1.x: the budget is exceeded), or 'success' (the bar is full, as at max)
+            "overMax" => 'danger',
         ]);
+        $optionsResolver->setAllowedValues('overMax', ['success', 'danger']);
     }
 }

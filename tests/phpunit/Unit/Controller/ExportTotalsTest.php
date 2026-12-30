@@ -18,6 +18,7 @@ use Symfony\Bundle\SecurityBundle\Security;
 use Symfony\Component\DependencyInjection\Container;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\Security\Core\Authorization\AuthorizationCheckerInterface;
+use Symfony\Contracts\Translation\TranslatorInterface;
 
 /**
  * The export does not give back a total hidden by the role of its field.
@@ -53,6 +54,7 @@ class ExportTotalsTest extends TestCase
         $exporter = $this->createMock(Exporter::class);
         $exporter->method('getContentType')->willReturn('text/csv');
         $exporter->method('getFileExtension')->willReturn('.csv');
+        $exporter->method('resolveActionsFormats')->willReturn(['csv']);
         $exporter->expects(self::once())
             ->method('export')
             ->with(self::anything(), 'csv', self::anything(), self::callback(
@@ -83,9 +85,52 @@ class ExportTotalsTest extends TestCase
                 $this->createStub(FilterState::class),
                 $exporter,
                 new ResourceResolver($this->createStub(FieldResolver::class), $security),
+                $this->createStub(TranslatorInterface::class),
             );
         } finally {
             @unlink($file);
         }
+    }
+
+    /** Above the limit, refused before the rows are loaded: the dialog reads the message in the answer */
+    public function testAnExportAboveTheLimitIsRefusedBeforeLoading(): void
+    {
+        $datasource = $this->createMock(DatasourceInterface::class);
+        $datasource->method('count')->willReturn(11);
+        $datasource->expects(self::never())->method('list');
+        $config = $this->createStub(CrudConfigInterface::class);
+        $config->method('getName')->willReturn('ORDER');
+        $config->method('getDatasource')->willReturn($datasource);
+        $config->method('getDatasourceParams')->willReturn(new DatasourceParams(10, 0, []));
+        $config->method('getExportParams')->willReturn((new ExportParams())->setMaxRows(10));
+        $exporter = $this->createMock(Exporter::class);
+        $exporter->method('resolveActionsFormats')->willReturn(['csv']);
+        $exporter->expects(self::never())->method('export');
+        $authorizationChecker = $this->createStub(AuthorizationCheckerInterface::class);
+        $authorizationChecker->method('isGranted')->willReturn(true);
+        $container = new Container();
+        $container->set('security.authorization_checker', $authorizationChecker);
+        $translator = $this->createStub(TranslatorInterface::class);
+        $translator->method('trans')->willReturnArgument(0);
+
+        $controller = new class ($config) extends AbstractCrudController {
+            use TraitCrudController;
+
+            public function __construct(CrudConfigInterface $config)
+            {
+                $this->config = $config;
+            }
+        };
+        $controller->setContainer($container);
+        $response = $controller->export(
+            new Request(['download_token' => '0190a1b2-c3d4']),
+            $this->createStub(FilterState::class),
+            $exporter,
+            $this->createStub(ResourceResolver::class),
+            $translator,
+        );
+
+        self::assertSame(422, $response->getStatusCode());
+        self::assertStringContainsString('<p data-crudit-export-error>crudit.flash.error.export_limit</p>', (string) $response->getContent());
     }
 }

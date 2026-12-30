@@ -1,38 +1,89 @@
 crudit:
+    tags:
+        none: "Nessuna etichetta."
+        added: "Etichetta «%label%» aggiunta."
+        removed: "Etichetta «%label%» rimossa."
+        restored: "Salvataggio non riuscito: l'etichetta «%label%» è stata ripristinata."
+        error: "Non è stato possibile salvare l'etichetta «%label%». Il suo stato è stato ripristinato."
+
+    sublist:
+        add: "Aggiungi"
+        list_link: "Apri nella lista"
+        empty: "Nessun elemento."
+
     title:
         filter: "Filter items"
 
-    multisearch:
-        placeholder: "Cerca ..."
+    search:
+        button: "Cerca"
+        hint: "un elemento, una schermata…"
+        title: "Ricerca globale"
+        label: "Cerca un elemento o una schermata"
+        placeholder: "Elemento, schermata…"
+        help: "La ricerca riguarda i principali elementi dell'applicazione e le sue schermate."
+        screen: "Schermata"
+        screens: "Schermate"
+
+    layout:
+        main_menu: "Menu principale"
+        skip_to_content: "Vai al contenuto"
+        skip_to_menu: "Vai al menu"
+        back_to_top: "Torna all'inizio della pagina"
+        messages: "Messaggi"
+        sidebar: "Barra laterale"
+        open_menu: "Apri il menu"
+        close_menu: "Chiudi il menu"
+        filter_menu: "Filtra il menu"
+        filter_none: "Nessun elemento trovato"
+        filter_one: "1 elemento trovato"
+        filter_many: "%count% elementi trovati"
+        collapse_menu: "Riduci il menu"
+        expand_menu: "Espandi il menu"
+        contains_current_page: "(contiene la pagina corrente)"
+        new_tab: "(nuova scheda)"
+        home: "%app%, home page"
+        user_menu: "Menu utente"
+        profile: "Il mio profilo"
+        back_to_account: "Torna al mio account"
+        back_to_account_of: "Torna al mio account (%name%)"
+        impersonation: "Impersonificazione in corso"
+        impersonation_text: "Stai navigando con l'account di %name%."
+        impersonation_detail: "Le azioni sono registrate con questo account."
+        breadcrumb_home: "Home"
+        breadcrumb_new: "Nuovo"
 
     footer:
-        copyrights: "Copyrights."
         release: "Versione"
+        updated_on: "aggiornata il"
+        links: "Note legali e aiuto"
 
-    pagination:
-        first: "Primo"
-        previous: "Precedente"
-        next: "Dopo"
-        last: "Ultimo"
-        firstPage: "Prima pagina"
-        previousPage: "Pagina precedente"
-        nextPage: "Prossima pagina"
-        lastPage: "Ultima pagina"
-        goToPage: "Continua alla pagina nb"
-        items: "Articolo"
-        to: "a"
-        of: "da"
-        noItem: "Nessun articolo trovato"
-        limit: "Numero di righe"
+    table:
+        sorted_asc: "ordinato per %column% (crescente)"
+        sorted_desc: "ordinato per %column% (decrescente)"
+        page: "pagina %page% di %pages%"
 
     action:
         save: "Salvare"
+        save_and_new: "Salva e crea un nuovo elemento"
         cancel: "Annullare"
-        back: "Indietro"
         logout: "Disconnettersi"
         validate: "Convalidare"
-        profile: "Profilo"
-        exit_impersonation: "Esci dall'impersonificazione"
+        edit: "Modificare"
+        delete: "Eliminare"
+        show: "Visualizzare"
+        add: "Aggiungere"
+        export: "Esportare"
+        filter: "Filtrare"
+        search: "Cercare"
+        reset: "Reimpostare"
+        close: "Chiudere"
+        more: "Altre azioni"
+        more_for: "Altre azioni per %entity%"
+        named: "%action% %entity%"
+        print: "Stampa"
+        reason:
+            forbidden: "Non hai i permessi per questa azione"
+            unavailable: "Questa azione non è disponibile"
 
     message:
         success: "Successo"
@@ -42,6 +93,8 @@ crudit:
         cancel: "Annullare"
         validate: "Convalidare"
         confirm:
+            question: "%action%?"
+            question_entity: "%action% «%entity%»?"
             message: "Volete davvero confermare questa azione? Questo atto è irrevocabile."
             action: "Confermare"
         export:
@@ -49,14 +102,77 @@ crudit:
             action: "Esportare"
             notConfigured: "L'esportazione non è configurata"
 
+    # Dialog of the export of a list (lot 3.1.g)
+    export:
+        title: "Esporta l'elenco"
+        description: "Il file contiene tutti i risultati dell'elenco, con i filtri e l'ordinamento attuali, non solo la pagina visualizzata."
+        format:
+            xls:
+                label: "Excel"
+                description: "Una cartella di lavoro per rielaborare i dati"
+            csv:
+                label: "CSV"
+                description: "Un file di testo, separato da punti e virgola"
+            pdf:
+                label: "PDF"
+                description: "Un documento pronto per la stampa"
+
+    # Header of a record (lot 3.3.a): when it was created and modified, joined by " · "
+    show:
+        created: "Creato il %date%"
+        created_by: "Creato il %date% da %author%"
+        updated: "modificato il %date%"
+        updated_by: "modificato il %date% da %author%"
+        tabs: "Informazioni correlate"
+        read_only:
+            forbidden: "Non puoi modificare questa scheda: non hai i diritti."
+            unavailable: "Questa scheda non può più essere modificata."
+
+    eip:
+        edit: "Modifica %label% (%entity%)"
+        save: "Salva"
+        cancel: "Annulla"
+        saving: "Salvataggio in corso"
+        required: "Questo valore è obbligatorio."
+        invalid: "Questo valore non è valido."
+        failed: "Impossibile salvare il valore."
+        expired: "La sessione è scaduta, ricarica la pagina e riprova."
+        saved: "%label% salvato."
+        saved_entity: "%entity%: %label% salvato."
+
+    workflow:
+        change: ", cambia lo stato"
+        change_entity: ", cambia lo stato di %entity%"
+        menu: "Nuovo stato"
+        menu_entity: "Nuovo stato per %entity%"
+        question: "Passare a «%state%»?"
+        question_entity: "%entity%: passare a «%state%»?"
+        confirm: "Conferma"
+        success: "Stato cambiato da «%from%» a «%to%»."
+        success_entity: "%entity%: stato cambiato da «%from%» a «%to%»."
+        unavailable: "Questo cambio di stato non è più possibile: lo stato non è cambiato."
+        forbidden: "Non hai il diritto di effettuare questo cambio di stato."
+        expired: "La pagina è scaduta: ricaricala e riprova."
+        no_status: "Questa scheda non ha uno stato da visualizzare in anteprima."
+        error: "Non è stato possibile cambiare lo stato."
+        not_possible: "«%to%» non è possibile con questi valori."
+        restored: "Stato riportato a «%from%»: «%to%» non è più possibile."
+
+    form:
+        required_legend: "I campi contrassegnati da un asterisco (*) sono obbligatori."
+        collection_line: "Riga %position%"
+        error_entry: "%label%: %message%"
+        help_on: "Aiuto sul campo %label%"
     field:
         createdAt: "Creato il"
         createdBy: "Creato da"
         updatedAt: "Aggiornato il"
         updatedBy: "Aggiornato da"
-        modification: "{0}non ha alcun cambiamento|{1} 1 cambia|]1,Inf[ %count% cambiamenti"
+        new_tab: "(nuova scheda)"
+        count: "{1} %count% elemento|]1,Inf[ %count% elementi"
 
     filter:
+        region: "Filtri: %title%"
         action: "Selezionare"
         reset: "Annullare"
         operator:
@@ -90,6 +206,11 @@ crudit:
     by: "da"
 
     history:
+        label: "Storico delle modifiche"
+        author: "Autore"
+        anonymous: "Sconosciuto"
+        caption: "Campi modificati da %author% il %date%"
+        caption_entity: "%entity%: campi modificati da %author% il %date%"
         no_history: "Nessuna storia di modifica."
         action:
             create: "Creazione"
@@ -102,10 +223,11 @@ crudit:
                 generic: "Il valore non può essere cambiato."
                 access_denied: "Non ti è permesso cambiare questo valore."
                 bad_request: "Stai cercando di cambiare un valore inesistente."
+            export: "Non è stato possibile generare l'esportazione."
             delete: "Impossibile eliminare questo oggetto."
             export_limit: "L'esportazione contiene troppe righe: affina i filtri e riprova."
             resource_not_found: "La risorsa non è stata trovata."
-            workflow_transition: "Questa transizione non è possibile."
+            record_locked: "Le modifiche non sono state salvate: questa scheda non può più essere modificata."
             csrf: "La pagina è scaduta, l'azione non è stata eseguita. Riprova."
             edit_locked: "Questa scheda non può più essere modificata."
 
@@ -123,10 +245,6 @@ crudit:
             text: "Non hai i diritti per accedere a questa pagina. Puoi continuare a navigare usando il link qui sotto."
             link: "Torna al cruscotto"
 
-    text:
-        current_page: "Solo nella pagina corrente"
-        all_page: "In tutte le pagine"
-
     sortable:
         handle: "Trascina per riordinare"
 
@@ -138,3 +256,16 @@ crudit:
 
     telephone:
         calling_code: "Prefisso internazionale"
+
+    saved_filters:
+        saved: "I filtri «%name%» sono salvati."
+        applied: "I filtri «%name%» sono applicati."
+        deleted: "I filtri «%name%» sono eliminati."
+        error:
+            unavailable: "I filtri salvati non sono disponibili."
+            no_filter: "Nessun filtro da salvare: scegliete almeno un criterio."
+            name: "Dare un nome ai filtri (al massimo %limit% caratteri)."
+            too_many: "Al massimo %limit% serie di filtri per questa schermata: eliminatene una prima di salvarne un’altra."
+            too_big: "Questi filtri sono troppo grandi per essere salvati."
+            not_found: "Questi filtri non esistono più."
+            nothing_left: "Nessun criterio di questi filtri è più utilizzabile: non sono applicati."

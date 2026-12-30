@@ -11,8 +11,10 @@ use Lle\CruditBundle\Brick\TabBrick\TabConfig;
 use Lle\CruditBundle\Contracts\ActionInterface;
 use Lle\CruditBundle\Contracts\BrickConfigInterface;
 use Lle\CruditBundle\Contracts\CrudConfigInterface;
+use Lle\CruditBundle\Dto\Action\AbstractAction;
 use Lle\CruditBundle\Dto\Action\DropdownAction;
 use Lle\CruditBundle\Dto\Action\ListAction;
+use Lle\CruditBundle\Dto\Path;
 
 /**
  * Default role of the elements of a crud that have no role set with setRole().
@@ -28,7 +30,7 @@ use Lle\CruditBundle\Dto\Action\ListAction;
  * - other action: ROLE_<CRUD>_ACTION_<ACTION>, e.g. ROLE_BOOK_ACTION_COPY for "action.book.copy"
  *   (<ACTION> is the last part of the label)
  * - batch action: ROLE_<CRUD>_ACTIONBATCH_<ACTION>
- * - "back to the list" action: the role of the list, ROLE_<CRUD>_INDEX
+ * - "back to the list" action (setBack()): the role of the list, ROLE_<CRUD>_INDEX
  * - menu entry of a crud route: the role of the route, e.g. ROLE_BOOK_INDEX for "app_crudit_book_index"
  * - other menu entry: ROLE_MENU_<ID>, e.g. ROLE_MENU_SETTINGS for "menu-settings"
  * - parent of a menu (no route, has children): no role, it is displayed when one of its children is
@@ -116,13 +118,13 @@ final class DefaultRoleGenerator
      */
     public static function action(string $crudName, ActionInterface $action, iterable $configs = []): string
     {
-        if ($action->getLabel() === CrudConfigInterface::LABEL_ACTION_LIST) {
-            return sprintf('ROLE_%s_%s', $crudName, CrudConfigInterface::INDEX);
-        }
-
-        $routeRole = self::crudRouteRole($configs, $action->getPath()->getRoute());
+        $routeRole = self::crudRouteRole($configs, self::pathOf($action)?->getRoute());
         if ($routeRole) {
             return $routeRole;
+        }
+
+        if ($action->isBack()) {
+            return self::route($crudName, CrudConfigInterface::INDEX);
         }
 
         $parts = explode('.', $action->getLabel());
@@ -149,10 +151,16 @@ final class DefaultRoleGenerator
                 self::applyToActions($crudName, $action, $configs);
             } elseif ($action instanceof DropdownAction) {
                 self::applyToActions($crudName, $action->getActions(), $configs);
-            } elseif (!$action->getRole() && !$action->getPath()->getRole()) {
+            } elseif (!$action->getRole() && !self::pathOf($action)?->getRole()) {
                 $action->setRole(self::action($crudName, $action, $configs));
             }
         }
+    }
+
+    /** An action may have no path (a print action, a link with only an URL). */
+    private static function pathOf(ActionInterface $action): ?Path
+    {
+        return $action instanceof AbstractAction && !$action->hasPath() ? null : $action->getPath();
     }
 
     /** Crud whose name is used for the roles of the actions of a brick: the crud of a sublist is its own. */

@@ -13,13 +13,12 @@ parameters:
         - ../tests
     excludePaths:
         - '../src/Resources/skeleton'
+        - '../tests/apps'
         # these tests use TraitCrudController, which would make PHPStan analyse the whole trait
         - '../tests/phpunit/Unit/Controller/EditdataTest.php'
         - '../tests/phpunit/Unit/Controller/DeleteTest.php'
         - '../tests/phpunit/Unit/Controller/SortTest.php'
         - '../tests/phpunit/Unit/Controller/AutocompleteTest.php'
-        - '../tests/phpunit/Unit/Controller/WorkflowTransitionTest.php'
-        - '../tests/phpunit/Unit/Controller/SortTest.php'
         - '../tests/phpunit/Unit/Controller/ResourceAccessTest.php'
         - '../tests/phpunit/Unit/Controller/ExportTotalsTest.php'
     ignoreErrors:
@@ -41,4 +40,12 @@ parameters:
         -
             identifier: classConstant.deprecated
             path: ../src/Maker/MakeCrudit.php
+            reportUnmatched: false
+        # Type::getType(), hasType(), addType() are deprecated since doctrine/dbal 4.6 (type provider of the connection),
+        # which does not exist in the 3.x still supported
+        -
+            identifier: staticMethod.deprecated
+            paths:
+                - ../src/Filter/EntityIdentifiers.php
+                - ../tests/phpunit/Unit/Filter/EntityIdentifiersTest.php
             reportUnmatched: false

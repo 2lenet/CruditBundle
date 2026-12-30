@@ -1,0 +1,17 @@
+{#-
+ # The control of the edition in place of a choice (answer of GET editdata?control=choice, controller inline-edit): the
+ # list with search of CruditUiBundle with the choices of the field, in their language, the current one selected.
+ # Variables of a field: view, resource, value, options.
+ #}
+{%- set key = value is null ? null : (value.value ?? value.name ?? value) ~ '' -%}
+{%- set choiceOptions = [] -%}
+{%- for choiceLabel, choiceValue in options.choices ?? [] -%}
+    {%- set choiceOptions = choiceOptions|merge([{value: (choiceValue.value ?? choiceValue.name ?? choiceValue) ~ '', label: choiceLabel|trans(domain: options.translationDomain)}]) -%}
+{%- endfor -%}
+{{- include('@LleCruditUi/form/_combobox.html.twig', {
+    id: 'crudit-eip-control',
+    name: view.field.name,
+    label: view.field.label|trans(domain: view.config.translationDomain ?? null),
+    options: choiceOptions,
+    selected: (choiceOptions|filter(choiceOption => choiceOption.value == key))|slice(0, 1),
+}) -}}

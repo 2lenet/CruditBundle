@@ -34,11 +34,6 @@ abstract class AbstractField implements FieldInterface
     {
         $optionResolver = new OptionsResolver();
         $this->configureOptions($optionResolver);
-        $crudConfig = $fieldView->getConfig();
-        if ($crudConfig !== null) {
-            $optionResolver->setDefault('cssClass', $crudConfig->getCssClassColumnsShow());
-            $optionResolver->setDefault('cardCssClass', $crudConfig->getCssClassColumnsCard());
-        }
 
         $options = $optionResolver->resolve($fieldView->getField()->getOptions());
         $fieldView->setOptions($options);
@@ -65,33 +60,44 @@ abstract class AbstractField implements FieldInterface
     public function configureOptions(OptionsResolver $optionsResolver): void
     {
         $optionsResolver->setDefaults([
-            "cssClass" => $this->parameterBag->get('lle_crudit.css_class_columns_show'),
-            "cardCssClass" => $this->parameterBag->get('lle_crudit.css_class_columns_card'),
-            "tableCssClass" => "text-nowrap",
+            // Columns of the grid of a section of the record taken by the field (1 to 3, or the whole line), null:
+            // one, or the whole line for a long text (isWide())
+            'span' => null,
             "edit_route" => null,
             "sortProperty" => null,
             'editRole' => null,
+            // the alignment of its column in a list (start, end), null: the one of the type (getAlignment())
+            'alignment' => null,
         ]);
+        $optionsResolver->setAllowedValues('alignment', [null, 'start', 'end']);
+        $optionsResolver->setAllowedValues('span', [null, 1, 2, 3, 'full']);
     }
 
-    public function getTableCssClass(string $defaultAlignment): string
+    /**
+     * A long text (several lines, rich text, JSON): the whole line of a section of the record, unless the option span
+     * of the field says otherwise.
+     */
+    public function isWide(): bool
     {
-        $alignment = 'text-end';
+        return false;
+    }
 
-        switch ($defaultAlignment) {
-            case self::ALIGN_LEFT:
-                $alignment = 'text-start';
-                break;
-            case self::ALIGN_CENTER:
-                $alignment = 'text-center';
-                break;
-            case self::ALIGN_RIGHT:
-            default:
-                $alignment = 'text-end';
-                break;
-        }
+    /**
+     * Alignment of the value in a column of a list: start (the text), end (the numbers, see the configuration
+     * lle_crudit.default_*_alignment). Logical, so that it follows the direction of the language.
+     */
+    public function getAlignment(): string
+    {
+        return 'start';
+    }
 
-        return $alignment;
+    /**
+     * The alignment of the configuration (left, center, right) as a logical one: right gives end, the others start
+     * (a column of the table is aligned at its start or at its end).
+     */
+    protected function logicalAlignment(string $alignment): string
+    {
+        return $alignment === self::ALIGN_RIGHT ? 'end' : 'start';
     }
 
     abstract protected function getDefaultTemplate(): ?string;

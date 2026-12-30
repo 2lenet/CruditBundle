@@ -33,16 +33,30 @@ class CsvExporter extends AbstractExporter
     {
         $path = $this->createTempPath(Exporter::CSV);
 
-        $file = fopen($path, "w");
-        if ($file === false) {
-            unlink($path);
+        try {
+            $this->write($path, $resources, $params);
+        } catch (\Throwable $e) {
+            // not left in the temporary folder
+            @unlink($path);
 
-            throw new ExporterException("Unknown CSV exporter error");
+            throw $e;
         }
 
-        try {
-            $headersAdded = false;
+        return $path;
+    }
 
+    private function write(string $path, iterable $resources, ExportParams $params): void
+    {
+        $file = fopen($path, "w");
+        if ($file === false) {
+            throw new ExporterException("Unknown CSV exporter error");
+        }
+        $headersAdded = false;
+
+        try {
+            if ($params->getBom()) {
+                fwrite($file, "\xEF\xBB\xBF");
+            }
             /** @var ResourceView $resource */
             foreach ($resources as $resource) {
                 if ($params->getIncludeHeaders() && !$headersAdded) {
@@ -59,16 +73,9 @@ class CsvExporter extends AbstractExporter
 
                 $this->writeLine($file, $line, $params);
             }
-        } catch (\Throwable $e) {
+        } finally {
             fclose($file);
-            unlink($path);
-
-            throw $e;
         }
-
-        fclose($file);
-
-        return $path;
     }
 
     /**

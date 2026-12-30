@@ -1,0 +1,124 @@
+name: Test application
+
+# The bundle is installed as a project does (path repository, symlink: false) in a Symfony application: SQLite, one
+# entity, a menu with every kind of element. There is one application per way a project delivers the assets:
+#   - crudit: AssetMapper. PHPUnit drives its pages (layout, menu, CRUD), then a headless browser drives the JavaScript
+#     and checks accessibility with axe-core (tests/apps/smoke.mjs). The browsers are Playwright's (tests/apps/browser.mjs):
+#     Chromium and WebKit on a desktop, Safari on an iPhone, Chrome on an Android phone. One job per application,
+#     environment and project, in parallel (a run on the four projects in a row takes too long);
+#   - encore: the same code built with Webpack Encore, the same smoke test;
+#   - turbo: the same code with Symfony UX Turbo, the same smoke test, then the screens under real Turbo visits
+#     (tests/apps/smoke-turbo.mjs).
+# turbo and encore share the code (src/) of crudit. A lot that reworks a screen adds its cases to crudit and to the smoke
+# tests.
+
+permissions:
+    contents: read
+
+on:
+    push:
+        branches: [main, feature/redesign]
+    pull_request:
+        branches: [main, feature/redesign]
+
+jobs:
+    app:
+        name: "${{ matrix.app }} (${{ matrix.env }}, ${{ matrix.project }})"
+
+        runs-on: ubuntu-latest
+        strategy:
+            fail-fast: false
+            matrix:
+                app: [crudit, encore, turbo]
+                env: [dev, prod]
+                # Chrome and Safari on a desktop, Safari on an iPhone, Chrome on Android (tests/apps/browser.mjs).
+                project: [chromium, webkit, iphone, pixel]
+        env:
+            APP_SECRET: ci
+            APP_ENV: ${{ matrix.env }}
+
+        defaults:
+            run:
+                working-directory: tests/apps/${{ matrix.app }}
+
+        steps:
+            -   uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+                with:
+                    persist-credentials: false
+
+            -   uses: shivammathur/setup-php@c91f2a269170e088f7ac26baf75b2ed61772ce8a # v2
+                with:
+                    php-version: '8.4'
+                    tools: composer:v2
+                    extensions: intl
+
+            -   uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+                with:
+                    node-version: 22
+
+            # The bundle is copied into vendor/ (path repository, symlink: false), as a project does.
+            -   name: 'Install the application'
+                run: composer install --no-interaction --prefer-dist
+
+            # Not committed: imported as a project does before committing, which also tests the Finder.
+            -   name: 'Import the icons'
+                run: php bin/console ux:icons:lock
+
+            -   name: 'Import the JavaScript packages (AssetMapper)'
+                if: matrix.app != 'encore'
+                run: php bin/console importmap:install
+
+            -   name: 'Install the assets of the bundles'
+                run: php bin/console assets:install public
+
+            # The packages of the bundles are those copied into vendor/ (file:vendor/2lenet/...).
+            # `encore dev` (source maps, no versioning) is the build a developer runs every day; `encore production` the deployed one.
+            -   name: 'Build the assets (Encore)'
+                if: matrix.app == 'encore'
+                run: |
+                    npm install --no-audit --no-fund
+                    npm run ${{ matrix.env == 'prod' && 'build' || 'dev' }}
+
+            -   name: 'Database'
+                run: php bin/console app:seed
+
+            -   name: 'PHPUnit'
+                if: matrix.app == 'crudit' && matrix.project == 'chromium'
+                run: APP_ENV=test php bin/console app:seed && vendor/bin/phpunit
+
+            -   name: 'Compile the assets (AssetMapper, production)'
+                if: matrix.app != 'encore' && matrix.env == 'prod'
+                run: php bin/console asset-map:compile
+
+            # variables_order with E: the server reads APP_ENV of the job (the php.ini of setup-php has GPCS, the server
+            # then took APP_ENV=dev of .env and served the assets compiled for prod in dev: Stimulus not loaded).
+            -   name: 'Start the server'
+                run: |
+                    php bin/console cache:warmup
+                    php -d variables_order=EGPCS -S 127.0.0.1:8080 -t public > /tmp/server.log 2>&1 &
+                    npx --yes wait-on http://127.0.0.1:8080/ --timeout 30000
+
+            # Playwright, with its system libraries: the engine of the project only (tests/apps/browser.mjs).
+            -   name: 'Install the browser'
+                working-directory: tests/apps
+                run: |
+                    npm install --no-audit --no-fund
+                    npx playwright install --with-deps ${{ contains(fromJSON('["webkit", "iphone"]'), matrix.project) && 'webkit' || 'chromium' }}
+
+            -   name: 'Smoke test'
+                working-directory: tests/apps
+                run: node smoke.mjs http://127.0.0.1:8080/ ${{ matrix.project }}
+
+            # The smoke test above changed the data (a workflow transition): the database is built again.
+            -   name: 'Database'
+                if: matrix.app == 'turbo'
+                run: php bin/console app:seed
+
+            -   name: 'Smoke test under Turbo'
+                if: matrix.app == 'turbo'
+                working-directory: tests/apps
+                run: node smoke-turbo.mjs http://127.0.0.1:8080/ ${{ matrix.project }}
+
+            -   name: 'Server log'
+                if: failure()
+                run: cat /tmp/server.log

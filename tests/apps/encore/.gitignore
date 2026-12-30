@@ -1,0 +1,18 @@
+/var/
+/vendor/
+/public/assets/
+/public/bundles/
+/public/uploads/
+/composer.lock
+/.env.local
+/composer.local.json
+/composer.local.lock
+/assets/vendor/
+/assets/icons/
+/config/reference.php
+/.phpunit.result.cache
+
+# Webpack Encore
+/node_modules/
+/public/build/
+/config/schema.json

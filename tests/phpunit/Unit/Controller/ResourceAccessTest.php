@@ -2,7 +2,9 @@
 
 namespace phpunit\Unit\Controller;
 
+use Lle\CruditBundle\Action\ActionResolver;
 use Lle\CruditBundle\Brick\BrickResponseCollector;
+use Lle\CruditBundle\Brick\ShowBrick\ShowMode;
 use Lle\CruditBundle\Builder\BrickBuilder;
 use Lle\CruditBundle\Contracts\CrudConfigInterface;
 use Lle\CruditBundle\Controller\AbstractCrudController;
@@ -283,6 +285,7 @@ class ResourceAccessTest extends TestCase
         $brickBuilder = $this->createMock(BrickBuilder::class);
         $brickBuilder->method('build')->willReturn([]);
         $container->set(BrickBuilder::class, $brickBuilder);
+        $container->set(ShowMode::class, new ShowMode($authorizationChecker, $this->createMock(ActionResolver::class), $requestStack));
         $twig = $this->createMock(Environment::class);
         $twig->method('render')->willReturn('');
         $container->set('twig', $twig);

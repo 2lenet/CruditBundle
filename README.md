@@ -12,13 +12,13 @@ Webpack Encore is required and you need to have a security on your application.
 
 ```bash
 require 2lenet/crudit-bundle
-npm install bootstrap@5 sass sass-loader @fortawesome/fontawesome-free easymde --save
+npm install bootstrap@5 sass sass-loader @fortawesome/fontawesome-free --save
 ```
 
 Just add the following lines in your template/base.html.twig
 
 ```twig
-{% extends '@LleCrudit/layout/sb_admin/layout.html.twig' %}
+{% extends '@LleCrudit/layout/base.html.twig' %}
 
 {% block stylesheets %}
     {{ encore_entry_link_tags('app') }}
@@ -48,6 +48,7 @@ All new SCSS files must be imported before the import of Crudit SCSS.
 
 - From 1.22 to 1.23: see [UPGRADE-1.23.md](UPGRADE-1.23.md).
 - From 1.23 to 1.24: see [UPGRADE-1.24.md](UPGRADE-1.24.md).
+- From 1.x to 2.0: see [UPGRADE-2.0.md](UPGRADE-2.0.md).
 
 ## Recipes
 
@@ -122,7 +123,7 @@ The edit view is a classical Symfony Form. You write your own FormType
 Crudit provides some help to be nicely integrated :
 
 - Many FormType ( Datetime, Entity, etc ...)
-- Entity Dropdown based on TomSelect with autocomplete
+- Lists with search for entities (choices asked to the server) and choices with several answers
 - DoctrineFormGuesser to automatically use Crudit FormType.
 - Markdown editor based on EasyMDE
 - Layout customisation is possible ( doc TODO / Block principle )

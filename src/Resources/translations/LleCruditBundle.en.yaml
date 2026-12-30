@@ -1,39 +1,89 @@
 crudit:
+    tags:
+        none: "No tag."
+        added: "Tag \"%label%\" added."
+        removed: "Tag \"%label%\" removed."
+        restored: "Saving failed: the tag \"%label%\" was put back."
+        error: "The tag \"%label%\" could not be saved. It was put back as it was."
+
+    sublist:
+        add: "Add"
+        list_link: "Open in the list"
+        empty: "No items."
+
     title:
         filter: "Filter items"
 
-    multisearch:
-        placeholder: "Search ..."
+    search:
+        button: "Search"
+        hint: "a record, a screen…"
+        title: "Global search"
+        label: "Search a record or a screen"
+        placeholder: "Record, screen…"
+        help: "The search covers the main records of the application and its screens."
+        screen: "Screen"
+        screens: "Screens"
+
+    layout:
+        main_menu: "Main menu"
+        skip_to_content: "Skip to content"
+        skip_to_menu: "Skip to menu"
+        back_to_top: "Back to the top of the page"
+        messages: "Messages"
+        sidebar: "Sidebar"
+        open_menu: "Open the menu"
+        close_menu: "Close the menu"
+        filter_menu: "Filter the menu"
+        filter_none: "No item found"
+        filter_one: "1 item found"
+        filter_many: "%count% items found"
+        collapse_menu: "Collapse the menu"
+        expand_menu: "Expand the menu"
+        contains_current_page: "(contains the current page)"
+        new_tab: "(new tab)"
+        home: "%app%, home"
+        user_menu: "User menu"
+        profile: "My profile"
+        back_to_account: "Back to my account"
+        back_to_account_of: "Back to my account (%name%)"
+        impersonation: "Impersonation in progress"
+        impersonation_text: "You are browsing with the account of %name%."
+        impersonation_detail: "Actions are recorded under this account."
+        breadcrumb_home: "Home"
+        breadcrumb_new: "New"
 
     footer:
-        copyrights: "Copyrights."
         release: "Release"
+        updated_on: "updated on"
+        links: "Legal information and help"
 
-    pagination:
-        first: "First"
-        previous: "Previous"
-        next: "Next"
-        last: "Last"
-        firstPage: "First page"
-        previousPage: "Previous page"
-        nextPage: "Next page"
-        lastPage: "Last page"
-        goToPage: "Go to page nb"
-        items: "Items"
-        to: "to"
-        of: "of"
-        noItem: "No items found"
-        limit: "Number of items"
+    table:
+        sorted_asc: "sorted by %column% (ascending)"
+        sorted_desc: "sorted by %column% (descending)"
+        page: "page %page% of %pages%"
 
     action:
         save: "Save"
+        save_and_new: "Save and create a new item"
         cancel: "Cancel"
-        back: "Go back"
         logout: "Logout"
-        batch: "Choose a batch action"
         validate: "Validate"
-        profile: "Profile"
-        exit_impersonation: "Exit impersonation"
+        edit: "Edit"
+        delete: "Delete"
+        show: "Show"
+        add: "Add"
+        export: "Export"
+        filter: "Filter"
+        search: "Search"
+        reset: "Reset"
+        close: "Close"
+        more: "More actions"
+        more_for: "More actions for %entity%"
+        named: "%action% %entity%"
+        print: "Print"
+        reason:
+            forbidden: "You do not have the rights for this action"
+            unavailable: "This action is not available"
 
     message:
         success: "Success"
@@ -43,6 +93,8 @@ crudit:
         cancel: "Cancel"
         validate: "Validate"
         confirm:
+            question: "%action%?"
+            question_entity: "%action% “%entity%”?"
             message: "Do you really wish to confirm this action ? This action is irreversible."
             action: "Confirm"
         export:
@@ -50,14 +102,77 @@ crudit:
             action: "Export"
             notConfigured: "Export is not configured"
 
+    # Dialog of the export of a list (lot 3.1.g)
+    export:
+        title: "Export the list"
+        description: "The file holds all the results of the list, with the current filters and sort order, not only the page shown."
+        format:
+            xls:
+                label: "Excel"
+                description: "A workbook to rework the data"
+            csv:
+                label: "CSV"
+                description: "A text file, readable in a spreadsheet or by a program"
+            pdf:
+                label: "PDF"
+                description: "A document ready to print"
+
+    # Header of a record (lot 3.3.a): when it was created and modified, joined by " · "
+    show:
+        created: "Created on %date%"
+        created_by: "Created on %date% by %author%"
+        updated: "modified on %date%"
+        updated_by: "modified on %date% by %author%"
+        tabs: "Related information"
+        read_only:
+            forbidden: "You cannot edit this record: you do not have the rights."
+            unavailable: "This record can no longer be edited."
+
+    eip:
+        edit: "Edit %label% (%entity%)"
+        save: "Save"
+        cancel: "Cancel"
+        saving: "Saving"
+        required: "This value is required."
+        invalid: "This value is not valid."
+        failed: "The value could not be saved."
+        expired: "The session has expired, reload the page and try again."
+        saved: "%label% saved."
+        saved_entity: "%entity%: %label% saved."
+
+    workflow:
+        change: ", change the status"
+        change_entity: ", change the status of %entity%"
+        menu: "New status"
+        menu_entity: "New status for %entity%"
+        question: "Move to “%state%”?"
+        question_entity: "%entity%: move to “%state%”?"
+        confirm: "Confirm"
+        success: "Status changed from “%from%” to “%to%”."
+        success_entity: "%entity%: status changed from “%from%” to “%to%”."
+        unavailable: "This change of status is no longer possible: the status has not changed."
+        forbidden: "You are not allowed to make this change of status."
+        expired: "The page has expired: reload it, then try again."
+        no_status: "This record has no status to preview."
+        error: "The status could not be changed."
+        not_possible: "\"%to%\" is not possible with these values."
+        restored: "Status set back to \"%from%\": \"%to%\" is no longer possible."
+
+    form:
+        required_legend: "The fields marked with an asterisk (*) are required."
+        collection_line: "Line %position%"
+        error_entry: "%label%: %message%"
+        help_on: "Help on the field %label%"
     field:
         createdAt: "Created at"
         createdBy: "Created by"
         updatedAt: "Updated at"
         updatedBy: "Updated by"
-        modification: "{0}has no change|{1} 1 change|]1,Inf[ %count% changes"
+        new_tab: "(new tab)"
+        count: "{1} %count% item|]1,Inf[ %count% items"
 
     filter:
+        region: "Filters: %title%"
         action: "Filter"
         reset: "Reset"
         operator:
@@ -91,11 +206,16 @@ crudit:
     by: "by"
 
     history:
+        label: "History of the changes"
+        author: "Author"
+        anonymous: "Unknown"
+        caption: "Fields changed by %author% on %date%"
+        caption_entity: "%entity%: fields changed by %author% on %date%"
         no_history: "No modification history."
         action:
-            create: "Creating"
-            update: "Updating"
-            remove: "Deleting"
+            create: "Creation"
+            update: "Update"
+            remove: "Deletion"
 
     flash:
         error:
@@ -103,10 +223,11 @@ crudit:
                 generic: "Value couldn't be edited."
                 access_denied: "You are not allowed to change this value."
                 bad_request: "You are trying to edit a non-existing value."
+            export: "The export could not be generated."
             delete: "Impossible to delete this object."
             export_limit: "The export has too many rows: refine the filters and try again."
             resource_not_found: "The resource has not been found."
-            workflow_transition: "This transition is not allowed."
+            record_locked: "Your changes have not been saved: this record can no longer be edited."
             csrf: "The page has expired, the action was not done. Please try again."
             edit_locked: "This record can no longer be edited."
 
@@ -124,10 +245,6 @@ crudit:
             text: "You don't have the rights to access this page. You can continue browsing by using the link below."
             link: "Go back to dashboard"
 
-    text:
-        current_page: "Only on current page"
-        all_page: "On all pages"
-
     sortable:
         handle: "Drag to reorder"
 
@@ -139,3 +256,16 @@ crudit:
 
     telephone:
         calling_code: "Calling code"
+
+    saved_filters:
+        saved: "The filters “%name%” are saved."
+        applied: "The filters “%name%” are applied."
+        deleted: "The filters “%name%” are deleted."
+        error:
+            unavailable: "Saved filters are not available."
+            no_filter: "No filter to save: choose at least one criterion."
+            name: "Give the filters a name (%limit% characters at most)."
+            too_many: "%limit% sets of filters at most for this screen: delete one before saving another."
+            too_big: "These filters are too large to be saved."
+            not_found: "These filters no longer exist."
+            nothing_left: "None of the criteria of these filters can be used any more: they are not applied."

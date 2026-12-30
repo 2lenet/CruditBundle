@@ -1,25 +1,6 @@
 {% extends "@LleCrudit/filter/type/_base_filter.html.twig" %}
 
+{# A list with search: `<id>_value[]`. `choices`: the list of {value, label}. #}
 {% block input %}
-    {% if data.items is not defined and data.value is defined and data.value != '' %}
-        {% set data = data|merge({
-            items: entity_ids_to_tomselect(data.value, filter.entityClass)|json_encode
-        }) %}
-    {% endif %}
-
-    <div class="form-floating">
-        <input type="hidden" id="input_{{ id|replace({':': "_"}) }}_items" name="{{ id }}_items"
-               value="{{ data["items"]|default("[]")|escape('html_attr') }}"/>
-        <input id="input_{{ id|replace({':': "_"}) }}"
-               class="form-control entity-select"
-               name="{{ id }}_value"
-               value="{{ data['value']|default('') }}"
-               placeholder=""
-               autocomplete="new-password"
-               data-url="{{ path(filter.dataRoute) }}"
-               data-maxitems="{{ constant('Lle\\CruditBundle\\Filter\\FilterType\\EntityFilterType::MAX_IDS') }}"
-               data-options="{{ data["items"]|default("[]")|escape('html_attr') }}"
-        />
-        <label>{{ filter.label|trans(domain=view.config.translation_domain) }}</label>
-    </div>
+    {{- include('@LleCrudit/filter/type/_choices.html.twig') -}}
 {% endblock %}

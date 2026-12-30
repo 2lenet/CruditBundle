@@ -1,74 +1,77 @@
 <?php
 
+declare(strict_types=1);
+
 namespace Lle\CruditBundle\Service;
 
-use HTMLPurifier;
-use HTMLPurifier_Config;
 use Lle\CruditBundle\Contracts\SanitizerInterface;
+use Symfony\Component\HtmlSanitizer\HtmlSanitizer;
+use Symfony\Component\HtmlSanitizer\HtmlSanitizerConfig;
+use Symfony\Component\HtmlSanitizer\HtmlSanitizerInterface;
 
 /**
- * Strict HTMLPurifier configuration, shared by the Markdown field and the |sanitize filter.
- * The CKEditor fields use CKEditorSanitizer, which allows more (links in a new tab, data: images, videos...).
+ * Cleans the HTML typed in a rich text (RichTextType), written in Markdown (MarkdownType), and shown (the `sanitize`
+ * filter, the fields CKEditorField and MarkdownField): HtmlSanitizer of Symfony with a short list of elements, the
+ * one the editor of CruditUiBundle writes (p, h2 to h4, strong, em, u, span, a, blockquote, ul, ol, li, br) plus what a
+ * Markdown text gives (headings, code, pre, hr). No attribute but the href of a link (http, https, mailto, tel, or a
+ * relative address, but not one that starts with two slashes or a backslash: LinkAttributeSanitizer; the
+ * images, relative or not, are not in the list), which gets rel="noopener noreferrer", and the `style` of the editor (StyleAttributeSanitizer: the
+ * colours, the size and the alignment it writes, no other declaration). A project adds elements with `lle_crudit.sanitizer.extra_elements`
+ * (name of the element => its attributes, added to those of the bundle: the href of `a`, the style of the editor's
+ * elements), or gives its own SanitizerInterface.
  */
 class SanitizerService implements SanitizerInterface
 {
-    private ?HTMLPurifier $purifier = null;
+    public const array ELEMENTS = [
+        'p', 'br', 'strong', 'em', 'b', 'i', 'u', 's', 'span', 'blockquote', 'ul', 'ol', 'li', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6',
+        'code', 'pre', 'hr',
+    ];
+
+    public const array LINK_SCHEMES = ['http', 'https', 'mailto', 'tel'];
+
+    private ?HtmlSanitizerInterface $sanitizer = null;
 
     /**
-     * @param string|null $cacheDir where HTMLPurifier stores its definitions (built on each request without it)
+     * @param array<string, list<string>> $extraElements element => the attributes it may keep
      */
-    public function __construct(private ?string $cacheDir = null)
+    public function __construct(private readonly array $extraElements = [])
     {
     }
 
-    public function sanitize(?string $dirtyHtml = ""): string
+    public function sanitize(?string $dirtyHtml = ''): string
     {
-        if ($dirtyHtml === null || $dirtyHtml === '') {
+        if (null === $dirtyHtml || '' === trim($dirtyHtml)) {
             return '';
         }
 
-        return $this->getPurifier()->purify($dirtyHtml);
+        return $this->sanitizer()->sanitize($dirtyHtml);
     }
 
-    /**
-     * Override to change the configuration of HTMLPurifier.
-     */
-    protected function configure(HTMLPurifier_Config $config): void
+    private function sanitizer(): HtmlSanitizerInterface
     {
-    }
-
-    /**
-     * Built once: the sanitizer is called for each displayed value (lists included).
-     */
-    private function getPurifier(): HTMLPurifier
-    {
-        if ($this->purifier === null) {
-            $config = HTMLPurifier_Config::createDefault();
-            if ($this->isCacheDirWritable()) {
-                $config->set('Cache.SerializerPath', $this->cacheDir);
-            } else {
-                // HTMLPurifier warns when it cannot write its cache, and the warning becomes an exception in debug
-                $config->set('Cache.DefinitionImpl', null);
+        if (null === $this->sanitizer) {
+            $config = new HtmlSanitizerConfig();
+            foreach (self::ELEMENTS as $element) {
+                $config = $config->allowElement($element);
             }
-            // the URI scheme registry is a process-wide singleton: check URI.AllowedSchemes for each config
-            $config->set('URI.OverrideAllowedSchemes', false);
-            $this->configure($config);
-            $this->purifier = new HTMLPurifier($config);
+            // allowElement() replaces the attributes of an element: the project's ones come first, merged with those of
+            // the bundle (the href of a link), and the style is given afterwards
+            $extra = $this->extraElements;
+            $extra['a'] = array_values(array_unique(['href', ...($extra['a'] ?? [])]));
+            foreach ($extra as $element => $attributes) {
+                $config = $config->allowElement((string) $element, $attributes);
+            }
+            $config = $config
+                // One call: allowAttribute() takes the attribute away from the elements that are not in its list
+                ->allowAttribute('style', [...StyleAttributeSanitizer::SPAN, ...StyleAttributeSanitizer::BLOCKS])
+                ->withAttributeSanitizer(new StyleAttributeSanitizer())
+                ->withAttributeSanitizer(new LinkAttributeSanitizer())
+                ->allowLinkSchemes(self::LINK_SCHEMES)
+                ->allowRelativeLinks()
+                ->forceAttribute('a', 'rel', 'noopener noreferrer');
+            $this->sanitizer = new HtmlSanitizer($config);
         }
 
-        return $this->purifier;
-    }
-
-    private function isCacheDirWritable(): bool
-    {
-        if ($this->cacheDir === null) {
-            return false;
-        }
-
-        if (!is_dir($this->cacheDir)) {
-            @mkdir($this->cacheDir, 0775, true);
-        }
-
-        return is_dir($this->cacheDir) && is_writable($this->cacheDir);
+        return $this->sanitizer;
     }
 }

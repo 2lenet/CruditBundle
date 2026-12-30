@@ -28,6 +28,7 @@ services:
             - !tagged_iterator crudit.filterset
             - '@security.helper'
             - '@request_stack'
+            - '@?logger'
 
     Lle\CruditBundle\Resolver\FieldResolver:
         arguments: ['@Lle\CruditBundle\Registry\FieldRegistry',  '@property_accessor', '@property_info']
@@ -58,13 +59,141 @@ services:
             - !tagged_iterator crudit.menu
             - '@Lle\CruditBundle\Provider\ConfigProvider'
 
+    Lle\CruditBundle\Builder\MenuBuilder: ~
+
+    Lle\CruditBundle\Menu\ActiveMenuMatcher: ~
+
+    Lle\CruditBundle\Builder\BreadcrumbBuilder: ~
+
+    Lle\CruditBundle\Routing\HomeUrl: ~
+
+    # Tagged ux_icons.finder by autoconfiguration (ux:icons:lock)
+    Lle\CruditBundle\Icon\MenuIconFinder: ~
+
+    Lle\CruditBundle\Icon\ActionIconFinder:
+        arguments:
+            $configs: !tagged_iterator crudit.config
+            $logger: '@?logger'
+
     Lle\CruditBundle\Twig\CruditExtension:
         arguments:
-            - '@Lle\CruditBundle\Registry\MenuRegistry'
+            - '@Lle\CruditBundle\Builder\MenuBuilder'
             - '@router'
             - '@doctrine.orm.entity_manager'
             - '@parameter_bag'
             - '@workflow.registry'
+            - '@Lle\CruditBundle\Menu\ActiveMenuMatcher'
+        tags: [twig.extension]
+
+    Lle\CruditBundle\Twig\SidebarExtension:
+        arguments: ['@request_stack']
+        tags: [twig.extension]
+
+    Lle\CruditBundle\Twig\LayoutExtension:
+        arguments: ['%lle_crudit.layout%', '@?logger']
+        tags: [twig.extension]
+
+    # Functions declared by #[AsTwigFunction] (autoconfiguration)
+    Lle\CruditBundle\Twig\UserExtension:
+        arguments:
+            $tokenStorage: '@security.token_storage'
+            $logoutUrlGenerator: '@?security.logout_url_generator'
+            $logger: '@?logger'
+            $impersonateUrlGenerator: '@?security.impersonate_url_generator'
+            $urlGenerator: '@router'
+            $homeUrl: '@Lle\CruditBundle\Routing\HomeUrl'
+            $exitRoute: '%lle_crudit.exit_impersonation_path%'
+
+    Lle\CruditBundle\Twig\BreadcrumbExtension: ~
+
+    Lle\CruditBundle\Twig\FormThemesExtension:
+        arguments: ['%twig.form.resources%']
+
+    # crudit_action_state() by #[AsTwigFunction]
+    Lle\CruditBundle\Action\ActionResolver:
+        arguments:
+            $authorizationChecker: '@security.authorization_checker'
+            $hideIfDisabled: '%lle_crudit.hide_if_disabled%'
+            $deleteHideIfDisabled: '%lle_crudit.delete_hide_if_disabled%'
+
+    Lle\CruditBundle\Action\PageActionsBuilder: ~
+
+    Lle\CruditBundle\Builder\TableViewBuilder: ~
+
+    # The status of a record, beside its title (lot 3.3.a)
+    Lle\CruditBundle\Brick\ShowBrick\ShowStatus: ~
+
+    Lle\CruditBundle\Brick\ShowBrick\ShowMode: ~
+
+    Lle\CruditBundle\Builder\FilterViewBuilder: ~
+
+    Lle\CruditBundle\Builder\PagerViewBuilder: ~
+
+    Lle\CruditBundle\Builder\ExportViewBuilder: ~
+
+    # The summary of the errors of a form (lot 3.2.d)
+    Lle\CruditBundle\Builder\FormErrorSummaryBuilder: ~
+
+    # Function declared by #[AsTwigFunction] (autoconfiguration)
+    Lle\CruditBundle\Twig\TableExtension: ~
+
+    # crudit_eip(), the edition in place of the fields (lot 3.4.b)
+    Lle\CruditBundle\Twig\EditInPlaceExtension:
+        arguments:
+            $authorizationChecker: '@security.authorization_checker'
+            $router: '@router'
+            $crudit: '@Lle\CruditBundle\Twig\CruditExtension'
+            $translator: '@translator'
+            $csrfTokenManager: '@security.csrf.token_manager'
+            $secret: '%kernel.secret%'
+
+    Lle\CruditBundle\Twig\PagerExtension: ~
+
+    Lle\CruditBundle\Twig\FormErrorsExtension: ~
+
+    Lle\CruditBundle\Twig\ExportExtension: ~
+
+    Lle\CruditBundle\Workflow\WorkflowStates:
+        arguments:
+            $registry: '@workflow.registry'
+            $authorizationChecker: '@security.authorization_checker'
+
+    Lle\CruditBundle\Workflow\WorkflowCounter: ~
+
+    # The status in the form of the record that is its own form
+    Lle\CruditBundle\Workflow\RecordStatus: ~
+    Lle\CruditBundle\Workflow\PreviewChanges:
+        arguments: ['@?doctrine']
+
+    # crudit_workflow() and crudit_workflow_counters() by #[AsTwigFunction]
+    Lle\CruditBundle\Twig\WorkflowExtension: ~
+
+    # Test declared by #[AsTwigTest] (autoconfiguration)
+    Lle\CruditBundle\Twig\FieldExtension: ~
+
+    # crudit_form_flattened(), crudit_form_has_required(), crudit_form_field_deprecations() by #[AsTwigFunction]
+    Lle\CruditBundle\Twig\FormExtension: ~
+
+    Lle\CruditBundle\Filter\SavedFilterManager:
+        arguments:
+            $registry: '@?doctrine'
+            $enabled: '%lle_crudit.saved_filters.enabled%'
+            $max: '%lle_crudit.saved_filters.max%'
+            $maxSize: '%lle_crudit.saved_filters.max_size%'
+
+    Lle\CruditBundle\Search\GlobalSearch:
+        arguments:
+            $propertyAccessor: '@property_accessor'
+            $entities: '%lle_crudit.search.entities%'
+            $screens: '%lle_crudit.search.screens%'
+            $minLength: '%lle_crudit.search.min_length%'
+            $logger: '@?logger'
+            $debug: '%kernel.debug%'
+
+    Lle\CruditBundle\Twig\SearchExtension:
+        arguments:
+            $enabled: '%lle_crudit.search.enabled%'
+            $minLength: '%lle_crudit.search.min_length%'
         tags: [twig.extension]
 
     Lle\CruditBundle\Twig\CruditTelephoneCallFilterExtension:
@@ -76,7 +205,6 @@ services:
     Lle\CruditBundle\Twig\RouteFilteredLinkExtension:
         arguments:
             - '@router'
-            - '@doctrine.orm.entity_manager'
         tags: [twig.extension]
 
     Lle\CruditBundle\Twig\SanitizerExtension:
@@ -104,7 +232,7 @@ services:
             $exporters: !tagged_iterator crudit.exporter
 
     Lle\CruditBundle\Exporter\:
-        exclude: '../../Exporter/{Exporter.php,ExportParams.php,Pdf}'
+        exclude: '../../Exporter/{Exporter.php,ExportParams.php,DownloadCookie.php,Pdf}'
         resource: '../../Exporter'
         tags: ['crudit.exporter']
 
@@ -128,11 +256,7 @@ services:
             - '@security.token_storage'
 
     Lle\CruditBundle\Service\SanitizerService:
-        arguments:
-            $cacheDir: '%kernel.cache_dir%/htmlpurifier'
-    Lle\CruditBundle\Service\CKEditorSanitizer:
-        arguments:
-            $cacheDir: '%kernel.cache_dir%/htmlpurifier'
+        arguments: ['%lle_crudit.sanitizer.extra_elements%']
     Lle\CruditBundle\Contracts\SanitizerInterface: '@Lle\CruditBundle\Service\SanitizerService'
 
     Lle\CruditBundle\Twig\CruditActionExtension:

@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace Lle\CruditBundle\Builder;
 
-use Lle\CruditBundle\Brick\FormBrick\FormConfig;
 use Lle\CruditBundle\Brick\TabBrick\TabConfig;
 use Lle\CruditBundle\Contracts\BrickConfigInterface;
 use Lle\CruditBundle\Contracts\CrudConfigInterface;
@@ -21,38 +20,19 @@ class BrickBuilder
 {
     use RoleGrantedTrait;
 
-    /**
-     * @param AuthorizationCheckerInterface|null $authorizationChecker without it (BrickBuilder created by hand),
-     *                                                                 no role is checked, as before 1.23;
-     *                                                                 deprecated, required in 2.0
-     */
     public function __construct(
         private readonly BrickProvider $brickProvider,
-        ?AuthorizationCheckerInterface $authorizationChecker = null,
+        private readonly AuthorizationCheckerInterface $authorizationChecker,
         private readonly ?ConfigProvider $configProvider = null,
     ) {
-        if ($authorizationChecker === null) {
-            trigger_deprecation(
-                '2lenet/crudit-bundle',
-                '1.23',
-                'Creating "%s" without an authorization checker is deprecated: no brick role is checked.'
-                . ' The argument will be required in 2.0.',
-                static::class,
-            );
-        }
-        $this->authorizationChecker = $authorizationChecker;
     }
 
     /**
-     * Role of a brick inside another one (tab...). The role of a form brick is checked by FormFactory
-     * with the resource, like its template: a voter may only grant it for this resource.
+     * A brick of a page made ready to be built: its CRUD, its page and its id (and those of its children), the id from
+     * its position in the page. Also used by the preview of the status (TraitCrudController::statusPreview()), which
+     * builds the form of the record alone, with the same id.
      */
-    public function isChildRoleGranted(BrickConfigInterface $brickConfig): bool
-    {
-        return get_class($brickConfig) === FormConfig::class || $this->isRoleGranted($brickConfig->getRole());
-    }
-
-    private function init(
+    public function prepare(
         CrudConfigInterface $crudConfig,
         string $pageKey,
         int $position,
@@ -86,7 +66,7 @@ class BrickBuilder
     {
         $bricks = [];
         foreach ($crudConfig->getBrickConfigs()[$pageKey] as $k => $brickConfig) {
-            $this->init($crudConfig, $pageKey, $k, $brickConfig);
+            $this->prepare($crudConfig, $pageKey, $k, $brickConfig);
             if ($this->isRoleGranted($brickConfig->getRole())) {
                 $bricks[] = $this->buildBrick($crudConfig, $pageKey, $brickConfig);
             }
@@ -112,7 +92,7 @@ class BrickBuilder
     {
         foreach ($crudConfig->getBrickConfigs() as $pageKey => $page) {
             foreach ($page as $k => $brickConfig) {
-                $this->init($crudConfig, $pageKey, $k, $brickConfig);
+                $this->prepare($crudConfig, $pageKey, $k, $brickConfig);
                 if ($brickConfig->getId() === $id) {
                     return $this->isRoleGranted($brickConfig->getRole())
                         ? $this->buildBrick($crudConfig, $pageKey, $brickConfig)
