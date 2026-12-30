@@ -188,7 +188,7 @@ class GlobalSearch
         $results = [];
 
         foreach ($this->links($this->menuBuilder->build('menu_side'), null) as [$link, $parent]) {
-            $label = $this->translator->trans((string) $link->getLibelle());
+            $label = $this->translator->trans((string) $link->getLibelle(), [], $link->getTranslationDomain());
             if (!str_contains($this->fold($label), $needle)) {
                 continue;
             }
@@ -234,7 +234,7 @@ class GlobalSearch
             if ($element->getPath() !== null) {
                 yield [$element, $parent];
             }
-            yield from $this->links($element->getChildren(), $this->translator->trans((string) $element->getLibelle()));
+            yield from $this->links($element->getChildren(), $this->translator->trans((string) $element->getLibelle(), [], $element->getTranslationDomain()));
         }
     }
 

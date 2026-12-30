@@ -31,11 +31,7 @@ class CsvExporter extends AbstractExporter
 
     public function export(iterable $resources, ExportParams $params, array $total = []): string
     {
-        $path = tempnam(sys_get_temp_dir(), Exporter::CSV);
-
-        if ($path === false) {
-            throw new ExporterException("Unknown CSV exporter error");
-        }
+        $path = $this->createTempPath(Exporter::CSV);
 
         try {
             $this->write($path, $resources, $params);
@@ -52,17 +48,19 @@ class CsvExporter extends AbstractExporter
     private function write(string $path, iterable $resources, ExportParams $params): void
     {
         $file = fopen($path, "w");
+        if ($file === false) {
+            throw new ExporterException("Unknown CSV exporter error");
+        }
         $headersAdded = false;
 
-        if ($file) {
+        try {
             if ($params->getBom()) {
                 fwrite($file, "\xEF\xBB\xBF");
             }
             /** @var ResourceView $resource */
             foreach ($resources as $resource) {
                 if ($params->getIncludeHeaders() && !$headersAdded) {
-                    $headers = $this->getHeaders($resource->getFields());
-                    fputcsv($file, $headers, $params->getSeparator());
+                    $this->writeLine($file, $this->getHeaders($resource->getFields()), $params);
                     $headersAdded = true;
                 }
 
@@ -73,10 +71,21 @@ class CsvExporter extends AbstractExporter
                     $line[] = $this->getValue($field);
                 }
 
-                fputcsv($file, $line, $params->getSeparator());
+                $this->writeLine($file, $line, $params);
             }
+        } finally {
             fclose($file);
         }
+    }
+
+    /**
+     * @param resource $file
+     * @param string[] $cells
+     */
+    private function writeLine($file, array $cells, ExportParams $params): void
+    {
+        // the empty escape character: "\" is not an escape in CSV (and its default is deprecated since PHP 8.4)
+        fputcsv($file, array_map($this->neutralizeFormula(...), $cells), $params->getSeparator(), '"', '');
     }
 
     protected function getHeaders(array $fields): array

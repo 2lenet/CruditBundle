@@ -17,6 +17,7 @@ use Lle\CruditBundle\Contracts\CrudConfigInterface;
 use Lle\CruditBundle\Contracts\DatasourceInterface;
 use Lle\CruditBundle\Contracts\FilterSetInterface;
 use Lle\CruditBundle\Datasource\DatasourceParams;
+use Lle\CruditBundle\Datasource\SortProperty;
 use Lle\CruditBundle\Dto\Action\DeleteAction;
 use Lle\CruditBundle\Dto\Action\EditAction;
 use Lle\CruditBundle\Dto\Action\ItemAction;
@@ -27,6 +28,7 @@ use Lle\CruditBundle\Dto\Path;
 use Lle\CruditBundle\Dto\ShowAlert;
 use Lle\CruditBundle\Exporter\Exporter;
 use Lle\CruditBundle\Exporter\ExportParams;
+use Lle\CruditBundle\Security\DefaultRoleGenerator;
 use Symfony\Component\DependencyInjection\ParameterBag\ParameterBagInterface;
 use Symfony\Component\Form\FormInterface;
 use Symfony\Component\HttpFoundation\Request;
@@ -182,8 +184,15 @@ abstract class AbstractCrudConfig implements CrudConfigInterface
         return $this->datasource;
     }
 
-    public function getDatasourceParams(Request $request, ?string $sessionKey = null): DatasourceParams
-    {
+    /**
+     * @param string[]|null $sortableProperties the properties the request may sort on,
+     *                                          by default the sortable fields of the INDEX
+     */
+    public function getDatasourceParams(
+        Request $request,
+        ?string $sessionKey = null,
+        ?array $sortableProperties = null,
+    ): DatasourceParams {
         // this session will be reset when the filters are reset (see Lle\CruditBundle\Filter\FilterState)
         $sessionKey = $sessionKey ?? $this->getDatasourceParamsKey();
         $params = $request->getSession()->get($sessionKey, [
@@ -212,13 +221,23 @@ abstract class AbstractCrudConfig implements CrudConfigInterface
 
         $sortField = $request->query->get(strtolower($name) . '_sort');
         $sortOrder = $request->query->get(strtolower($name) . '_sort_order');
-        if ($sortField !== null) {
-            $params['sorts'] = [[$sortField, $sortOrder]];
+        // The sort is concatenated into the DQL ORDER BY: only a property path and an ASC/DESC order pass.
+        // The path must also be a sortable column of the list, otherwise a property never displayed
+        // (even of a joined entity) could be sorted on and guessed from the order of the rows.
+        if ($sortField !== null && preg_match(SortProperty::FIELD_PATTERN, $sortField) === 1) {
+            $sortableProperties ??= SortProperty::sortablePropertiesOf(
+                $this->getFields(CrudConfigInterface::INDEX),
+                $this->getSortableField(),
+            );
+            if (in_array($sortField, $sortableProperties, true)) {
+                $params['sorts'] = [[$sortField, SortProperty::normalizeOrder($sortOrder)]];
+            }
         }
 
         $request->getSession()->set($sessionKey, $params);
 
-        return new DatasourceParams(...array_values($params));
+        return (new DatasourceParams(...array_values($params)))
+            ->setSortableField($this->getSortableField());
     }
 
     public function setDatasourceOffset(Request $request, int $offset, ?string $sessionKey = null): void
@@ -343,18 +362,11 @@ abstract class AbstractCrudConfig implements CrudConfigInterface
             // its roles as its id: the key is only an index.
             foreach ($tabs as $key => $bricks) {
                 $tab = $bricks instanceof Tab ? $bricks : Tab::new((string) $key, is_array($bricks) ? $bricks : [$bricks]);
-                $label = $tab->getLabel();
-
-                if ($this->mustGenerateDefaultRole()) {
-                    foreach ($tab->getBricks() as $brick) {
-                        if (!$brick->getRole()) {
-                            $brick->setRole($this->getRoleBrick($brick, $label));
-                        }
-                    }
-                    $tab->setRole($tab->getRole() ?? $this->getRoleTab($label));
-                }
-
                 $tabConf->addTab($tab);
+            }
+
+            if ($this->getName()) {
+                DefaultRoleGenerator::applyToTabConfig($this->getName(), $tabConf);
             }
 
             return $tabConf;
@@ -365,25 +377,12 @@ abstract class AbstractCrudConfig implements CrudConfigInterface
 
     public function getRoleTab(string $label): string
     {
-         return sprintf(
-             'ROLE_%s_%s_%s',
-             $this->getName(),
-             'TAB',
-             strtoupper(str_replace('tab.', '', $label))
-         );
+        return DefaultRoleGenerator::tab((string)$this->getName(), $label);
     }
 
     public function getRoleBrick(BrickConfigInterface $brick, string $label): string
     {
-        $brickClass = get_class($brick);
-        $brickClassPart = explode('\\', $brickClass);
-
-        return sprintf(
-            'ROLE_%s_%s_%s',
-            $this->getName(),
-            strtoupper(str_replace('Config', '', end($brickClassPart))),
-            strtoupper(str_replace('tab.', '', $label))
-        );
+        return DefaultRoleGenerator::brick((string)$this->getName(), $brick, $label);
     }
 
     public function getTabs(): array
@@ -453,6 +452,46 @@ abstract class AbstractCrudConfig implements CrudConfigInterface
         return [];
     }
 
+    /**
+     * By default: the fields set editable in place in getFields() (for BASIC_FIELDS_KEYS and ADDITIONAL_FIELDS_KEYS)
+     * and in the list and show bricks of this crud that display its own resources (tabs included).
+     * Not those of a sublist: its cells sign their element and their field (EditInPlaceExtension::scope()), declared
+     * here they would be editable in every element of the crud.
+     * Override it to allow fields rendered elsewhere: custom template, custom JS...
+     *
+     * @return Field[]
+     */
+    public function getEipFields(): array
+    {
+        $fields = [];
+        foreach (array_merge(static::BASIC_FIELDS_KEYS, static::ADDITIONAL_FIELDS_KEYS) as $key) {
+            $fields[] = $this->getFields($key);
+        }
+
+        $className = $this->getDatasource()->getClassName();
+        foreach ($this->getBrickConfigs() as $brickConfigs) {
+            foreach ($brickConfigs as $brickConfig) {
+                foreach (array_merge([$brickConfig], $brickConfig->getChildren()) as $brick) {
+                    if (
+                        ($brick instanceof ListConfig || $brick instanceof ShowConfig)
+                        && $brick->setCrudConfig($this)->getDatasource()->getClassName() === $className
+                    ) {
+                        $fields[] = $brick->getFields();
+                    }
+                }
+            }
+        }
+
+        $eipFields = [];
+        array_walk_recursive($fields, function (mixed $field) use (&$eipFields): void {
+            if ($field instanceof Field && $field->getEditInPlace()) {
+                $eipFields[] = $field;
+            }
+        });
+
+        return $eipFields;
+    }
+
     public function getTotalFields(): array
     {
         return [];
@@ -492,11 +531,6 @@ abstract class AbstractCrudConfig implements CrudConfigInterface
     public function setParameterBag(ParameterBagInterface $parameterBag): void
     {
         $this->parameterBag = $parameterBag;
-    }
-
-    public function mustGenerateDefaultRole(): bool
-    {
-        return (bool)$this->parameterBag->get('lle_crudit.generate_default_role');
     }
 
     /**

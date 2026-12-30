@@ -154,6 +154,10 @@ class TabConfig extends AbstractBrickConfig
         return \in_array($id, array_map(static fn (Tab $tab): ?string => $tab->getId(), $this->tabs), true);
     }
 
+    /**
+     * Every brick of every tab, whatever the role of the tab: used to compute the brick ids.
+     * Do not use it to decide what to build or display, BrickBuilder checks the roles of the tabs and bricks.
+     */
     public function getChildren(): array
     {
         $brickConfigs = [];

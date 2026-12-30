@@ -177,6 +177,7 @@ crudit:
         reset: "Réinitialiser"
         operator:
             contains: "Contient"
+            doesnotcontain: "Ne contient pas"
             startswith: "Débute par"
             endswith: "Termine par"
             isnull: "Est vide"
@@ -224,8 +225,11 @@ crudit:
                 bad_request: "Vous essayez de modifer une valeur inexistante."
             export: "L'export n'a pas pu être généré."
             delete: "Impossible de supprimer cet objet."
+            export_limit: "L'export contient trop de lignes : affinez les filtres et réessayez."
             resource_not_found: "La ressource n'a pas été trouvée."
             record_locked: "Vos modifications n'ont pas été enregistrées : cette fiche ne peut plus être modifiée."
+            csrf: "La page a expiré, l'action n'a pas été faite. Réessayez."
+            edit_locked: "Cette fiche ne peut plus être modifiée."
 
     error:
         generic:

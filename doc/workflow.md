@@ -78,6 +78,8 @@ of your project may decide element by element, and so limit the elements a user 
 elements…). The `RoleVoter` of Symfony ignores the subject, so the roles alone work as before. The route loads the
 element by its id (`find()` of the datasource), not through `buildQueryBuilder()`: as for the record and the edit
 screens, the perimeter of a user is the job of your voter.
+To **refuse** an element to a user who has the role, the default strategy of Symfony (`affirmative`) is not enough: see
+[security of the crud routes](crud.md#security-of-the-crud-routes).
 
 The roles of a screen (`Field::setRole()`, `ROLE_<CRUD>_SHOW`…) only decide what is displayed there (list, record,
 sublist): they do not forbid the transitions. A status displayed elsewhere (a sublist, a widget, a template of yours)
@@ -105,6 +107,15 @@ that sends the transition itself gives it with the field `_token`, and the field
 The CSRF protection of Symfony must be enabled (`framework.csrf_protection`, on by default with
 `symfony/security-csrf`): without it, `csrf_token()` does not exist in Twig and the field fails as soon as it is
 displayed.
+
+### Several workflows on the same entity
+
+By default, the field uses the first workflow of the entity. When it has several, name one on **each** field:
+
+```php
+Field::new('status', WorkflowField::class)->setOptions(['name' => 'order']);
+Field::new('reminder', WorkflowField::class)->setOptions(['name' => 'order_reminder']);
+```
 
 ### Counters
 

@@ -7,6 +7,12 @@ use Lle\CruditBundle\Contracts\FilterTypeInterface;
 
 class EntityFilterType extends AbstractFilterType
 {
+    /**
+     * Maximum number of selected ids. FilterState ignores a longer list, so that the ids shown in the filter are always
+     * those that filter the list.
+     */
+    public const MAX_IDS = 500;
+
     protected string $entityClass;
 
     protected ?string $dataRoute;
@@ -88,7 +94,14 @@ class EntityFilterType extends AbstractFilterType
         if (in_array($op, [FilterTypeInterface::OPERATOR_IS_NULL, FilterTypeInterface::OPERATOR_IS_NOT_NULL])) {
             $queryBuilder->andWhere($query);
         } elseif (isset($this->data['value']) && $this->data['value'] != '') {
-            $value = explode(',', $this->data['value']);
+            $value = array_slice(
+                array_values(array_unique(array_filter(
+                    array_map('trim', explode(',', (string)$this->data['value'])),
+                    fn(string $id) => $id !== '',
+                ))),
+                0,
+                self::MAX_IDS,
+            );
 
             $queryBuilder->andWhere($query);
             $queryBuilder->setParameter($paramname, $value);

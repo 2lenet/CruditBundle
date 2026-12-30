@@ -28,6 +28,8 @@
     {% set form = view.data.form %}
     {% form_theme form with crudit_form_themes() only %}
     {% set columns = view.data.columns|default(4) %}
+    {# canEdit() of the record: every field disabled, the reason above, nothing to save (FormFactory) #}
+    {% set locked = view.data.locked ?? null %}
     {# under a sublist (lot 3.3.c), the title of the form is the <h4> of its section: section_level 5 #}
     {% set section_level = view.data.section_level ?? (view.data.title is defined and view.data.title ? 3 : 2) %}
 
@@ -41,11 +43,14 @@
         {% endif %}
 
         {% set horizontal = view.data.options.horizontalForm ?? false %}
+        {% if locked is not null %}
+            <twig:LleCruditUi:Alert tone="info" class="crudit-form__locked">{{ locked is same as('') ? 'crudit.flash.error.edit_locked'|trans({}, 'LleCruditBundle') : locked|trans({}, view.data.translation_domain ?? 'messages') }}</twig:LleCruditUi:Alert>
+        {% endif %}
         {# The bar of the actions is outside the <form>: linked to it by its id #}
         {% set form_id = view.id is defined and view.id ? view.id ~ '-' ~ form.vars.name : form.vars.id %}
         {% set form_attributes = {class: 'crudit-form__form', autocomplete: 'off', id: form_id}|merge(ui_form_attr({
-            validate: not horizontal and (view.data.client_validation ?? true),
-            guard: not horizontal,
+            validate: not horizontal and locked is null and (view.data.client_validation ?? true),
+            guard: not horizontal and locked is null,
             dirty: view.data.submitted ?? false,
             submitted: view.data.submitted ?? false,
             summaryLevel: section_level,
@@ -67,7 +72,7 @@
                 :level="section_level"
             />
         {% endif %}
-        {% if crudit_form_has_required(form) %}
+        {% if locked is null and crudit_form_has_required(form) %}
             <p class="crudit-form__legend">{{ 'crudit.form.required_legend'|trans({}, 'LleCruditBundle') }}</p>
         {% endif %}
 
@@ -110,10 +115,10 @@
         {% if open == 'grid' %}</div>{% elseif open == 'section' %}</div></fieldset>{% endif %}
 
         {# A line added under a sublist: its buttons end the line, in the form; else the bar is under the form (outside it, linked by its id) #}
-        {% if horizontal %}{{ block('form_buttons') }}{% endif %}
+        {% if horizontal and locked is null %}{{ block('form_buttons') }}{% endif %}
         {{ form_end(form) }}
 
-        {% if not horizontal %}{% block form_buttons %}
+        {% if not horizontal and locked is null %}{% block form_buttons %}
             {% if view.data.cancel_path %}
                 {% set cancelHref = path(view.data.cancel_path.route, view.data.cancel_path.params) %}
             {% elseif view.data.back_url is defined and view.data.back_url %}

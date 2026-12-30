@@ -157,9 +157,9 @@ class FilterViewBuilderTest extends TestCase
         $item = $this->item(StringFilterType::new('name')->setPrimary(true), ['op' => 'contains', 'value' => 'boiler']);
 
         self::assertEqualsCanonicalizing(['id' => 'name', 'name' => 'filter_client_name', 'type' => 'text', 'operator' => 'contains', 'value' => 'boiler', 'primary' => true, 'hidden' => false, 'active' => true, 'summary' => 'boiler'], array_intersect_key($item, array_flip(['id', 'name', 'type', 'operator', 'value', 'primary', 'hidden', 'active', 'summary'])));
-        self::assertSame(['contains', 'startswith', 'endswith', 'eq', 'neq', 'isnull', 'isnotnull'], array_column($item['operators'], 'value'));
+        self::assertSame(['contains', 'doesnotcontain', 'startswith', 'endswith', 'eq', 'neq', 'isnull', 'isnotnull'], array_column($item['operators'], 'value'));
         self::assertSame('operator-contains', $item['operators'][0]['icon']);
-        self::assertSame([false, false, false, false, false, true, true], array_column($item['operators'], 'noValue'));
+        self::assertSame([false, false, false, false, false, false, true, true], array_column($item['operators'], 'noValue'));
     }
 
     public function testNoMainFilterByDefault(): void
@@ -270,7 +270,7 @@ class FilterViewBuilderTest extends TestCase
         self::assertSame('project/own.html.twig', $item['template']);
         self::assertSame('filter_client_name', $item['context']['id']);
         self::assertSame($own, $item['context']['filtertype']);
-        self::assertSame(['contains', 'startswith', 'endswith', 'eq', 'neq', 'isnull', 'isnotnull'], array_column($item['context']['operators'], 'value'));
+        self::assertSame(['contains', 'doesnotcontain', 'startswith', 'endswith', 'eq', 'neq', 'isnull', 'isnotnull'], array_column($item['context']['operators'], 'value'));
         self::assertTrue($item['active']);
     }
 }

@@ -4,21 +4,27 @@ declare(strict_types=1);
 
 namespace Lle\CruditBundle\Builder;
 
+use Lle\CruditBundle\Brick\TabBrick\TabConfig;
 use Lle\CruditBundle\Contracts\BrickConfigInterface;
 use Lle\CruditBundle\Contracts\CrudConfigInterface;
 use Lle\CruditBundle\Dto\BrickView;
 use Lle\CruditBundle\Exception\UnsupportedBrickConfigurationException;
 use Lle\CruditBundle\Provider\BrickProvider;
+use Lle\CruditBundle\Provider\ConfigProvider;
+use Lle\CruditBundle\Security\DefaultRoleGenerator;
+use Lle\CruditBundle\Security\RoleGrantedTrait;
 use Symfony\Component\HttpFoundation\Request;
+use Symfony\Component\Security\Core\Authorization\AuthorizationCheckerInterface;
 
 class BrickBuilder
 {
-    private BrickProvider $brickProvider;
+    use RoleGrantedTrait;
 
     public function __construct(
-        BrickProvider $brickProvider,
+        private readonly BrickProvider $brickProvider,
+        private readonly AuthorizationCheckerInterface $authorizationChecker,
+        private readonly ?ConfigProvider $configProvider = null,
     ) {
-        $this->brickProvider = $brickProvider;
     }
 
     /**
@@ -32,11 +38,27 @@ class BrickBuilder
         int $position,
         BrickConfigInterface $brickConfig,
     ): void {
+        // the bricks of the tabs have a default role (a tab has none), whatever the way the tab config is built
+        if ($brickConfig instanceof TabConfig && $crudConfig->getName()) {
+            DefaultRoleGenerator::applyToTabConfig($crudConfig->getName(), $brickConfig);
+        }
+
         foreach (array_merge([$brickConfig], $brickConfig->getChildren()) as $k => $brick) {
+            $this->applyDefaultActionRoles($crudConfig, $brick);
             $brick->setCrudConfig($crudConfig);
             $brick->setPageKey($pageKey);
             $brick->setId(md5(get_class($crudConfig) . '-' . $pageKey . '-' . $position . '-' . $k));
         }
+    }
+
+    /** The actions of a brick without role get a default role (the role of the crud of a sublist is its own). */
+    private function applyDefaultActionRoles(CrudConfigInterface $crudConfig, BrickConfigInterface $brick): void
+    {
+        DefaultRoleGenerator::applyToBrickActions(
+            $crudConfig,
+            $brick,
+            $this->configProvider?->getConfigurators() ?? [],
+        );
     }
 
     /** @return BrickView[] */
@@ -45,7 +67,9 @@ class BrickBuilder
         $bricks = [];
         foreach ($crudConfig->getBrickConfigs()[$pageKey] as $k => $brickConfig) {
             $this->prepare($crudConfig, $pageKey, $k, $brickConfig);
-            $bricks[] = $this->buildBrick($crudConfig, $pageKey, $brickConfig);
+            if ($this->isRoleGranted($brickConfig->getRole())) {
+                $bricks[] = $this->buildBrick($crudConfig, $pageKey, $brickConfig);
+            }
         }
 
         return $bricks;
@@ -70,17 +94,50 @@ class BrickBuilder
             foreach ($page as $k => $brickConfig) {
                 $this->prepare($crudConfig, $pageKey, $k, $brickConfig);
                 if ($brickConfig->getId() === $id) {
-                    return $this->buildBrick($crudConfig, $pageKey, $brickConfig);
+                    return $this->isRoleGranted($brickConfig->getRole())
+                        ? $this->buildBrick($crudConfig, $pageKey, $brickConfig)
+                        : null;
                 }
                 foreach ($brickConfig->getChildren() as $brickChild) {
                     if ($brickChild->getId() === $id) {
-                        return $this->buildBrick($crudConfig, $pageKey, $brickChild);
+                        $granted = $this->isRoleGranted($brickConfig->getRole())
+                            && in_array($brickChild, $this->getGrantedChildren($brickConfig), true);
+
+                        return $granted ? $this->buildBrick($crudConfig, $pageKey, $brickChild) : null;
                     }
                 }
             }
         }
 
         return null;
+    }
+
+    /**
+     * Children of a brick the user may see: the role of each tab and of each brick on the way is checked.
+     *
+     * @return BrickConfigInterface[]
+     */
+    private function getGrantedChildren(BrickConfigInterface $brickConfig): array
+    {
+        if ($brickConfig instanceof TabConfig) {
+            $bricks = [];
+            foreach ($brickConfig->getTabs() as $tab) {
+                if ($this->isRoleGranted($tab->getRole())) {
+                    $bricks = array_merge($bricks, $tab->getBricks());
+                }
+            }
+        } else {
+            $bricks = $brickConfig->getChildren();
+        }
+
+        $children = [];
+        foreach ($bricks as $brick) {
+            if ($this->isChildRoleGranted($brick)) {
+                $children = array_merge($children, [$brick], $this->getGrantedChildren($brick));
+            }
+        }
+
+        return $children;
     }
 
     public function bindRequest(Request $request): void

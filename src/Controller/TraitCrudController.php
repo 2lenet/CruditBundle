@@ -8,14 +8,17 @@ use Lle\CruditBundle\Action\ActionView;
 use Lle\CruditBundle\Brick\FormBrick\FormConfig;
 use Lle\CruditBundle\Contracts\CrudConfigInterface;
 use Lle\CruditBundle\Datasource\DatasourceParams;
+use Lle\CruditBundle\Dto\Action\EditAction;
 use Lle\CruditBundle\Dto\Field\Field;
 use Lle\CruditBundle\Dto\FieldView;
+use Lle\CruditBundle\Exception\ExportLimitException;
 use Lle\CruditBundle\Exception\ExporterException;
 use Lle\CruditBundle\Exporter\DownloadCookie;
 use Lle\CruditBundle\Exporter\Exporter;
 use Lle\CruditBundle\Filter\FilterState;
 use Lle\CruditBundle\Resolver\FieldResolver;
 use Lle\CruditBundle\Resolver\ResourceResolver;
+use Lle\CruditBundle\Routing\AutocompleteAccessRouter;
 use Lle\CruditBundle\Service\NavigationStack;
 use Lle\CruditBundle\Twig\EditInPlaceExtension;
 use Lle\CruditBundle\Workflow\PreviewChanges;
@@ -54,6 +57,7 @@ trait TraitCrudController
     {
         $resource = $this->getResource($request, false);
         if (!$resource) {
+            $this->denyAccessUnlessGranted('ROLE_' . $this->config->getName() . '_SHOW');
             $this->addFlash('danger', 'crudit.flash.error.resource_not_found');
 
             return $this->redirectToRoute($this->config->getRootRoute() . "_index");
@@ -86,12 +90,23 @@ trait TraitCrudController
     {
         $resource = $this->getResource($request, false);
         if (!$resource) {
+            $this->denyAccessUnlessGranted('ROLE_' . $this->config->getName() . '_EDIT');
             $this->addFlash('danger', 'crudit.flash.error.resource_not_found');
 
             return $this->redirectToRoute($this->config->getRootRoute() . "_index");
         }
 
         $this->denyAccessUnlessGranted('ROLE_' . $this->config->getName() . '_EDIT', $resource);
+
+        $locked = $this->editLockedMessage($resource, $this->container->get('translator'));
+        if ($locked !== null) {
+            $this->addFlash('danger', $locked);
+            $show = $this->isGranted('ROLE_' . $this->config->getName() . '_SHOW', $resource);
+
+            return $show
+                ? $this->redirectToRoute($this->config->getRootRoute() . '_show', ['id' => $id])
+                : $this->redirectToRoute($this->config->getRootRoute() . '_index');
+        }
 
         $views = $this->getBrickBuilder()->build($this->config, CrudConfigInterface::EDIT);
         $response = $this->render('@LleCrudit/crud/index.html.twig', ['views' => $views]);
@@ -110,15 +125,23 @@ trait TraitCrudController
         return $this->getBrickResponseCollector()->handle($request, $response);
     }
 
-    #[Route('/delete/{id}')]
+    #[Route('/delete/{id}', methods: ['POST'])]
     public function delete(Request $request): Response
     {
+        if (!$this->isCsrfValid($request)) {
+            return $this->redirectInvalidCsrf($request);
+        }
+
         $resource = $this->getResource($request, false);
         if (!$resource) {
+            $this->denyAccessUnlessGranted('ROLE_' . $this->config->getName() . '_DELETE');
             $this->addFlash('danger', 'crudit.flash.error.resource_not_found');
 
             return $this->redirectToRoute($this->config->getRootRoute() . "_index");
         }
+
+        $this->denyAccessUnlessGranted('ROLE_' . $this->config->getName() . '_DELETE', $resource);
+
         if (method_exists($resource, 'canDelete')) {
             $check = $resource->canDelete();
 
@@ -129,15 +152,10 @@ trait TraitCrudController
             }
         }
 
-        $this->denyAccessUnlessGranted('ROLE_' . $this->config->getName() . '_DELETE', $resource);
-
         $dataSource = $this->config->getDatasource();
         $dataSource->delete($dataSource->getIdentifier($resource));
 
-        $stack = $request->hasSession()
-            ? (json_decode($request->getSession()->get(NavigationStack::SESSION_KEY, '[]'), true) ?? [])
-            : [];
-        $backUrl = !empty($stack) ? end($stack) : null;
+        $backUrl = NavigationStack::peekFrom($request);
 
         if ($backUrl && str_contains($backUrl, 'show')) {
             if ($route = $request->attributes->get('_route')) {
@@ -180,7 +198,12 @@ trait TraitCrudController
     #[Route('/sort', methods: ['POST'])]
     public function sort(Request $request): JsonResponse
     {
-        $this->denyAccessUnlessGranted('ROLE_' . $this->config->getName() . '_EDIT');
+        try {
+            $this->denyAccessUnlessCsrfValid($request);
+            $this->denyAccessUnlessGranted('ROLE_' . $this->config->getName() . '_EDIT');
+        } catch (AccessDeniedException) {
+            return new JsonResponse(['status' => 'ko'], Response::HTTP_FORBIDDEN);
+        }
 
         $sortField = $this->config->getSortableField();
         if ($sortField === null) {
@@ -188,11 +211,24 @@ trait TraitCrudController
         }
 
         $ids = json_decode($request->getContent(), true);
-        if (!is_array($ids)) {
-            return new JsonResponse(['sattus' => 'ko'], Response::HTTP_BAD_REQUEST);
+        if (!$this->isValidSortIds($ids)) {
+            return new JsonResponse(['status' => 'ko'], Response::HTTP_BAD_REQUEST);
         }
 
-        $this->config->getDatasource()->applySort($ids, $sortField);
+        // a voter can refuse to edit some of the entities: nothing is saved then
+        $dataSource = $this->config->getDatasource();
+        try {
+            foreach ($ids as $id) {
+                $entity = $dataSource->get($id);
+                if ($entity !== null) {
+                    $this->denyAccessUnlessGranted('ROLE_' . $this->config->getName() . '_EDIT', $entity);
+                }
+            }
+        } catch (AccessDeniedException) {
+            return new JsonResponse(['status' => 'ko'], Response::HTTP_FORBIDDEN);
+        }
+
+        $dataSource->applySort($ids, $sortField);
 
         return new JsonResponse(['status' => 'ok']);
     }
@@ -200,20 +236,24 @@ trait TraitCrudController
     #[Route('/autocomplete')]
     public function autocomplete(Request $request): Response
     {
+        $this->denyAccessUnlessAutocompleteGranted($request);
+
         $dataSource = $this->config->getDatasource();
         $res = [];
-        $offset = $request->query->getInt('offset');
+        $offset = min(max(0, $request->query->getInt('offset')), AutocompleteLimits::MAX_OFFSET);
         $limit = $request->query->getInt('limit');
+        $limit = $limit > 0 ? min($limit, AutocompleteLimits::MAX_LIMIT) : AutocompleteLimits::DEFAULT_LIMIT;
+        $query = $this->getAutocompleteQueryTerm($request);
 
         $rqParams = new DatasourceParams(
             $limit,
             $offset,
             []
         );
-        $nbItems = $dataSource->autocompleteCountQuery($request->query->get("q", ""));
+        $nbItems = $dataSource->autocompleteCountQuery($query);
 
         $items = $dataSource->autocompleteQuery(
-            $request->query->get("q", ""),
+            $query,
             $this->config->getDefaultAutocompleteSort() ?? $this->config->getDefaultSort(),
             $rqParams
         );
@@ -242,7 +282,7 @@ trait TraitCrudController
      * text of the toast, `fieldsToUpdate` the HTML of other cells (CrudConfig::fieldsToUpdate()). An error: status ko,
      * the message of the validator (or the generic one), HTTP 4xx; the value is not saved.
      */
-    #[Route('/editdata/{id}')]
+    #[Route('/editdata/{id}', methods: ['GET', 'POST'])]
     public function editdata(
         string $id,
         Request $request,
@@ -252,8 +292,6 @@ trait TraitCrudController
         EditInPlaceExtension $eip,
     ): Response {
         try {
-            $this->denyAccessUnlessGranted('ROLE_' . $this->config->getName() . '_EDIT');
-
             $dataSource = $this->config->getDatasource();
 
             // GET: the control of an editor that is built by the server (a choice, an entity), see eipControl()
@@ -272,13 +310,22 @@ trait TraitCrudController
 
             // One field at a time: {"<field>": <value>}
             $data = json_decode((string) $request->request->get("data", "{}"), true);
-            $item = is_array($data) && count($data) === 1 ? $this->getResource($request) : null;
+            $item = $this->eipResource($request);
 
-            if (!$item) {
+            if (!$item || !is_array($data) || count($data) !== 1) {
                 return new JsonResponse([
                     "status" => "ko",
                     "message" => $translator->trans("crudit.flash.error.eip.bad_request", [], "LleCruditBundle"),
                 ], Response::HTTP_BAD_REQUEST);
+            }
+
+            // canEdit() of the resource, as the button "Edit" (EditAction)
+            $locked = $this->editLockedMessage($item, $translator);
+            if ($locked !== null) {
+                return new JsonResponse([
+                    "status" => "ko",
+                    "message" => $locked,
+                ], Response::HTTP_FORBIDDEN);
             }
 
             // The same rights as the editor that was shown: a field that is not editable in place, locked by
@@ -329,11 +376,34 @@ trait TraitCrudController
                 "message" => $translator->trans("crudit.flash.error.eip.access_denied", [], "LleCruditBundle"),
             ], Response::HTTP_FORBIDDEN);
         } catch (\Exception $e) {
+            $this->getLogger()?->warning(
+                'Edit in place failed on route "{route}": {message}',
+                [
+                    'route' => $request->attributes->get('_route'),
+                    'message' => $e->getMessage(),
+                    'exception' => $e,
+                ],
+            );
+
             return new JsonResponse([
                 "status" => "ko",
                 "message" => $translator->trans("crudit.flash.error.eip.generic", [], "LleCruditBundle"),
             ], Response::HTTP_BAD_REQUEST);
         }
+    }
+
+    /**
+     * The element edited in place, never a new one, once its ROLE_<CRUD>_EDIT is granted with the element (a voter may
+     * decide). For an unknown id, the role alone: the answer does not tell a user without the role that it is unknown.
+     *
+     * @throws AccessDeniedException
+     */
+    private function eipResource(Request $request): ?object
+    {
+        $item = $this->getResource($request, false);
+        $this->denyAccessUnlessGranted('ROLE_' . $this->config->getName() . '_EDIT', $item);
+
+        return $item;
     }
 
     /**
@@ -344,13 +414,18 @@ trait TraitCrudController
     private function eipControl(Request $request, FieldResolver $fieldResolver, TranslatorInterface $translator, EditInPlaceExtension $eip): Response
     {
         $type = (string) $request->query->get('control');
-        $item = $this->getResource($request);
+        $item = $this->eipResource($request);
         $name = (string) $request->query->get('field');
         if (!in_array($type, ['choice', 'entity'], true) || !$item || $name === '') {
             return new JsonResponse([
                 'status' => 'ko',
                 'message' => $translator->trans('crudit.flash.error.eip.bad_request', [], 'LleCruditBundle'),
             ], Response::HTTP_BAD_REQUEST);
+        }
+
+        $locked = $this->editLockedMessage($item, $translator);
+        if ($locked !== null) {
+            return new JsonResponse(['status' => 'ko', 'message' => $locked], Response::HTTP_FORBIDDEN);
         }
 
         $field = $this->eipAllowedField($name, $item, $fieldResolver, $request, $eip);
@@ -368,12 +443,14 @@ trait TraitCrudController
     }
 
     /**
-     * The field that this request edits, if the user may edit it in this element: the first definition of the list or
-     * of the record that is editable in place (`setEditable()`) and that `setEditableIf()` and `editRole` allow. A field
-     * that no definition of this CRUD makes editable is accepted only with the scope that the cell signed
-     * (EditInPlaceExtension::scope(), bound to the address of this element and to the field, for some hours): the fields of
-     * a sublist are declared on the parent CRUD, and the request goes to the CRUD of the element. Then `editRole` is the one of the signature; `setEditableIf()` was checked at the
-     * rendering only. Else, nothing is made up from the name of the request.
+     * The field that this request edits, if the user may edit it in this element: the first field declared by
+     * CrudConfigInterface::getEipFields() that has this name (or this id) and that its role, `editRole` and
+     * `setEditableIf()` allow. A field that this CRUD does not declare is accepted only with the scope that the cell
+     * signed (EditInPlaceExtension::scope(), bound to the address of this element and to the field, for some hours): the
+     * fields of a sublist are declared on the parent CRUD, and the request goes to the CRUD of the element. Then
+     * `editRole` is the one of the signature; `setEditableIf()` was checked at the rendering only. Else, nothing is made
+     * up from the name of the request, and the refusal is logged with its reason. With `lle_crudit.eip_strict: false`
+     * (a project that migrates), the refusal is only logged: the field is accepted.
      *
      * @throws AccessDeniedException
      */
@@ -384,49 +461,53 @@ trait TraitCrudController
         Request $request,
         EditInPlaceExtension $eip,
     ): Field {
-        $fields = array_values(array_filter($this->eipFields($name), static fn (Field $field): bool => $field->getEditInPlace()));
+        $fields = array_filter(
+            $this->config->getEipFields(),
+            static fn (Field $field): bool => $field->getEditInPlace() && in_array($name, [$field->getName(), $field->getId()], true),
+        );
         foreach ($fields as $field) {
-            $role = $field->getOptions()['editRole'] ?? null;
+            $editRole = $field->getOptions()['editRole'] ?? null;
             $view = $fieldResolver->resolveView($field, $item, $this->config->getDatasource(), $this->config);
-            if ($view->isEditable($item) && (!$role || $this->isGranted($role, $item))) {
+            if (
+                $view->isEditable($item)
+                && ($field->getRole() === null || $this->isGranted($field->getRole()))
+                && (!$editRole || $this->isGranted($editRole, $item))
+            ) {
                 return $field;
             }
         }
         if ($fields !== []) {
-            throw $this->createAccessDeniedException();
+            $this->refuseEip($name, $request, 'role, editRole or editableIf not satisfied');
+
+            return reset($fields);
         }
 
         $scope = $eip->verifyScope((string) ($request->request->get('_scope') ?? $request->query->get('scope')), $request->getPathInfo(), $name);
-        if ($scope === null || ($scope['role'] && !$this->isGranted($scope['role'], $item))) {
-            throw $this->createAccessDeniedException();
+        if ($scope === null) {
+            $this->refuseEip($name, $request, sprintf('not declared in %s::getEipFields(), no valid scope', get_class($this->config)));
+        } elseif ($scope['role'] && !$this->isGranted($scope['role'], $item)) {
+            $this->refuseEip($name, $request, 'editRole not satisfied');
         }
 
         return Field::new($name)->setEditInPlace(true);
     }
 
     /**
-     * The fields of the list and of the record that have this name (the options of their display: choices, format…).
-     *
-     * @return list<Field>
+     * @throws AccessDeniedException unless `lle_crudit.eip_strict` is false
      */
-    private function eipFields(string $name): array
+    private function refuseEip(string $name, Request $request, string $reason): void
     {
-        $found = [];
-        $find = function (mixed $fields) use (&$find, &$found, $name): void {
-            if ($fields instanceof Field) {
-                if ($fields->getName() === $name) {
-                    $found[] = $fields;
-                }
-            } elseif (is_iterable($fields)) {
-                foreach ($fields as $field) {
-                    $find($field);
-                }
-            }
-        };
-        $find($this->config->getFields(CrudConfigInterface::INDEX));
-        $find($this->config->getFields(CrudConfigInterface::SHOW));
+        $strict = (bool) $this->getParameter('lle_crudit.eip_strict');
+        $this->getLogger()?->warning('Edit in place of "{field}" {outcome} on route "{route}": {reason}.', [
+            'field' => $name,
+            'outcome' => $strict ? 'refused' : 'allowed because lle_crudit.eip_strict is false',
+            'route' => $request->attributes->get('_route'),
+            'reason' => $reason,
+        ]);
 
-        return $found;
+        if ($strict) {
+            throw $this->createAccessDeniedException(sprintf('Field "%s" is not editable in place.', $name));
+        }
     }
 
     #[Route('/export')]
@@ -448,6 +529,13 @@ trait TraitCrudController
         $datasource = $this->config->getDatasource();
         $dsParams = $this->config->getDatasourceParams($request);
 
+        $params = $this->config->getExportParams($format);
+
+        // refused before loading anything
+        if ($params->getMaxRows() > 0 && $datasource->count($dsParams) > $params->getMaxRows()) {
+            return $this->exportFailed($request, $translator, 'crudit.flash.error.export_limit');
+        }
+
         // we request all of the filtered resources, so no limit
         $dsParams->setLimit(0);
         // Get all ressources i.e ask export on page 2 you also need the results from page 1
@@ -466,15 +554,16 @@ trait TraitCrudController
         };
 
         $totals = [];
-        if (count($this->config->getTotalFields()) > 0) {
+        $totalFields = $resolver->filterTotalFields($this->config->getTotalFields());
+        if (count($totalFields) > 0) {
             $dsParams = $this->config->getDatasourceParams($request);
             $dsParams->setCount($this->config->getDatasource()->count($dsParams));
             /** @var array $totalByField */
-            $totalByField = $this->config->getDatasource()->getTotals($dsParams, $this->config->getTotalFields());
+            $totalByField = $this->config->getDatasource()->getTotals($dsParams, $totalFields);
 
             $i = 0;
             $fieldViews = [];
-            foreach ($this->config->getTotalFields() as $field) {
+            foreach ($totalFields as $field) {
                 $i++;
 
                 $fieldView = new FieldView($field['field'], $totalByField[$i]);
@@ -487,8 +576,6 @@ trait TraitCrudController
             }
         }
 
-        $params = $this->config->getExportParams($format);
-
         try {
             $path = $exporter->export(
                 $generator(),
@@ -496,6 +583,8 @@ trait TraitCrudController
                 $params,
                 $totals,
             );
+        } catch (ExportLimitException) {
+            return $this->exportFailed($request, $translator, 'crudit.flash.error.export_limit');
         } catch (ExporterException) {
             return $this->exportFailed($request, $translator);
         }
@@ -543,15 +632,15 @@ trait TraitCrudController
      * A redirection with a flash would load the whole list in the frame, and that render would use the flash up. From a
      * link: the flash message on the list.
      */
-    private function exportFailed(Request $request, TranslatorInterface $translator): Response
+    private function exportFailed(Request $request, TranslatorInterface $translator, string $message = 'crudit.flash.error.export'): Response
     {
         if (DownloadCookie::token($request) === null) {
-            $this->addFlash('danger', 'crudit.flash.error.export');
+            $this->addFlash('danger', $message);
 
             return $this->redirectToRoute($this->config->getRootRoute() . "_index");
         }
 
-        $message = htmlspecialchars($translator->trans('crudit.flash.error.export', [], 'LleCruditBundle'), ENT_QUOTES);
+        $message = htmlspecialchars($translator->trans($message, [], 'LleCruditBundle'), ENT_QUOTES);
         $response = new Response(
             '<!DOCTYPE html><html lang="' . htmlspecialchars($request->getLocale(), ENT_QUOTES) . '"><head><meta charset="utf-8">'
             . '<title>' . $message . '</title></head><body><p data-crudit-export-error>' . $message . '</p></body></html>',
@@ -691,11 +780,12 @@ trait TraitCrudController
         ], $status);
 
         $resource = $this->getResource($request, false);
-        if ($resource === null) {
-            return $fail('crudit.flash.error.resource_not_found', Response::HTTP_NOT_FOUND);
-        }
+        // The role first (without resource for an unknown id): the answer does not tell which ids exist
         if (!$this->isGranted('ROLE_' . $this->config->getName() . '_EDIT', $resource)) {
             return $fail('crudit.workflow.forbidden', Response::HTTP_FORBIDDEN);
+        }
+        if ($resource === null) {
+            return $fail('crudit.flash.error.resource_not_found', Response::HTTP_NOT_FOUND);
         }
         $decision = $this->getShowMode()->resolve($this->config, $resource, true);
         if (!$decision->editable) {
@@ -740,6 +830,121 @@ trait TraitCrudController
         return new JsonResponse(['status' => 'ok', 'locked' => false] + $preview);
     }
 
+    protected function getSortMaxIds(): int
+    {
+        return 500;
+    }
+
+    /**
+     * A list of distinct ids, at most getSortMaxIds(), each one an int or a non empty string.
+     */
+    private function isValidSortIds(mixed $ids): bool
+    {
+        if (!is_array($ids) || !array_is_list($ids) || count($ids) > $this->getSortMaxIds()) {
+            return false;
+        }
+
+        return array_all($ids, fn(mixed $id) => is_int($id) || (is_string($id) && $id !== ''))
+            && count(array_unique($ids)) === count($ids);
+    }
+
+    /**
+     * Checks the "crudit" CSRF token, sent in the "_token" field of a form or in the "X-CSRF-Token" header.
+     * Protected so that a project which overrides a route (delete...) can call it.
+     */
+    protected function denyAccessUnlessCsrfValid(Request $request): void
+    {
+        if (!$this->isCsrfValid($request)) {
+            // AccessDeniedException (403), not InvalidCsrfTokenException: that one is an AuthenticationException,
+            // which the firewall turns into a redirection to the login page
+            throw new AccessDeniedException('Invalid CSRF token.');
+        }
+    }
+
+    private function isCsrfValid(Request $request): bool
+    {
+        $token = $request->request->get('_token') ?? $request->headers->get('X-CSRF-Token');
+
+        return is_string($token) && $this->isCsrfTokenValid('crudit', $token);
+    }
+
+    /**
+     * Page routes (delete, workflow): an expired token (tab opened before a new login...) gives a message
+     * rather than a bare 403 page, on the previous page (show, sublist...), or else on the list.
+     */
+    private function redirectInvalidCsrf(Request $request): RedirectResponse
+    {
+        $this->addFlash('danger', 'crudit.flash.error.csrf');
+
+        return $this->redirectToReferrer($request, $this->generateUrl($this->config->getRootRoute() . '_index'));
+    }
+
+    /**
+     * Three ways to be allowed, one per use of the autocomplete:
+     * - form fields, filters...: the route was noted in session when its URL was generated by the router
+     *   during a request of the user (see AutocompleteAccessRouter), and stays allowed for the whole session,
+     *   as long as the user and their roles do not change;
+     * - multiple search: ROLE_<CRUD>_SHOW, since each result leads to the show page
+     *   (the template only displays the entities the user has this role for);
+     * - ROLE_<CRUD>_INDEX: the user can already see the list.
+     * Roles are checked without resource.
+     *
+     * In an action of your own, two limits:
+     * - the route is noted only if its name ends with "_autocomplete" and its URL is generated by the router;
+     * - the roles checked are those of the CRUD of $this->config, whatever the entities your action returns.
+     */
+    protected function denyAccessUnlessAutocompleteGranted(Request $request): void
+    {
+        $token = $this->container->has('security.token_storage')
+            ? $this->container->get('security.token_storage')->getToken()
+            : null;
+        // Localized routes: "_route" has the locale suffix, the name given to the router is "_canonical_route".
+        $routes = array_filter([
+            $request->attributes->get('_canonical_route'),
+            $request->attributes->get('_route'),
+        ], is_string(...));
+
+        foreach ($routes as $route) {
+            if (AutocompleteAccessRouter::isNoted($request, $route, $token)) {
+                return;
+            }
+        }
+
+        if ($this->isGranted('ROLE_' . $this->config->getName() . '_INDEX')) {
+            return;
+        }
+
+        $this->denyAccessUnlessGranted('ROLE_' . $this->config->getName() . '_SHOW');
+    }
+
+    /**
+     * Search term limited to AutocompleteLimits::MAX_LENGTH characters and AutocompleteLimits::MAX_WORDS words.
+     */
+    private function getAutocompleteQueryTerm(Request $request): string
+    {
+        $query = mb_substr(trim((string)$request->query->get('q', '')), 0, AutocompleteLimits::MAX_LENGTH);
+        $words = array_filter(explode(' ', $query), fn(string $word) => $word !== '');
+
+        return implode(' ', array_slice($words, 0, AutocompleteLimits::MAX_WORDS));
+    }
+
+    /**
+     * Why the record cannot be edited (EditAction::lockedReasonOf(), the rule of the button "Edit"), translated as the
+     * button translates it: the reason of the record in the domain of the CRUD, the message of Crudit without one.
+     * Null: it can be edited.
+     */
+    private function editLockedMessage(object $resource, TranslatorInterface $translator): ?string
+    {
+        $reason = EditAction::lockedReasonOf($resource);
+        if ($reason === null) {
+            return null;
+        }
+
+        return $reason === ''
+            ? $translator->trans('crudit.flash.error.edit_locked', [], 'LleCruditBundle')
+            : $translator->trans($reason, [], $this->config->getTranslationDomain());
+    }
+
     private function getResource(Request $request, $allowCreate = true): ?object
     {
         $dataSource = $this->config->getDatasource();
@@ -756,10 +961,7 @@ trait TraitCrudController
 
     protected function redirectToReferrer(Request $request, string $default = "/"): RedirectResponse
     {
-        $stack = $request->hasSession()
-            ? (json_decode($request->getSession()->get(NavigationStack::SESSION_KEY, '[]'), true) ?? [])
-            : [];
-        $url = !empty($stack) ? end($stack) : $default;
+        $url = NavigationStack::peekFrom($request) ?? $default;
 
         return $this->redirect($url);
     }

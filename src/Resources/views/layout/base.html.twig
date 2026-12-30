@@ -17,6 +17,8 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
+    {# The token of the actions sent in POST (delete…), read by the controller confirm: doc/csrf.md #}
+    <meta name="crudit-csrf-token" content="{{ csrf_token('crudit') }}">
     {% block autorefresh %}{% endblock %}
     <title>{% block page_title %}{{ app_name ?? 'Crudit' }}{% endblock %}</title>
     {% block favicon %}

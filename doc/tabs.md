@@ -196,7 +196,7 @@ exemple
 
 A tab refused to the user is not shown, and its bricks are not built (its form is not bound, its counter not computed).
 If you want to limit your tab to a role you can pass a third parameter to the addTabs function like this (or
-`Tab::setRole()`; with `lle_crudit.generate_default_role`, `ROLE_<CRUD>_TAB_<LABEL>`)
+`Tab::setRole()`)
 
 ```php
 $tabConf = TabConfig::new();
@@ -205,6 +205,43 @@ $tabConf->adds('tab.subResource', [
         ->setFields($this->subResourceCrudConfig->getFields(CrudConfigInterface::INDEX))
 ], 'ROLE_TEST');
 ```
+
+A tab whose role is not granted is not built at all, and neither is a brick of a tab whose own role (`setRole()`) is not granted:
+their lists are not queried and their forms are not handled nor saved.
+The role of a form brick is checked with the resource (`is_granted(role, resource)`), like its template does,
+so that a voter can grant it for one resource only.
+
+**Behavior change (1.23.0):** the role of a brick of a tab (`setRole()`, or the generated one)
+is now checked for every type of brick. Before, only the form, sublist, history and template bricks checked it:
+a show, list, links, tag or controller brick was displayed to every user who could see the tab.
+Grant these roles to the users who must keep seeing these bricks.
+
+### Default roles
+
+A brick of a tab without `setRole()` gets a default role, always (1.24.0).
+A tab has no default role: like the parent of a menu, it is displayed when at least one of its bricks is granted,
+and hidden when none is. Only a role set with `setRole()` (or the third parameter of `adds()`) is required on the tab itself,
+and such a tab stays displayed, empty, when all its bricks are refused.
+A form counts when its role is granted for the record; a form under a sublist counts with its sublist only.
+A tab whose only bricks are hidden by `displayIf` is still displayed.
+`DefaultRoleGenerator::tab()` and `AbstractCrudConfig::getRoleTab()` remain as helpers to build a role for `setRole()`;
+nothing checks the generated tab role any more.
+
+| Element | Role | Example |
+|---|---|---|
+| brick of a tab | `ROLE_<CRUD>_<BRICK TYPE>_<TAB>` | sublist in `tab.infos`: `ROLE_BOOK_SUBLIST_INFOS` |
+
+The brick type is the short name of the brick config without `Config` and `Brick`
+(`SublistConfig`: `SUBLIST`, `EntityFileBrickConfig`: `ENTITYFILE`).
+Every part is upper case and only keeps letters and digits: `tab.delivery_billing` gives `DELIVERYBILLING`,
+so that a role never has more than four parts.
+Two bricks of the same type in the same tab share the same role: set one with `setRole()` to tell them apart.
+A role set with `setRole()` always wins, so an application can keep its own roles.
+
+A form brick inside a tab is checked with the resource only (`isGranted($role, $resource)`):
+a voter can grant it to a user who does not have the bare role (e.g. editing their own record).
+A form brick placed directly in the page (outside a `TabConfig`) also requires the bare role, without subject,
+like every top-level brick: a voter granting only on the resource is not enough.
 
 ## How to display the tab under certain conditions
 

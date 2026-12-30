@@ -131,14 +131,13 @@ class TabConfigTest extends TestCase
                 ];
             }
         };
-        $crud->setParameterBag(new ParameterBag(['lle_crudit.generate_default_role' => true]));
 
         $tabs = $crud->getTabConfig()?->getTabs() ?? [];
 
         self::assertSame(['y', 'z'], array_map(fn (Tab $tab) => $tab->getId(), $tabs));
-        self::assertStringEndsWith('_TAB_Y', (string) $tabs[0]->getRole());
+        self::assertNull($tabs[0]->getRole(), 'a tab has no default role');
         self::assertStringEndsWith('_TEMPLATE_Y', (string) $tabs[0]->getBricks()[0]->getRole());
-        self::assertStringEndsWith('_TAB_Z', (string) $tabs[1]->getRole());
+        self::assertStringEndsWith('_TEMPLATE_Z', (string) $tabs[1]->getBricks()[0]->getRole());
     }
 
     public function testTheCounterIsComputedOnTheRecord(): void

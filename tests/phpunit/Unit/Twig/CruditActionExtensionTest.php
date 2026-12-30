@@ -7,6 +7,7 @@ namespace phpunit\Unit\Twig;
 use Lle\CruditBundle\Action\ActionResolver;
 use Lle\CruditBundle\Action\PageActionsBuilder;
 use Lle\CruditBundle\Dto\Action\DeleteAction;
+use Lle\CruditBundle\Dto\Action\ItemAction;
 use Lle\CruditBundle\Dto\Action\ListAction;
 use Lle\CruditBundle\Dto\Path;
 use Lle\CruditBundle\Twig\CruditActionExtension;
@@ -59,6 +60,38 @@ class CruditActionExtensionTest extends TestCase
 
         self::assertSame('noreferrer', $extension->actionAttributes($this->builder()->build([$back])->inline[0])['rel']);
         self::assertSame('Delete “#4”?', $extension->actionAttributes($this->builder()->buildRow([$delete], new \stdClass(), 4)->others[0])['data-confirm-text']);
+    }
+
+    public function testADeletionIsSentInPost(): void
+    {
+        $extension = new CruditActionExtension($this->translator());
+        $confirmed = DeleteAction::new('action.delete', Path::new('app_client_delete'))->setConfirmModal(true);
+        $attributes = $extension->actionAttributes($this->builder()->buildRow([$confirmed], $this->client('Bob'), 2)->others[0]);
+
+        self::assertSame('POST', $attributes['data-confirm-method']);
+        self::assertArrayNotHasKey('data-crudit-post', $attributes, 'only once confirmed');
+    }
+
+    public function testAnActionInPostWithoutConfirmation(): void
+    {
+        $extension = new CruditActionExtension($this->translator());
+        $archive = ItemAction::new('action.archive', Path::new('app_client_archive'))->setMethod('post')->setTarget('_blank');
+        $view = $this->builder()->buildRow([$archive], $this->client('Bob'), 2)->others[0];
+
+        self::assertNull($extension->actionHref($view), 'a button: a link would be a GET');
+        self::assertSame(['data-crudit-post' => '/app_client_archive?id=2'], $extension->actionAttributes($view));
+    }
+
+    public function testAnActionInGetIsALink(): void
+    {
+        $extension = new CruditActionExtension($this->translator());
+        $archive = ItemAction::new('action.archive', Path::new('app_client_archive'));
+        $confirmed = ItemAction::new('action.archive', Path::new('app_client_archive'))->setConfirmModal(true);
+        $view = $this->builder()->buildRow([$archive], $this->client('Bob'), 2)->others[0];
+
+        self::assertSame('/app_client_archive?id=2', $extension->actionHref($view));
+        self::assertSame([], $extension->actionAttributes($view));
+        self::assertArrayNotHasKey('data-confirm-method', $extension->actionAttributes($this->builder()->buildRow([$confirmed], $this->client('Bob'), 2)->others[0]));
     }
 
     private function translator(): TranslatorInterface

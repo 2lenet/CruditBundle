@@ -17,6 +17,8 @@ use Vich\UploaderBundle\Mapping\Attribute as Vich;
 #[Vich\Uploadable]
 class Client
 {
+    public const LOCKED = 'Locked client';
+
     #[ORM\Id]
     #[ORM\GeneratedValue]
     #[ORM\Column]
@@ -434,6 +436,14 @@ class Client
         $this->labels->removeElement($label);
 
         return $this;
+    }
+
+    /**
+     * A rule of the business (EditAction): the client of this name is locked, with its reason (LockedRecordTest).
+     */
+    public function canEdit(): bool|string
+    {
+        return self::LOCKED === $this->name ? 'client.reason.locked' : true;
     }
 
     /**

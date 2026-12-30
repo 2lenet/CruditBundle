@@ -48,6 +48,16 @@ class BreadcrumbBuilderTest extends TestCase
         self::assertSame([self::HOME, ['label' => 'clients', 'url' => '/app_client_index']], $this->build($menu, 'app_client_index'));
     }
 
+    public function testEntryTranslatedInItsDomain(): void
+    {
+        $menu = [LinkElement::new('clients', Path::new('app_client_index'))->setTranslationDomain('menu')];
+
+        self::assertSame(
+            [self::HOME, ['label' => 'Our clients', 'url' => '/app_client_index']],
+            $this->build($menu, 'app_client_index', translations: ['menu:clients' => 'Our clients']),
+        );
+    }
+
     public function testGroupOfTheEntryUntilASeparator(): void
     {
         $menu = [
@@ -294,7 +304,7 @@ class BreadcrumbBuilderTest extends TestCase
         $authorizationChecker = $this->createStub(AuthorizationCheckerInterface::class);
         $authorizationChecker->method('isGranted')->willReturnCallback(static fn (mixed $role): bool => $role !== 'ROLE_ADMIN');
         $translator = $this->createStub(TranslatorInterface::class);
-        $translator->method('trans')->willReturnCallback(static fn (string $id): string => $translations[$id] ?? $id);
+        $translator->method('trans')->willReturnCallback(static fn (string $id, array $parameters = [], ?string $domain = null): string => $translations[($domain !== null ? $domain . ':' : '') . $id] ?? $translations[$id] ?? $id);
         $urlGenerator = $this->createStub(UrlGeneratorInterface::class);
         $urlGenerator->method('generate')->willReturnCallback(static function (string $name, array $parameters = []) use ($basePath): string {
             if (str_starts_with($name, 'app_nopage')) {

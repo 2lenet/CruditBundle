@@ -5,22 +5,24 @@ namespace Lle\CruditBundle\Filter;
 use Lle\CruditBundle\Contracts\FilterSetInterface;
 use Lle\CruditBundle\Contracts\FilterTypeInterface;
 use Lle\CruditBundle\Filter\FilterType\AbstractFilterType;
+use Lle\CruditBundle\Filter\FilterType\EntityFilterType;
 use Lle\CruditUiBundle\Filter\PeriodPreset;
 use Psr\Log\LoggerInterface;
 use Symfony\Bundle\SecurityBundle\Security;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\RequestStack;
+use Symfony\Contracts\Service\ResetInterface;
 
-class FilterState
+class FilterState implements ResetInterface
 {
     /** Longest value kept, in characters, and longest list of values. */
     private const MAX_LENGTH = 1000;
-    private const MAX_ITEMS = 500;
+    private const MAX_ITEMS = EntityFilterType::MAX_IDS;
 
     private iterable $filtersets;
     private ?array $filterdata;
     private Security $security;
-    private ?Request $request;
+    private RequestStack $requestStack;
 
     public function __construct(
         iterable $filtersets,
@@ -31,7 +33,16 @@ class FilterState
         $this->filtersets = $filtersets;
         $this->security = $security;
         $this->filterdata = null;
-        $this->request = $requestStack->getMainRequest();
+        $this->requestStack = $requestStack;
+    }
+
+    /**
+     * Called by the kernel between two requests (long-running workers): the filters of a user must not be
+     * served to the next one.
+     */
+    public function reset(): void
+    {
+        $this->filterdata = null;
     }
 
     public function handleRequest(Request $request): void
@@ -274,8 +285,9 @@ class FilterState
 
     protected function loadData(): void
     {
-        if (!$this->filterdata && $this->request) {
-            $this->filterdata = $this->request->getSession()->get('crudit_filters');
+        $request = $this->requestStack->getMainRequest();
+        if ($this->filterdata === null && $request?->hasSession()) {
+            $this->filterdata = $request->getSession()->get('crudit_filters');
         }
     }
 

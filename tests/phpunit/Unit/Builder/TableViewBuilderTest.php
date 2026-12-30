@@ -31,6 +31,8 @@ use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\RequestStack;
 use Symfony\Component\Routing\Generator\UrlGeneratorInterface;
 use Symfony\Component\Security\Core\Authorization\AuthorizationCheckerInterface;
+use Symfony\Component\Security\Csrf\CsrfToken;
+use Symfony\Component\Security\Csrf\CsrfTokenManagerInterface;
 use Symfony\Contracts\Translation\TranslatorInterface;
 use Twig\Environment;
 use Twig\Loader\ArrayLoader;
@@ -103,6 +105,20 @@ class TableViewBuilderTest extends TestCase
         self::assertSame('sublist-client-7', $table['rows'][0]['domId'], 'the ids of 1.x (fieldsToUpdate)');
         self::assertSame('sublist-client-7-name-name', $table['rows'][0]['cells']['name']['id']);
         self::assertStringStartsWith('tab.referred, ', $table['caption'], 'named by its heading (the label of its tab)');
+    }
+
+    public function testTheFirstClickSortsADateFromTheMostRecent(): void
+    {
+        $fields = [Field::new('date', 'datetime'), Field::new('birth', 'date')->setFirstSortOrder('asc'), Field::new('amount')->setFirstSortOrder('desc')];
+        $orders = fn (?DatasourceParams $params): array => array_map(
+            static fn (array $column): string => (string) substr((string) strrchr((string) $column['sortUrl'], '='), 1),
+            $this->build($fields, [], params: $params)['columns'],
+        );
+
+        $sorted = fn (string $order): DatasourceParams => (new DatasourceParams(30, 0, [['date', $order]]))->setCount(10);
+        self::assertSame(['asc', 'asc', 'desc'], $orders($sorted('DESC')), 'sorted: the link reverses the order');
+        self::assertSame(['desc', 'asc', 'desc'], $orders($sorted('ASC')));
+        self::assertSame(['desc', 'asc', 'desc'], $orders((new DatasourceParams(30, 0, [['other', 'ASC']]))->setCount(10)));
     }
 
     public function testNotSortableColumnHasNoLink(): void
@@ -324,7 +340,7 @@ class TableViewBuilderTest extends TestCase
     public function testManualOrder(): void
     {
         $table = $this->build([Field::new('name')], [], sortable: true);
-        self::assertSame(['url' => '/app_sort'], $table['sortable']);
+        self::assertSame(['url' => '/app_sort', 'token' => 'token-crudit'], $table['sortable']);
 
         $this->denied = ['ROLE_client_EDIT'];
         $table = $this->build([Field::new('name')], [], sortable: true);
@@ -417,7 +433,10 @@ class TableViewBuilderTest extends TestCase
             new NumberField($twig, $parameters),
         ]);
 
-        return new TableViewBuilder($checker, $translator, $urls, $requests, $actions, new CruditActionExtension($translator), $fields);
+        $tokens = $this->createStub(CsrfTokenManagerInterface::class);
+        $tokens->method('getToken')->willReturnCallback(static fn (string $id): CsrfToken => new CsrfToken($id, 'token-' . $id));
+
+        return new TableViewBuilder($checker, $translator, $urls, $requests, $actions, new CruditActionExtension($translator), $fields, $tokens);
     }
 
     /**

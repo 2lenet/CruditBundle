@@ -70,16 +70,6 @@ class Configuration implements ConfigurationInterface
             ->scalarNode('exit_impersonation_path')
                 ->defaultValue('homepage')
             ->end()
-            ->scalarNode('generate_default_role')
-                ->defaultValue(false)
-                ->validate()
-                    ->ifNotInArray([
-                        true,
-                        false,
-                    ])
-                    ->thenInvalid('Invalid value %s')
-                ->end()
-            ->end()
             ->arrayNode('ignore_referer_routes')
                 ->acceptAndWrap(['string'])
                 ->scalarPrototype()
@@ -110,6 +100,10 @@ class Configuration implements ConfigurationInterface
                 ->defaultValue(4)
                 ->min(1)
                 ->max(4)
+            ->end()
+            ->booleanNode('eip_strict')
+                ->info('Refuse the edit in place of fields not declared in CrudConfigInterface::getEipFields()')
+                ->defaultTrue()
             ->end()
             // Global search of the layout (lot 2.2.c): the entities asked, never all those that have an autocomplete.
             ->arrayNode('search')

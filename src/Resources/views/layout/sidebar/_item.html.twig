@@ -5,7 +5,7 @@
  # false for the links of a sub-menu): the tooltip of the collapsed menu. A link that opens a new tab shows an icon,
  # announces it and has a safe `rel`.
  #}
-{% set label = element.libelle|trans %}
+{% set label = element.libelle|trans(domain: element.translationDomain ?? null) %}
 {# The tooltip of the rail shows the badges after the label #}
 {% set tooltip_text = ([label]|merge((element.badges ?? [])|map(badge => badge.libelle|trans)))|join(' · ') %}
 {% set tooltip = tooltip is defined ? tooltip : true %}

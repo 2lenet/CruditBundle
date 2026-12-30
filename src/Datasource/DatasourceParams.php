@@ -11,6 +11,7 @@ class DatasourceParams
     protected array $filters = [];
     protected bool $enableFilters = true;
     protected string $listKey = 'list';
+    protected ?string $sortableField = null;
 
     public function __construct(int $limit = 30, int $offset = 0, array $sorts = [], array $filters = [], string $listKey = 'list')
     {
@@ -170,6 +171,19 @@ class DatasourceParams
     public function setListKey(string $listKey): self
     {
         $this->listKey = $listKey;
+
+        return $this;
+    }
+
+    /** The drag-to-sort field: its empty positions are listed last, whatever the database. */
+    public function getSortableField(): ?string
+    {
+        return $this->sortableField;
+    }
+
+    public function setSortableField(?string $sortableField): self
+    {
+        $this->sortableField = $sortableField;
 
         return $this;
     }

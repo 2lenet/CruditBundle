@@ -75,7 +75,15 @@ interface CrudConfigInterface
 
     public function getDatasource(): DatasourceInterface;
 
-    public function getDatasourceParams(Request $request, ?string $sessionKey = null): DatasourceParams;
+    /**
+     * @param string[]|null $sortableProperties the properties the request may sort on,
+     *                                          by default the sortable fields of the INDEX
+     */
+    public function getDatasourceParams(
+        Request $request,
+        ?string $sessionKey = null,
+        ?array $sortableProperties = null,
+    ): DatasourceParams;
 
     /**
      * Replaces the offset kept in the session by getDatasourceParams(): the next visit starts at this row.
@@ -116,6 +124,15 @@ interface CrudConfigInterface
     public function fieldsToUpdate(int|string $id): array;
 
     public function eipToUpdate(int|string $id): array;
+
+    /**
+     * Fields that may be modified through the editdata route (edit in place).
+     * Any other field sent to editdata is refused (see the lle_crudit.eip_strict parameter), but a field of a sublist,
+     * whose cell signs it.
+     *
+     * @return Field[]
+     */
+    public function getEipFields(): array;
 
     public function getTotalFields(): array;
 

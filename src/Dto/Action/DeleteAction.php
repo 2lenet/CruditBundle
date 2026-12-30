@@ -8,6 +8,8 @@ class DeleteAction extends ItemAction
 {
     public const CALLBACK = "canDelete";
 
+    protected string $method = 'POST';
+
     /**
      * The reason of setDisabledReason(), else the one of canDelete() of the resource.
      */

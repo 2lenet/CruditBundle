@@ -9,8 +9,10 @@ use Lle\CruditBundle\Brick\BrickResponseCollector;
 use Lle\CruditBundle\Brick\ShowBrick\ShowMode;
 use Lle\CruditBundle\Builder\BrickBuilder;
 use Lle\CruditBundle\Workflow\PreviewChanges;
+use Psr\Log\LoggerInterface;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\Serializer\SerializerInterface;
+use Symfony\Contracts\Translation\TranslatorInterface;
 
 abstract class AbstractCrudController extends AbstractController
 {
@@ -23,6 +25,8 @@ abstract class AbstractCrudController extends AbstractController
         $subscribeds[ShowMode::class] = '?' . ShowMode::class;
         $subscribeds['doctrine'] = '?' . ManagerRegistry::class;
         $subscribeds[PreviewChanges::class] = '?' . PreviewChanges::class;
+        $subscribeds['logger'] = '?' . LoggerInterface::class;
+        $subscribeds['translator'] = '?' . TranslatorInterface::class;
 
         return $subscribeds;
     }
@@ -50,5 +54,10 @@ abstract class AbstractCrudController extends AbstractController
     protected function getDoctrine(): ManagerRegistry
     {
         return $this->container->get('doctrine');
+    }
+
+    protected function getLogger(): ?LoggerInterface
+    {
+        return $this->container->has('logger') ? $this->container->get('logger') : null;
     }
 }

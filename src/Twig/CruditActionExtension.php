@@ -38,12 +38,12 @@ class CruditActionExtension extends AbstractExtension
 
     /**
      * The address of the element of an action (the prop href of Button or MenuItem): none when it is a button, that
-     * is disabled (a disabled link becomes a button), with a modal, a confirmation or a print.
+     * is disabled (a disabled link becomes a button), with a modal, a confirmation, a print, or sent in POST.
      */
     public function actionHref(ActionView $item): ?string
     {
         $action = $item->action;
-        if ($item->state->isDisabled() || $item->isPrint() || $action->getModal() !== null || $action->getConfirmModal()) {
+        if ($item->state->isDisabled() || $item->isPrint() || $action->getModal() !== null || $action->getConfirmModal() || $action->getMethod() === 'POST') {
             return null;
         }
 
@@ -57,7 +57,9 @@ class CruditActionExtension extends AbstractExtension
      *   aria-describedby of the element that holds its reason, if given;
      * - else how it opens: its modal (commandfor, command), the dialog of confirmation crudit-confirm with the address,
      *   the question that names the element, the label of the button and its colour (controller confirm), the print
-     *   (controller print).
+     *   (controller print);
+     * - sent in POST (setMethod('POST'), DeleteAction): data-confirm-method with a confirmation, else data-crudit-post, the
+     *   address: the controller confirm sends a form with the CSRF token.
      *
      * @return array<string, string>
      */
@@ -66,7 +68,8 @@ class CruditActionExtension extends AbstractExtension
         $action = $item->action;
         $attributes = array_filter([
             'class' => $action->getCssClass(),
-            'target' => $action->getTarget(),
+            // A POST is sent in the current tab
+            'target' => $action->getMethod() === 'POST' ? null : $action->getTarget(),
             // The way back to the list, an address of the history of the navigation
             'rel' => $action->isBack() ? 'noreferrer' : null,
         ]);
@@ -84,7 +87,10 @@ class CruditActionExtension extends AbstractExtension
                 'data-confirm-link' => (string) $item->url,
                 'data-confirm-text' => $this->confirmQuestion($action, $item->getEntityLabel(), $domain),
                 'data-confirm-label' => $this->trans($action->getLabel(), [], $action->getTranslationDomain() ?? $domain),
-            ] + (str_starts_with($item->getVariant(), 'danger') ? ['data-confirm-danger' => 'true'] : []);
+            ] + (str_starts_with($item->getVariant(), 'danger') ? ['data-confirm-danger' => 'true'] : [])
+                + ($action->getMethod() === 'POST' ? ['data-confirm-method' => 'POST'] : []);
+        } elseif ($action->getMethod() === 'POST') {
+            $attributes += ['data-crudit-post' => (string) $item->url];
         } elseif ($item->isPrint()) {
             $attributes += [
                 'data-controller' => '2lenet--crudit-bundle--print',

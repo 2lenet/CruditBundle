@@ -42,6 +42,7 @@ Bootstrap classes that Crudit 1.x used to provide: upgrade both, or load Bootstr
    - [The rich text editor: `RichTextType` replaces `CKEditorType`, FOSCKEditorBundle removed, the sanitizer is HtmlSanitizer, the controller `rich-text` to enable](#the-rich-text-editor-lot-32e) *(lot 3.2.e)*
    - [The Markdown editor: `MarkdownType` has a toolbar and a preview from the server, EasyMDE removed, the route and the controller `markdown-editor` to enable](#the-markdown-editor-lot-32e) *(lot 3.2.e)*
    - [Forms: the theme of Crudit is imposed, widths by `span`, columns by `form_columns`, a form with errors is answered by a 422](#forms-lot-32a) *(lot 3.2.a)*; lists with search instead of Tom Select, `disable_tom_select` removed, collections (`sortable`, `entry_label`) and files of Vich, the translated field in tabs and the cron expression checked by the server, the controllers `combobox`, `collection`, `file-drop`, `translatable` and `cron` to enable *(lot 3.2.c)*
+   - [Security: `delete` in POST with a token, default roles to grant, `canEdit()`, the access to `autocomplete`, the size of the exports](#security-of-the-routes-crudit699) *(crudit#699)*
 8. [Review your JavaScript](#8-javascript) *(lots 1.1, 3.2)*
 9. [Check the other 2LE bundles you use](#9-other-bundles) *(lot 5.8)*
 10. [Languages, dates and numbers](#10-languages-dates-and-numbers) *(lot 1.4)*
@@ -687,7 +688,8 @@ to add them.
 | `default_currency_alignment`, `default_integer_alignment`, `default_number_alignment` | Kept. `left` / `right` are rendered as logical `start` / `end` (right-to-left support) |
 | `hide_if_disabled` | **`true` by default** (was `false`), and only for the actions refused by a right: see [Actions](#5-actions) |
 | `delete_hide_if_disabled` | `null` by default: as `hide_if_disabled`. Only for the deletions refused by a right |
-| `add_connect_profile_link`, `exit_impersonation_path`, `generate_default_role`, `ignore_referer_routes` | Unchanged |
+| `add_connect_profile_link`, `exit_impersonation_path`, `ignore_referer_routes` | Unchanged |
+| `generate_default_role` | **Removed** (since 1.24): the roles are always generated, see [Security of the routes](#security-of-the-routes-crudit699). Remove the key |
 | `add_exit_impersonation_button` | **Removed**: the banner of the impersonation is always shown during one (and the way back in the user menu), see [The header](#the-header-lot-22a). Remove the key |
 | `layout` (`logo`, `logo_dark`, `logo_small`, `favicon`, `version`, `release_date`, `footer_links`) | New: logo, favicon and footer, see [Logo and footer](#logo-and-footer-lot-21c) |
 | `search` (`entities`, `screens`, `limit`, `min_length`, `enabled`) | New: the global search, see [Global search](#global-search-lot-22c) |
@@ -758,6 +760,8 @@ CruditUiBundle (a table from `md` up, cards below, the same data), fed by the Tw
   cells (`list-<name>-<id>-<field>-<label>`), so the scripts that refresh a cell still find it (the cards repeat them
   as `data-row-id` and `data-cell-id`, the page has each id once); `Field::linkTo()` (the cell is a link and the row
   opens it); the ruptures, subtotals and totals; the manual order (`getSortableField()`).
+- **The first click on a column** sorts a date from the most recent, any other column in ascending order;
+  `Field::setFirstSortOrder()` forces it (since 1.21.2).
 - **Removed blocks**: `heading_cell`, `items_actions`, `dropdown_actions`, `actions`, `kebab_dropdown_actions`.
   The templates `_heading_cell.html.twig` and `_footer.html.twig` are deleted. To add something above the table
   (a help text, which used to hijack `autorefresh`), extend the template and put it in its block `before` (just above the table).
@@ -1234,7 +1238,8 @@ panel (in the page from 768 px, a side panel on a phone), the active ones as chi
   `dataRoute`** (the autocomplete route): a restriction made in the controller of that route (rights, tenant, archived
   entities) no longer applies to the filter. Give it to the type instead with
   `->setChoicesQuery(fn (QueryBuilder $qb, string $alias) => $qb->andWhere($alias . '.archived = false'))`, which restricts
-  the 200 and the chosen ones (a Doctrine SQL filter applies as always).
+  the 200 and the chosen ones (a Doctrine SQL filter applies as always). At most **500** entities can be chosen
+  (`EntityFilterType::MAX_IDS`, 100 in 1.23).
 - **DateTime filter**: the bar sends one `datetime-local` in `<name>_value` (`2026-11-05T10:30`) and no `_time`. The filter
   reads the time in the value; `_time` (links and sessions of the 1.x: a date in `value`, the time in `time`) is read only when
   the value has none. A `DateTimeFilterType` of your own that reads `data['time']` must do the same
@@ -1399,6 +1404,8 @@ fed by `crudit_export()`, `ExportViewBuilder`): the format as cards (icon, name,
   request has a `download_token`): a light page with the status 422, whose element `data-crudit-export-error` holds the
   message, shown in the dialog (a redirection would have rendered the whole list in the hidden frame, which also used up
   the flash). The temporary file of an export that fails is deleted.
+- **The PDF** is written by `tecnickcom/tc-lib-pdf`, since 1.22: `mpdf/mpdf` is no longer a dependency. A class that
+  extends `PdfExporter` must be adapted, see the upgrade note of `doc/export.md`.
 - **Values that are not text** in the CSV and Excel files: a Doctrine collection is joined like a list, a date is
   formatted like the dates of the exports (`d/m/Y`, with the time `d/m/Y H:i` when it has one). A boolean is still `1`
   or empty.
@@ -1775,8 +1782,8 @@ new. Enable the controller `inline-edit` of `@2lenet/crudit-bundle` in your `ass
 - **CSRF token** (new): the POST of `editdata` must carry `_token`, valid for the editors
   (id `crudit_eip`, one for all the cells). `crudit_eip()` puts it in the cell and the controller sends it; a request without it, or with
   a wrong one, gets a 403 and nothing is saved. The POST also checks, as the GET does, that the field is declared
-  editable in the CRUD (list or record), that `setEditableIf()` says yes and that `editRole` is granted (the first definition that is editable and allowed
-  wins), and it takes
+  editable by the CRUD (`getEipFields()`, since 1.21: `getFields()` and the list and show bricks, but no longer the sublists, whose cells are signed), that its role and `editRole` are granted and that `setEditableIf()` says yes (the first definition that is editable and allowed
+  wins; a refusal is logged with its reason), and it takes
   **one field** per request: a request that writes another property gets a 403 (a 400 when `data` is not an object with
   one key). **The fields of a sublist** are declared on the parent CRUD but saved by the CRUD of the element, which does not
   declare them: the cell signs the address of its element, its field, its `editRole` and an expiry of 12 hours (`_scope`, HMAC with
@@ -1786,6 +1793,9 @@ new. Enable the controller `inline-edit` of `@2lenet/crudit-bundle` in your `ass
   not editable in a sublist of another CRUD, and the value shown after the save is not formatted by the sublist.
   A boolean whose value is `null` is shown as « No » by its switch and becomes true on the first click.
   A project that posts to `editdata` by its own script must send it.
+- **`lle_crudit.eip_strict: false`** still accepts, with a warning in the logs, a field that is not declared or that its
+  role, `editRole` or `setEditableIf()` refuse. For the time of a migration only: the CSRF token, one field per request
+  and `ROLE_<CRUD>_EDIT` are required all the same.
 - **CSS and JS hooks**: `crudit-eip`, `crudit-eip-value`, `crudit-eip-input`, `crudit-eip-submit`, `crudit-eip-cancel`
   and `.editable-error-block` are **removed**. The root of an editable value is `crudit-value crudit-eip`; the pencil
   `crudit-eip__trigger`; the panel `crudit-eip__panel`; a value just saved `crudit-eip--updated`. Style them with the
@@ -1890,6 +1900,44 @@ without a dependency, see `docs/forms.md` of that bundle) replaces them, in a ne
   `crudit_markdown_label`. The widget of the bundle replaces a project `markdown_widget`; `form/_markdown.html.twig` of
   CruditUiBundle can be included alone.
 - `doc/markdown.md` is updated: no `npm install easymde` any more.
+
+### Security of the routes *(crudit#699)*
+
+The security audit of 1.23 and 1.24 is in 2.0 too. **From 1.24**, only the points marked *2.0* are new. **From 1.23**, read
+[UPGRADE-1.24.md](UPGRADE-1.24.md) as well, except its point 5 (the templates of the actions are new) and what it says of the
+cron widget (loaded from CruditUiBundle). **From an older version**, read [UPGRADE-1.23.md](UPGRADE-1.23.md) too, except its points 1 (the meta is in the layout), 3 (tags: see
+[above](#the-tags-of-a-record-lot-33e)) and 10 (CKEditor: see [the rich text editor](#the-rich-text-editor-lot-32e)).
+
+- **`delete` only answers POST with the token `crudit`**: a link written by hand gets a 405. Use a form, or give the address to
+  `data-crudit-post`. An override of `delete()` declares `methods: ['POST']` and calls `denyAccessUnlessCsrfValid()`. See
+  [doc/csrf.md](doc/csrf.md).
+- *2.0* **A layout of your own** that does not extend `@LleCrudit/layout/base.html.twig` needs the
+  `<meta name="crudit-csrf-token">` **and** the dialog `modal/_confirm.html.twig`, whose controller `confirm` sends the POST
+  (`csrf.js` and `action.js` of `sb-admin` did it in 1.23).
+- *2.0* **Tests and scripts that delete**: the button has `data-confirm-method="POST"`, and "Confirm" has no address any more.
+- **`setMethod('POST')`** sends another action in POST. *2.0*: such an action is a button, not a link.
+- **`getDatasourceParams()`** has a third parameter, `?array $sortableProperties = null`: add it to your overrides.
+  The sort of the URL only accepts the sortable columns.
+- **The roles of the bricks and of the tabs** are checked before they are built, for every type of brick
+  *2.0*: a tab does not build a sublist refused either.
+- **Default roles**: a brick of a tab, an action and a link of the menu without `setRole()` require a role named after them
+  (`ROLE_BOOK_SUBLIST_INFOS`, `ROLE_BOOK_ACTION_COPY`, `ROLE_MENU_SETTINGS`): **grant them**, or they are hidden. A tab without
+  role is shown when one of its bricks is. *2.0*: `PrintAction` too (`ROLE_<CRUD>_ACTION_PRINT`), and a tab whose only form is
+  refused for the record is hidden. See [actions](doc/crud.md#default-role-of-an-action), [tabs](doc/tabs.md#default-roles) and
+  [menu](doc/menu.md#roles-of-the-menu).
+- **`canEdit()`** locks `/edit/{id}`, the edit in place and the forms of the tabs, not only the button. *2.0*: the button of
+  the edit in place is not shown either, and `setDisabledReason()` still only changes the display.
+- **The role of a field** also hides it from the totals, the ruptures, the export and the history, and hides `createdAt`,
+  `createdBy`, `updatedAt` and `updatedBy` (*2.0*: in the header of the record).
+- **An export** has 20 000 rows at most (`ExportParams::setMaxRows()`). *2.0*: the dialog of the export says it.
+- **The voters** get the element in `show`, `edit`, `delete`, `editdata`, `sort` *(2.0: and `status-preview`)*, and `null` for an
+  unknown id. See [doc/crud.md](doc/crud.md#security-of-the-crud-routes).
+- **The route `autocomplete`** needs `ROLE_<NAME>_INDEX`, `ROLE_<NAME>_SHOW`, or a page that shows the field; its `limit` is 20 by
+  default, at most 100. Remove `*_autocomplete` from `ROLE_USER_ROUTES` of your test of the routes.
+- *2.0* **Removed**, deprecated in 1.23: `AbstractCrudConfig::SORT_FIELD_PATTERN`, `SORT_ORDERS` and `normalizeSortOrder()`
+  (`Lle\CruditBundle\Datasource\SortProperty`), and the Twig function `entity_id_to_tomselect()`. `BrickBuilder` and
+  `FormFactory` require their `AuthorizationCheckerInterface`.
+- *2.0* **Not in 2.0**: `entity_ids_to_tomselect()` and `sanitize_ckeditor` (no Tom Select nor CKEditor any more).
 
 ## 8. JavaScript
 
