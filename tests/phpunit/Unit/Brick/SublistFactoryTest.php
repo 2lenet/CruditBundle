@@ -8,6 +8,7 @@ use Lle\CruditBundle\Brick\SublistBrick\SublistConfig;
 use Lle\CruditBundle\Brick\SublistBrick\SublistFactory;
 use Lle\CruditBundle\Contracts\CrudConfigInterface;
 use Lle\CruditBundle\Contracts\FilterSetInterface;
+use Lle\CruditBundle\Dto\Field\Field;
 use Lle\CruditBundle\Exception\CruditException;
 use Lle\CruditBundle\Filter\FilterType\EntityFilterType;
 use Lle\CruditBundle\Filter\FilterType\StringFilterType;
@@ -61,6 +62,17 @@ class SublistFactoryTest extends TestCase
         self::assertFalse($this->call('isAdded', $sublist, Request::create('/client/show/7?tab=other&crudit_add=client')), 'the same property in another tab');
         self::assertFalse($this->call('isAdded', $sublist, Request::create('/client/show/7?tab=planning&crudit_add=referrer')));
         self::assertFalse($this->call('isAdded', $sublist, Request::create('/client/show/7?tab=planning')));
+    }
+
+    public function testTheFieldsKnowTheCrudThatDeclaresTheSublist(): void
+    {
+        $parent = $this->crud([]);
+        $sublist = SublistConfig::new('client', $this->crud([]))->setFields([Field::new('reference')]);
+        $sublist->setCrudConfig($parent);
+
+        $fields = $this->call('getFields', $sublist, $this->record());
+
+        self::assertSame($parent::class, $fields[0]->getSublistOwner());
     }
 
     private function record(): Request

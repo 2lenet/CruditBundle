@@ -1786,11 +1786,11 @@ new. Enable the controller `inline-edit` of `@2lenet/crudit-bundle` in your `ass
   wins; a refusal is logged with its reason), and it takes
   **one field** per request: a request that writes another property gets a 403 (a 400 when `data` is not an object with
   one key). **The fields of a sublist** are declared on the parent CRUD but saved by the CRUD of the element, which does not
-  declare them: the cell signs the address of its element, its field, its `editRole` and an expiry of 12 hours (`_scope`, HMAC with
+  declare them: the cell signs the address of its element, its field, its `editRole`, the CRUD that declares the sublist and an expiry of 12 hours (`_scope`, HMAC with
   a key derived from `kernel.secret`) and the server accepts a field of no definition only with that signature, for
-  that element only (`setEditableIf()` is then checked at the rendering only). The server has not the options of the
-  sublist for such a field: use text, number, date, boolean and entity there; a **choice** needs its choices, so it is
-  not editable in a sublist of another CRUD, and the value shown after the save is not formatted by the sublist.
+  that element only. It finds the field again in the sublists of that CRUD: its role, `editRole` and `setEditableIf()` are
+  checked again at the save, and its options (choices, format) are known. A cell out of a sublist, in a template of the
+  project that calls `crudit_eip()`, has no such definition: `setEditableIf()` is checked at the rendering only.
   A boolean whose value is `null` is shown as « No » by its switch and becomes true on the first click.
   A project that posts to `editdata` by its own script must send it.
 - **`lle_crudit.eip_strict: false`** still accepts, with a warning in the logs, a field that is not declared or that its

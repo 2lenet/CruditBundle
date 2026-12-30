@@ -8,6 +8,7 @@ use Doctrine\Persistence\ManagerRegistry;
 use Lle\CruditBundle\Brick\BrickResponseCollector;
 use Lle\CruditBundle\Brick\ShowBrick\ShowMode;
 use Lle\CruditBundle\Builder\BrickBuilder;
+use Lle\CruditBundle\Provider\ConfigProvider;
 use Lle\CruditBundle\Workflow\PreviewChanges;
 use Psr\Log\LoggerInterface;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
@@ -23,6 +24,7 @@ abstract class AbstractCrudController extends AbstractController
         $subscribeds[SerializerInterface::class] = '?' . SerializerInterface::class;
         $subscribeds[BrickResponseCollector::class] = '?' . BrickResponseCollector::class;
         $subscribeds[ShowMode::class] = '?' . ShowMode::class;
+        $subscribeds[ConfigProvider::class] = '?' . ConfigProvider::class;
         $subscribeds['doctrine'] = '?' . ManagerRegistry::class;
         $subscribeds[PreviewChanges::class] = '?' . PreviewChanges::class;
         $subscribeds['logger'] = '?' . LoggerInterface::class;
@@ -49,6 +51,11 @@ abstract class AbstractCrudController extends AbstractController
     protected function getBrickResponseCollector(): object
     {
         return $this->container->get(BrickResponseCollector::class);
+    }
+
+    protected function getConfigProvider(): ?ConfigProvider
+    {
+        return $this->container->has(ConfigProvider::class) ? $this->container->get(ConfigProvider::class) : null;
     }
 
     protected function getDoctrine(): ManagerRegistry

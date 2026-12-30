@@ -46,12 +46,13 @@ class EditInPlaceExtension
 
     /**
      * The scope of an editor, signed: the path of `editdata` (the CRUD and the element), the name of the field, its
-     * `editRole` and an expiry. The cell of a sublist is declared on the parent CRUD but saved by the CRUD of the
-     * element, which does not know that field: it accepts it with this scope, for this element only.
+     * `editRole`, an expiry and, in a sublist, the config that declares it. The cell of a sublist is declared on the
+     * parent CRUD but saved by the CRUD of the element, which does not know that field: it accepts it with this scope,
+     * for this element only, once the field found again in that config allows it.
      */
-    public function scope(string $path, string $field, ?string $role): string
+    public function scope(string $path, string $field, ?string $role, ?string $sublistOwner = null): string
     {
-        $payload = rtrim(strtr(base64_encode(json_encode([$path, $field, $role, time() + self::SCOPE_TTL], JSON_THROW_ON_ERROR)), '+/', '-_'), '=');
+        $payload = rtrim(strtr(base64_encode(json_encode([$path, $field, $role, time() + self::SCOPE_TTL, $sublistOwner], JSON_THROW_ON_ERROR)), '+/', '-_'), '=');
 
         return $payload . '.' . $this->sign($payload);
     }
@@ -59,7 +60,7 @@ class EditInPlaceExtension
     /**
      * @param string $path the path of the request (without the base URL and the query)
      *
-     * @return array{role: ?string}|null the scope when the signature is right, for this path and this field, and not
+     * @return array{role: ?string, sublistOwner: ?string}|null the scope when the signature is right, for this path and this field, and not
      *                                   expired; else null
      */
     public function verifyScope(string $scope, string $path, string $field): ?array
@@ -76,11 +77,12 @@ class EditInPlaceExtension
             || !(is_string($data[2] ?? null) || ($data[2] ?? null) === null)
             || !is_int($data[3] ?? null)
             || $data[3] < time()
+            || !(is_string($data[4] ?? null) || ($data[4] ?? null) === null)
         ) {
             return null;
         }
 
-        return ['role' => $data[2]];
+        return ['role' => $data[2], 'sublistOwner' => $data[4] ?? null];
     }
 
     /** A key of its own for this use, not the secret of the application itself */
@@ -138,7 +140,7 @@ class EditInPlaceExtension
             'data-' . self::CONTROLLER . '-url-value' => $url,
             'data-' . self::CONTROLLER . '-token-value' => $this->csrfTokenManager->getToken(self::TOKEN_ID)->getValue(),
             'data-' . self::CONTROLLER . '-field-value' => $field->getName(),
-            'data-' . self::CONTROLLER . '-scope-value' => $this->scope($path, $field->getName(), is_string($role) ? $role : null),
+            'data-' . self::CONTROLLER . '-scope-value' => $this->scope($path, $field->getName(), is_string($role) ? $role : null, $field->getSublistOwner()),
             'data-' . self::CONTROLLER . '-type-value' => $type,
             'data-' . self::CONTROLLER . '-raw-value' => json_encode($raw, JSON_THROW_ON_ERROR),
             'data-' . self::CONTROLLER . '-label-value' => $label,

@@ -72,6 +72,9 @@ class Field
     /** @var callable|null $editableIf */
     protected $editableIf = null;
 
+    /** @var class-string|null $sublistOwner */
+    private ?string $sublistOwner = null;
+
     public function __construct(string $name, ?string $type = null, array $options = [])
     {
         $this->name = $name;
@@ -126,6 +129,30 @@ class Field
     public function setEditInPlace(bool $editInPlace): self
     {
         $this->editInPlace = $editInPlace;
+
+        return $this;
+    }
+
+    /**
+     * The config of the CRUD that declares the sublist of this field, null outside of a sublist.
+     *
+     * @internal set by SublistFactory, signed by the cell (EditInPlaceExtension::scope())
+     *
+     * @return class-string|null
+     */
+    public function getSublistOwner(): ?string
+    {
+        return $this->sublistOwner;
+    }
+
+    /**
+     * @internal
+     *
+     * @param class-string|null $sublistOwner
+     */
+    public function setSublistOwner(?string $sublistOwner): self
+    {
+        $this->sublistOwner = $sublistOwner;
 
         return $this;
     }
