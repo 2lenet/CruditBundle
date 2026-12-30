@@ -6,6 +6,7 @@ namespace App\Crudit\Config;
 
 use App\Crudit\Datasource\ClientDatasource;
 use App\Entity\Client;
+use App\Entity\Intervention;
 use App\Enum\Priority;
 use App\Form\ClientBatchType;
 use App\Form\ClientEditType;
@@ -229,7 +230,13 @@ class ClientCrudConfig extends AbstractCrudConfig
             ]),
             'tab.planning' => Tab::new('tab.planning', [
                 SublistConfig::new('client', $this->interventions)
-                    ->setFields([Field::new('reference'), Field::new('technician')]),
+                    // editable here only, not in the CRUD of the interventions; not on a finished one
+                    ->setFields([
+                        Field::new('reference')->setEditable()->setEditableIf(
+                            static fn (Intervention $intervention): bool => $intervention->getStatus() !== 'done',
+                        ),
+                        Field::new('technician'),
+                    ]),
                 FormConfig::new(['horizontalForm' => true])
                     ->setForm(InterventionQuickType::class)
                     ->setDataSource($this->interventions->getDatasource())

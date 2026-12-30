@@ -6,6 +6,7 @@ namespace Lle\CruditBundle\Controller;
 
 use Lle\CruditBundle\Action\ActionView;
 use Lle\CruditBundle\Brick\FormBrick\FormConfig;
+use Lle\CruditBundle\Brick\SublistBrick\SublistConfig;
 use Lle\CruditBundle\Contracts\CrudConfigInterface;
 use Lle\CruditBundle\Datasource\DatasourceParams;
 use Lle\CruditBundle\Dto\Action\EditAction;
@@ -447,10 +448,12 @@ trait TraitCrudController
      * CrudConfigInterface::getEipFields() that has this name (or this id) and that its role, `editRole` and
      * `setEditableIf()` allow. A field that this CRUD does not declare is accepted only with the scope that the cell
      * signed (EditInPlaceExtension::scope(), bound to the address of this element and to the field, for some hours): the
-     * fields of a sublist are declared on the parent CRUD, and the request goes to the CRUD of the element. Then
-     * `editRole` is the one of the signature; `setEditableIf()` was checked at the rendering only. Else, nothing is made
-     * up from the name of the request, and the refusal is logged with its reason. With `lle_crudit.eip_strict: false`
-     * (a project that migrates), the refusal is only logged: the field is accepted.
+     * fields of a sublist are declared on the parent CRUD, and the request goes to the CRUD of the element. The scope
+     * tells that parent CRUD: the field is found again in its sublists, with the same checks (sublistFields()). Without
+     * it (a template of the project that calls crudit_eip() out of a sublist), `editRole` is the one of the signature and
+     * `setEditableIf()` was checked at the rendering only. Else, nothing is made up from the name of the request, and the
+     * refusal is logged with its reason. With `lle_crudit.eip_strict: false` (a project that migrates), the refusal is
+     * only logged: the field is accepted.
      *
      * @throws AccessDeniedException
      */
@@ -465,6 +468,13 @@ trait TraitCrudController
             $this->config->getEipFields(),
             static fn (Field $field): bool => $field->getEditInPlace() && in_array($name, [$field->getName(), $field->getId()], true),
         );
+        $scope = null;
+        if ($fields === []) {
+            $scope = $eip->verifyScope((string) ($request->request->get('_scope') ?? $request->query->get('scope')), $request->getPathInfo(), $name);
+            if (($scope['sublistOwner'] ?? null) !== null) {
+                $fields = $this->sublistFields($scope['sublistOwner'], $name, $item);
+            }
+        }
         foreach ($fields as $field) {
             $editRole = $field->getOptions()['editRole'] ?? null;
             $view = $fieldResolver->resolveView($field, $item, $this->config->getDatasource(), $this->config);
@@ -482,14 +492,43 @@ trait TraitCrudController
             return reset($fields);
         }
 
-        $scope = $eip->verifyScope((string) ($request->request->get('_scope') ?? $request->query->get('scope')), $request->getPathInfo(), $name);
-        if ($scope === null) {
+        if (($scope['sublistOwner'] ?? null) !== null) {
+            $this->refuseEip($name, $request, sprintf('not found in the sublists of %s', $scope['sublistOwner']));
+        } elseif ($scope === null) {
             $this->refuseEip($name, $request, sprintf('not declared in %s::getEipFields(), no valid scope', get_class($this->config)));
         } elseif ($scope['role'] && !$this->isGranted($scope['role'], $item)) {
             $this->refuseEip($name, $request, 'editRole not satisfied');
         }
 
         return Field::new($name)->setEditInPlace(true);
+    }
+
+    /**
+     * The fields of this name, editable in place, in the sublists that another CRUD (or this one) declares for this
+     * kind of element.
+     *
+     * @return Field[]
+     */
+    private function sublistFields(string $owner, string $name, object $item): array
+    {
+        $config = $this->getConfigProvider()?->get($owner);
+        $fields = [];
+        foreach ($config?->getBrickConfigs() ?? [] as $brickConfigs) {
+            foreach ($brickConfigs as $brickConfig) {
+                foreach (array_merge([$brickConfig], $brickConfig->getChildren()) as $brick) {
+                    if ($brick instanceof SublistConfig && is_a($item, $brick->getDatasource()->getClassName())) {
+                        foreach ($brick->getFields() as $field) {
+                            if ($field->getEditInPlace() && $field->getName() === $name) {
+                                // the cell rendered again after the save is signed as the first one
+                                $fields[] = $field->setSublistOwner($owner);
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        return $fields;
     }
 
     /**

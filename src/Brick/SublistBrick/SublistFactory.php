@@ -178,10 +178,20 @@ class SublistFactory extends AbstractBasicBrickFactory
         );
     }
 
-    /** @return Field[] */
+    /**
+     * The fields know the CRUD that declares them: the server finds them again when one is edited in place.
+     *
+     * @return Field[]
+     */
     private function getFields(SublistConfig $brickConfigurator): array
     {
-        return $brickConfigurator->getFields();
+        $fields = $brickConfigurator->getFields();
+        $owner = get_class($brickConfigurator->getCrudConfig());
+        foreach ($fields as $field) {
+            $field->setSublistOwner($owner);
+        }
+
+        return $fields;
     }
 
     /**

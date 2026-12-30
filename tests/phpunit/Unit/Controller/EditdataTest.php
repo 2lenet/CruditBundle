@@ -2,12 +2,15 @@
 
 namespace phpunit\Unit\Controller;
 
+use Lle\CruditBundle\Brick\SublistBrick\SublistConfig;
+use Lle\CruditBundle\Brick\TabBrick\TabConfig;
 use Lle\CruditBundle\Contracts\CrudConfigInterface;
 use Lle\CruditBundle\Controller\AbstractCrudController;
 use Lle\CruditBundle\Controller\TraitCrudController;
 use Lle\CruditBundle\Datasource\AbstractDoctrineDatasource;
 use Lle\CruditBundle\Dto\Field\Field;
 use Lle\CruditBundle\Dto\FieldView;
+use Lle\CruditBundle\Provider\ConfigProvider;
 use Lle\CruditBundle\Resolver\FieldResolver;
 use Lle\CruditBundle\Twig\CruditExtension;
 use Lle\CruditBundle\Twig\EditInPlaceExtension;
@@ -44,6 +47,9 @@ class EditdataTest extends TestCase
      * A voter refuses ROLE_ORDER_EDIT on this object.
      */
     private ?object $refusedSubject = null;
+
+    /** The CRUD that declares a sublist of orders */
+    private ?CrudConfigInterface $sublistOwner = null;
 
     /** CSRF token sent by the editor, "valid" is the only valid one */
     private string $csrfToken = 'valid';
@@ -187,6 +193,67 @@ class EditdataTest extends TestCase
         $response = $this->editdata([], ['roles' => ['ROLE_ADMIN']], scope: $this->eip()->scope(self::PATH, 'quantity', null));
 
         self::assertSame(Response::HTTP_FORBIDDEN, $response->getStatusCode());
+    }
+
+    public static function sublistFieldProvider(): iterable
+    {
+        $field = static fn (): Field => Field::new('quantity')->setEditInPlace(true);
+        $open = static fn (object $item): bool => !$item->locked;
+
+        yield 'allowed' => [$field()->setEditableIf($open), false, [], true];
+        yield 'locked since the page was shown' => [$field()->setEditableIf($open), true, [], false];
+        yield 'editRole refused' => [$field()->setOptions(['editRole' => 'ROLE_QUANTITY']), false, [], false];
+        yield 'editRole granted' => [$field()->setOptions(['editRole' => 'ROLE_QUANTITY']), false, ['ROLE_QUANTITY'], true];
+        yield 'role of the field refused' => [$field()->setRole('ROLE_QUANTITY'), false, [], false];
+        yield 'no longer editable' => [Field::new('quantity'), false, [], false];
+        yield 'no longer in the sublist' => [Field::new('other')->setEditInPlace(true), false, [], false];
+    }
+
+    /** @param string[] $roles */
+    #[DataProvider('sublistFieldProvider')]
+    public function testAFieldOfASublistIsCheckedAgain(Field $field, bool $locked, array $roles, bool $saved): void
+    {
+        $this->item->locked = $locked;
+        $this->declareSublist($field);
+        $this->datasource->expects($saved ? self::once() : self::never())->method('fillFromData');
+        $this->logger->expects($saved ? self::never() : self::once())->method('warning');
+
+        $response = $this->editdata([], ['quantity' => '3'], $roles, scope: $this->sublistScope());
+
+        self::assertSame($saved ? Response::HTTP_OK : Response::HTTP_FORBIDDEN, $response->getStatusCode());
+        if ($saved) {
+            self::assertSame($this->sublistOwner::class, $field->getSublistOwner(), 'the cell rendered again is signed as the first one');
+        }
+    }
+
+    public function testASublistOfAnotherKindOfElementIsNotUsed(): void
+    {
+        $this->declareSublist(Field::new('quantity')->setEditInPlace(true), \DateTime::class);
+        $this->datasource->expects(self::never())->method('fillFromData');
+
+        $response = $this->editdata([], ['quantity' => '3'], scope: $this->sublistScope());
+
+        self::assertSame(Response::HTTP_FORBIDDEN, $response->getStatusCode());
+    }
+
+    public function testAnUnknownSublistOwnerIsRefused(): void
+    {
+        $this->datasource->expects(self::never())->method('fillFromData');
+
+        $response = $this->editdata([], ['quantity' => '3'], scope: $this->eip()->scope(self::PATH, 'quantity', null, 'App\\Unknown'));
+
+        self::assertSame(Response::HTTP_FORBIDDEN, $response->getStatusCode());
+    }
+
+    public function testALockedFieldOfASublistIsSavedAndLoggedWhenNotStrict(): void
+    {
+        $this->declareSublist(Field::new('quantity')->setEditInPlace(true)->setEditableIf(static fn (): bool => false));
+        $this->datasource->expects(self::once())->method('fillFromData');
+        $this->logger->expects(self::once())->method('warning');
+
+        $response = $this->editdata([], ['quantity' => '3'], strict: false, scope: $this->sublistScope());
+
+        self::assertSame(Response::HTTP_OK, $response->getStatusCode());
     }
 
     public function testWrongCsrfTokenIsRefused(): void
@@ -355,6 +422,7 @@ class EditdataTest extends TestCase
         $container->set('security.authorization_checker', $authorizationChecker);
         $container->set('parameter_bag', new ParameterBag(['lle_crudit.eip_strict' => $strict]));
         $container->set('logger', $this->logger);
+        $container->set(ConfigProvider::class, new ConfigProvider($this->sublistOwner ? [$this->sublistOwner] : []));
         $csrfTokenManager = $this->createMock(CsrfTokenManagerInterface::class);
         $csrfTokenManager->method('isTokenValid')->willReturnCallback(
             fn(CsrfToken $token): bool => $token->getId() === EditInPlaceExtension::TOKEN_ID && $token->getValue() === 'valid'
@@ -397,6 +465,23 @@ class EditdataTest extends TestCase
             $fieldResolver,
             $this->eip(),
         );
+    }
+
+    /** Another CRUD declares, in a tab, a sublist of these elements with this field. */
+    private function declareSublist(Field $field, string $className = \stdClass::class): void
+    {
+        $datasource = $this->createStub(AbstractDoctrineDatasource::class);
+        $datasource->method('getClassName')->willReturn($className);
+        $orders = $this->createStub(CrudConfigInterface::class);
+        $orders->method('getDatasource')->willReturn($datasource);
+        $tabs = TabConfig::new()->add('tab.orders', SublistConfig::new('client', $orders)->setFields([$field]));
+        $this->sublistOwner = $this->createStub(CrudConfigInterface::class);
+        $this->sublistOwner->method('getBrickConfigs')->willReturn([CrudConfigInterface::SHOW => [$tabs]]);
+    }
+
+    private function sublistScope(): string
+    {
+        return $this->eip()->scope(self::PATH, 'quantity', null, $this->sublistOwner::class);
     }
 
     private function eip(): EditInPlaceExtension

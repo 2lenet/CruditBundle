@@ -323,6 +323,38 @@ class EditInPlaceTest extends AppTestCase
         self::assertSame('Alice', $em->find(Client::class, $alice->getId())->getName());
     }
 
+    public function testAFieldOfASublistLockedSinceThePageWasShownIsRefused(): void
+    {
+        $this->interventions();
+        $id = $this->idOf('INT-1');
+        $alice = $this->clientId('Alice');
+
+        // The reference is editable in the sublist of the client only, not in the CRUD of the interventions
+        $crawler = $this->client->request('GET', '/client/show/' . $alice . '?tab=planning');
+        $cell = $this->cell($crawler, 'reference', 'INT-1');
+        $token = $cell->attr($this->value('token'));
+        $post = fn (string $value, string $scope) => $this->client->request('POST', '/intervention/editdata/' . $id, ['data' => json_encode(['reference' => $value]), '_token' => $token, '_scope' => $scope], [], ['HTTP_ACCEPT' => 'application/json']);
+
+        $post('INT-1b', $cell->attr($this->value('scope')));
+        self::assertResponseIsSuccessful();
+        // the cell rendered again can be edited again
+        $html = json_decode($this->client->getResponse()->getContent(), true)['html'];
+        $scope = (new Crawler('<div>' . $html . '</div>'))->filter('.crudit-value')->attr($this->value('scope'));
+        $post('INT-1c', $scope);
+        self::assertResponseIsSuccessful();
+
+        // finished meanwhile (setEditableIf()): the page still open does not write it
+        $em = $this->em();
+        $em->clear();
+        $em->find(Intervention::class, $id)->setStatus('done');
+        $em->flush();
+        $post('INT-1d', $scope);
+        self::assertResponseStatusCodeSame(403);
+        $em = $this->em();
+        $em->clear();
+        self::assertSame('INT-1c', $em->find(Intervention::class, $id)->getReference());
+    }
+
     public function testTheTokenIsInTheDataOfTheCell(): void
     {
         $this->interventions();

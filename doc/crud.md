@@ -304,9 +304,8 @@ entity (one element, with autocompletion) and boolean (a switch that saves on a 
 - The POST carries a CSRF token (`_token`, given to the cell by `crudit_eip()`); without a valid one,
   403 and nothing is saved. The POST checks the same rights as the editor (the field is declared editable in the list or
   the record of the CRUD, `setEditableIf()`, `editRole`) and takes one field per request. A field declared only in a sublist of another CRUD is accepted thanks to the
-  signature (`_scope`: the element, the field, 12 hours) that its cell carries: `setEditableIf()` is then checked at
-  the rendering only, and the options of the sublist (choices, format) are not known: text, number, date, boolean and
-  entity only.
+  signature (`_scope`: the element, the field, the CRUD that declares the sublist, 12 hours) that its cell carries: the
+  server finds the field again in that sublist, with its options, and checks the same rights.
 - The server validates (the constraints of the entity) and answers the field rendered again; on an error the editor
   stays open with the message and the page keeps the old value.
 - The controller `inline-edit` must be enabled in `assets/controllers.json`, see `UPGRADE-2.0.md`.
@@ -542,8 +541,7 @@ class YourEntityCrudConfig extends AbstractCrudConfig
 }
 ```
 
-If they are rendered elsewhere without `crudit_eip()` (custom template, custom JS...), or to give the server the options
-of a sublist field (its choices, its format, `setEditableIf()`), declare them by overriding `getEipFields()` in the crud config that owns the `editdata` route:
+If they are rendered elsewhere without `crudit_eip()` (custom template, custom JS...), declare them by overriding `getEipFields()` in the crud config that owns the `editdata` route:
 
 ```php
 public function getEipFields(): array
