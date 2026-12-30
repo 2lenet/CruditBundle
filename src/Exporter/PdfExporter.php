@@ -171,15 +171,20 @@ class PdfExporter extends AbstractExporter
             foreach (explode('.', $options['property']) as $property) {
                 $currency = $propertyAccessor->getValue($currency, $property);
             }
-        } elseif ($options['currency'] ?? null) {
-            $currency = $options['currency'];
+        } else {
+            $currency = $options['currency'] ?? 'EUR';
         }
 
-        $amount = $field->getField()->getType() === CurrencyField::class
-            ? $field->getRawValue()
-            : (float)trim($field->getValue() ?? '');
+        // The value as text is the HTML of the template, or nothing for a total: only read when a template of the
+        // project gives a number
+        $text = trim($field->getValue() ?? '');
+        $amount = $field->getField()->getType() !== CurrencyField::class && is_numeric($text)
+            ? $text
+            : $field->getRawValue();
 
-        $formatter = \NumberFormatter::create($options['locale'], \NumberFormatter::CURRENCY);
+        // The options of a total are those of its field, without the defaults of CurrencyField
+        $locale = $options['locale'] ?? \Locale::getDefault();
+        $formatter = \NumberFormatter::create($locale, \NumberFormatter::CURRENCY);
 
         return str_replace(
             self::NARROW_NO_BREAK_SPACE,
